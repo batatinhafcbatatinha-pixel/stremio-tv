@@ -51,8 +51,11 @@ const writeLeb = (value) => {
     return Buffer.from(out);
 };
 
-// Removes "+reference-types" from the module's target_features section:
-// wasm-bindgen only emits externref when the module declares that feature.
+// Removes "+reference-types" and "+multivalue" from the module's
+// target_features section: wasm-bindgen only emits externref, and functions
+// returning several values, when the module declares those features.
+const DROPPED_FEATURES = ['reference-types', 'multivalue'];
+
 const dropReferenceTypes = (wasm) => {
     const parts = [wasm.subarray(0, 8)];
     let offset = 8;
@@ -74,7 +77,7 @@ const dropReferenceTypes = (wasm) => {
                     features.push({ prefix, name: wasm.subarray(featureStart, featureStart + length).toString() });
                     position = featureStart + length;
                 }
-                const kept = features.filter((feature) => feature.name !== 'reference-types');
+                const kept = features.filter((feature) => DROPPED_FEATURES.indexOf(feature.name) === -1);
                 changed = kept.length !== features.length;
                 const nameBytes = Buffer.from(name);
                 const body = Buffer.concat([
@@ -121,7 +124,7 @@ const main = () => {
     fs.mkdirSync(work);
     const input = path.join(work, 'stremio_core_web.wasm');
     fs.writeFileSync(input, stripped.wasm);
-    console.log(stripped.changed ? 'reference-types removed from target_features' : 'reference-types was not declared');
+    console.log(stripped.changed ? `${DROPPED_FEATURES.join(', ')} removed from target_features` : 'nothing to remove from target_features');
 
     execSync(`wasm-bindgen --target web --no-typescript --out-dir wasm_build "${input}"`, { cwd: web, stdio: 'inherit' });
     execSync('npx babel wasm_build/stremio_core_web.js --config-file ./.babelrc --out-file wasm_legacy/stremio_core_web.js', { cwd: web, stdio: 'inherit' });

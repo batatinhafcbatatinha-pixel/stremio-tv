@@ -1,9 +1,12 @@
 // Discover: one catalog at a time as a grid, chosen with the filters on top
 // (type, catalog, genre...), like Stremio's own TV app.
+import classNames from 'classnames';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
 import Grid from '../components/Grid';
+import FocusedHero from '../components/FocusedHero';
+import { createStore } from '../common/store';
 import FilterButton from '../components/FilterButton';
 import Picker from '../components/Picker';
 import ItemMenu from '../components/ItemMenu';
@@ -14,16 +17,14 @@ import { t } from '../common/i18n';
 import page from './Page.less';
 import styles from './Discover.less';
 
+// The poster in focus, for the hero.
+const focused = createStore(null);
+
 const HIDDEN_EXTRA = ['search', 'skip'];
 
 const fromCatalog = (item) => ({ ...item, poster: poster(item.poster) });
 
 const extraName = (name) => (name === 'genre' ? t('GENRE_ANY') : name.charAt(0).toUpperCase() + name.slice(1));
-
-const yearOf = (item) => {
-    if (typeof item.releaseInfo === 'string' && item.releaseInfo.length > 0) return item.releaseInfo;
-    return typeof item.released === 'string' ? item.released.slice(0, 4) : null;
-};
 
 const Discover = ({ active, params, query }) => {
     const action = useMemo(() => {
@@ -46,8 +47,7 @@ const Discover = ({ active, params, query }) => {
     const discover = useModelState({ model: 'discover', action, deps: ['ctx'] });
     const [picker, setPicker] = useState(null);
     const [menuItem, setMenuItem] = useState(null);
-    const [focused, setFocused] = useState(null);
-    const pageRequested = useRef(0);
+        const pageRequested = useRef(0);
 
     const selectable = discover?.selectable ?? { types: [], catalogs: [], extra: [], nextPage: false };
     const content = discover?.catalog?.content ?? null;
@@ -97,32 +97,29 @@ const Discover = ({ active, params, query }) => {
         core.dispatch({ action: 'CatalogWithFilters', args: { action: 'LoadNextPage' } }, 'discover');
     }, [selectable.nextPage, items.length]);
 
-    const onFocusItem = useCallback((item) => setFocused(item), []);
+    const onFocusItem = useCallback((item) => focused.set(item), []);
     const closeMenu = useCallback(() => setMenuItem(null), []);
 
     let message = null;
     if (content === null || content.type === 'Loading') message = t('LOADING');
     else if (content.type === 'Err' || items.length === 0) message = t('EMPTY_CATALOG');
 
-    const facts = focused ? [yearOf(focused), focused.imdbRating ? `IMDb ${focused.imdbRating}` : null].filter(Boolean).join('   ') : '';
     return (
-        <div className={page.page}>
-            <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-margin={'13'}>
-                <div className={page.header}>
-                    <h1 className={page.title}>{t('DISCOVER')}</h1>
-                </div>
-                <div className={styles.filters} data-nav={'discover-filters'}>
-                    {filters.map((filter) => (
-                        <FilterButton key={filter.key} navKey={filter.key} value={filter.value} onClick={openPicker(filter)} />
-                    ))}
-                </div>
-                <div className={styles.focused}>
-                    {focused ? <span className={styles.name}>{focused.name}</span> : null}
-                    {facts ? <span className={styles.facts}>{facts}</span> : null}
-                </div>
-                {message ? <div className={page.message}>{message}</div> : null}
-                <div className={page.body}>
-                    <Grid key={`${params.transportUrl}/${params.type}/${params.catalogId}/${JSON.stringify(query)}`} id={'discover-grid'} items={items} onOpen={setMenuItem} onFocusItem={onFocusItem} onEnd={onEnd} />
+        <div className={classNames(page.page, page.heroPage)}>
+            <div className={page.top}>
+                <FocusedHero store={focused} />
+            </div>
+            <div className={page.below}>
+                <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-margin={'2'}>
+                    <div className={styles.filters} data-nav={'discover-filters'}>
+                        {filters.map((filter) => (
+                            <FilterButton key={filter.key} navKey={filter.key} value={filter.value} onClick={openPicker(filter)} />
+                        ))}
+                    </div>
+                    {message ? <div className={page.message}>{message}</div> : null}
+                    <div className={page.body}>
+                        <Grid key={`${params.transportUrl}/${params.type}/${params.catalogId}/${JSON.stringify(query)}`} id={'discover-grid'} items={items} onOpen={setMenuItem} onFocusItem={onFocusItem} onEnd={onEnd} />
+                    </div>
                 </div>
             </div>
             <Picker open={active && picker !== null} title={picker ? picker.title : ''} options={picker ? picker.options : []} selected={picker ? picker.selected : null} onSelect={pick} onClose={closePicker} />

@@ -5,11 +5,10 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
 import Row from '../components/Row';
-import Hero from '../components/Hero';
+import FocusedHero from '../components/FocusedHero';
 import ItemMenu from '../components/ItemMenu';
-import { createStore, useStore } from '../common/store';
+import { createStore } from '../common/store';
 import { poster } from '../common/images';
-import { loadMetaPreview } from '../common/metaPreview';
 import { t } from '../common/i18n';
 import { typeName } from '../common/types';
 import styles from './Home.less';
@@ -19,24 +18,6 @@ const LOAD_AHEAD = 4;
 const BOARD_LOAD = { action: 'Load', args: { model: 'CatalogsWithExtra', args: { extra: [] } } };
 
 const focused = createStore(null);
-
-const HomeHero = () => {
-    const item = useStore(focused);
-    const [extra, setExtra] = useState(null);
-    useEffect(() => {
-        setExtra(null);
-        if (!item || (item.description && item.background)) return undefined;
-        let cancelled = false;
-        loadMetaPreview(item.type, item.id).then((meta) => {
-            if (!cancelled && meta) setExtra(meta);
-        });
-        return () => {
-            cancelled = true;
-        };
-    }, [item]);
-    const shown = item && extra ? { ...extra, ...item, description: item.description || extra.description, background: item.background || extra.background, logo: item.logo || extra.logo } : item;
-    return <Hero item={shown} background={shown?.background ?? null} />;
-};
 
 const libraryProgress = (item) => {
     const state = item.state ?? {};
@@ -105,7 +86,7 @@ const Home = ({ active }) => {
     return (
         <div className={styles.home} hidden={!active}>
             <div className={styles.hero}>
-                <HomeHero />
+                <FocusedHero store={focused} />
             </div>
             <div className={styles.rows}>
                 <div className={styles.track} data-nav-scroll={'y'}>

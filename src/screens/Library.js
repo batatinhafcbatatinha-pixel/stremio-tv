@@ -1,9 +1,12 @@
 // Library: the titles saved to the account, as a grid, filtered by type and
 // sorted like the official app (last watched, name, most watched...).
+import classNames from 'classnames';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
 import Grid from '../components/Grid';
+import FocusedHero from '../components/FocusedHero';
+import { createStore } from '../common/store';
 import FilterButton from '../components/FilterButton';
 import Picker from '../components/Picker';
 import ItemMenu from '../components/ItemMenu';
@@ -15,6 +18,9 @@ import { t } from '../common/i18n';
 import page from './Page.less';
 import styles from './Discover.less';
 
+// The poster in focus, for the hero.
+const focused = createStore(null);
+
 const fromLibrary = (item) => ({ ...item, id: item.id ?? item._id, poster: poster(item.poster), isLibraryItem: true });
 
 const Library = ({ active, params, query, user }) => {
@@ -25,8 +31,7 @@ const Library = ({ active, params, query, user }) => {
     const library = useModelState({ model: 'library', action, deps: ['ctx'] });
     const [picker, setPicker] = useState(null);
     const [menuItem, setMenuItem] = useState(null);
-    const [focused, setFocused] = useState(null);
-    const pageRequested = useRef(0);
+        const pageRequested = useRef(0);
 
     const selectable = library?.selectable ?? { types: [], sorts: [], nextPage: false };
     const catalog = library?.catalog ?? null;
@@ -61,36 +66,35 @@ const Library = ({ active, params, query, user }) => {
         pageRequested.current = items.length;
         core.dispatch({ action: 'LibraryWithFilters', args: { action: 'LoadNextPage' } }, 'library');
     }, [selectable.nextPage, items.length]);
-    const onFocusItem = useCallback((item) => setFocused(item), []);
+    const onFocusItem = useCallback((item) => focused.set(item), []);
     const closeMenu = useCallback(() => setMenuItem(null), []);
 
     return (
-        <div className={page.page}>
-            <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-margin={user ? '13' : '40'}>
-                <div className={page.header}>
-                    <h1 className={page.title}>{t('LIBRARY')}</h1>
-                </div>
-                <div className={styles.filters} data-nav={'library-filters'} hidden={!user}>
-                    {filters.map((filter) => (
-                        <FilterButton key={filter.key} navKey={filter.key} label={filter.title} value={filter.value} onClick={() => setPicker(filter)} />
-                    ))}
-                </div>
-                <div className={styles.focused}>
-                    {focused ? <span className={styles.name}>{focused.name}</span> : null}
-                </div>
-                {
-                    !user ?
-                        <div className={page.message}>
-                            <p>{t('NOT_LOGGED_IN')}</p>
-                            <div data-nav={'library-login'} data-nav-autofocus={''}>
-                                <Button icon={'person'} label={t('SIGN_IN')} isDefault={true} onClick={() => go('/intro')} />
+        <div className={classNames(page.page, page.heroPage)}>
+            <div className={page.top}>
+                <FocusedHero store={focused} />
+            </div>
+            <div className={page.below}>
+                <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-margin={user ? '2' : '40'}>
+                    <div className={styles.filters} data-nav={'library-filters'} hidden={!user}>
+                        {filters.map((filter) => (
+                            <FilterButton key={filter.key} navKey={filter.key} label={filter.title} value={filter.value} onClick={() => setPicker(filter)} />
+                        ))}
+                    </div>
+                    {
+                        !user ?
+                            <div className={page.message}>
+                                <p>{t('NOT_LOGGED_IN')}</p>
+                                <div data-nav={'library-login'} data-nav-autofocus={''}>
+                                    <Button icon={'person'} label={t('SIGN_IN')} isDefault={true} onClick={() => go('/intro')} />
+                                </div>
                             </div>
-                        </div>
-                        :
-                        library && items.length === 0 ? <div className={page.message}>{t('EMPTY_LIBRARY')}</div> : null
-                }
-                <div className={page.body}>
-                    <Grid key={`${params.type}/${query.sort}`} id={'library-grid'} items={items} onOpen={setMenuItem} onFocusItem={onFocusItem} onEnd={onEnd} />
+                            :
+                            library && items.length === 0 ? <div className={page.message}>{t('EMPTY_LIBRARY')}</div> : null
+                    }
+                    <div className={page.body}>
+                        <Grid key={`${params.type}/${query.sort}`} id={'library-grid'} items={items} onOpen={setMenuItem} onFocusItem={onFocusItem} onEnd={onEnd} />
+                    </div>
                 </div>
             </div>
             <Picker open={active && picker !== null} title={picker ? picker.title : ''} options={picker ? picker.options : []} selected={picker ? picker.selected : null} onSelect={pick} onClose={closePicker} />

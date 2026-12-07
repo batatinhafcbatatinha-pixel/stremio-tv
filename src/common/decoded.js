@@ -96,7 +96,8 @@ export const useWorkerImage = (url, { anchorTop = false } = {}) => {
             element.height = height;
             // Already decoded and at size: a plain copy. (A 'bitmaprenderer'
             // canvas would skip even that, but the Samsung shows it blank.)
-            element.getContext('2d').drawImage(bitmap, 0, 0);
+            // Drawn at the box size: older TVs (Chrome 68) ignore resizeWidth/Height.
+            element.getContext('2d').drawImage(bitmap, 0, 0, width, height);
             bitmap.close();
             setState({ url, shown: true, failed: false });
         }, () => alive && setState({ url, shown: false, failed: true }));
