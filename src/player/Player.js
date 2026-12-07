@@ -11,6 +11,7 @@ import useVideo from './useVideo';
 import SeekBar from './SeekBar';
 import { formatTime } from './formatTime';
 import TrackMenu from './TrackMenu';
+import TechPanel from './TechPanel';
 import useSkipSegments from './useSkipSegments';
 import useSeekFrames from './useSeekFrames';
 import { stripTimes, backgroundTimes, BACKGROUND_STEP } from './seekFrames';
@@ -72,6 +73,10 @@ const Player = ({ params }) => {
     const server = useModelState({ model: 'streaming_server' });
     const ctx = useModelState({ model: 'ctx' });
     const settings = ctx?.profile?.settings ?? {};
+    const addonNameFor = (base) => {
+        const addon = (ctx?.profile?.addons ?? []).find((item) => item.transportUrl === base);
+        return addon ? addon.manifest.name : null;
+    };
     const video = useVideo();
     const state = video.state;
 
@@ -412,6 +417,7 @@ const Player = ({ params }) => {
                         <Button variant={'chip'} icon={'speed'} label={t('SPEED')} onClick={openMenu('speed')} navKey={'speed'} />
                         {meta && meta.type === 'series' && meta.deepLinks?.metaDetailsVideos ? <Button variant={'chip'} icon={'episodes'} label={t('EPISODES')} onClick={() => go(meta.deepLinks.metaDetailsVideos)} navKey={'episodes'} /> : null}
                         {skip.available ? <Button variant={'chip'} icon={'clock'} label={introStart === null ? t('MARK_INTRO') : t('MARK_INTRO_END')} onClick={markIntro} navKey={'intro'} /> : null}
+                        <Button variant={'chip'} icon={'more-horizontal'} label={t('DETAILS')} onClick={openMenu('tech')} navKey={'tech'} />
                         <div className={styles.spacer} />
                         <div className={styles.time}>{formatTime(shownTime)} / {formatTime(state.duration)}</div>
                     </div>
@@ -419,6 +425,16 @@ const Player = ({ params }) => {
             </div>
             <TrackMenu open={menu === 'subtitles'} title={t('SUBTITLES')} options={subtitleOptions} onSelect={onSubtitle} onClose={closeMenu} />
             <TrackMenu open={menu === 'audio'} title={t('AUDIO')} options={audioOptions} onSelect={(id) => { video.setAudioTrack(id); setMenu(null); }} onClose={closeMenu} />
+            <TechPanel
+                open={menu === 'tech'}
+                onClose={closeMenu}
+                containerRef={video.containerRef}
+                stream={player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null}
+                serverUrl={server && server.selected ? server.selected.transportUrl : null}
+                platform={videoPlatform()}
+                state={state}
+                addonName={player && player.selected && player.selected.streamRequest ? addonNameFor(player.selected.streamRequest.base) : null}
+            />
             <TrackMenu open={menu === 'speed'} title={t('SPEED')} options={speedOptions} onSelect={(id) => { video.setPlaybackSpeed(Number(id)); setMenu(null); }} onClose={closeMenu} />
         </div>
     );

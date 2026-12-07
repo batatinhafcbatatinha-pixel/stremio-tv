@@ -20,6 +20,7 @@
 //   data-nav-scope           while visible, only areas inside it are reachable
 //   data-nav-scroll="x|y"    container moved by transform to show the focus
 //   data-nav-anchor          (inside a y scroll) the block brought to the top
+//   data-nav-scroll-clamp    (on a y scroll) never scroll past the end of the list
 //   data-nav-scroll-margin   (on a y scroll, rem) room kept above the focus
 //
 // A text field (<input data-nav-item>) is passed over like any item; OK
@@ -125,7 +126,11 @@ const createNavigation = () => {
                 const first = node.firstElementChild;
                 const start = first ? offsetWithin(first, node, axis === 'x' ? 'offsetLeft' : 'offsetTop') : 0;
                 const margin = axis === 'y' ? (Number(node.getAttribute('data-nav-scroll-margin')) || 0) * rootFontSize() : 0;
-                const offset = Math.max(0, offsetWithin(target, node, axis === 'x' ? 'offsetLeft' : 'offsetTop') - start - margin);
+                let offset = Math.max(0, offsetWithin(target, node, axis === 'x' ? 'offsetLeft' : 'offsetTop') - start - margin);
+                // Lists that fit, or their end, stay put instead of leaving space below.
+                if (axis === 'y' && node.hasAttribute('data-nav-scroll-clamp') && node.parentElement) {
+                    offset = Math.min(offset, Math.max(0, node.offsetHeight - node.parentElement.clientHeight));
+                }
                 const transform = axis === 'x' ? `translate3d(${-offset}px, 0, 0)` : `translate3d(0, ${-offset}px, 0)`;
                 if (node.style.transform !== transform) node.style.transform = transform;
             }

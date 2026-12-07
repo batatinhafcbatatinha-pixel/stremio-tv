@@ -9,7 +9,7 @@ const TrackMenu = ({ open, title, options, onSelect, onClose }) => (
     <Overlay open={open} onClose={onClose} side={true}>
         <div className={styles.title}>{title}</div>
         <div className={styles.viewport} data-nav={'track-menu'} data-nav-autofocus={''}>
-            <div className={styles.list} data-nav-scroll={'y'}>
+            <div className={styles.list} data-nav-scroll={'y'} data-nav-scroll-clamp={''}>
                 {options.map((option, index) => (
                     <div
                         key={option.id ?? `none-${index}`}

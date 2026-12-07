@@ -43,3 +43,21 @@ describe('seek frames', () => {
         expect(toBucket(12345)).toBe(10000);
     });
 });
+
+describe('tech info', () => {
+    const { resolutionName, bytes, bufferedAhead, container, codecName } = require('../src/player/techInfo');
+    it('names what is playing', () => {
+        expect(resolutionName(1920, 800)).toBe('1920 × 800 (1080p)');
+        expect(resolutionName(3840, 2160)).toBe('3840 × 2160 (4K)');
+        expect(resolutionName(0, 0)).toBe(null);
+        expect(bytes(2555904000)).toBe('2.4 GB');
+        expect(container('a.b.mkv')).toBe('MKV');
+        expect(codecName('MPEG4/ISO/AVC')).toBe('H.264 (AVC)');
+        expect(codecName('EAC3')).toBe('Dolby Digital Plus (E-AC-3)');
+    });
+    it('measures the buffer ahead', () => {
+        const ranges = { length: 2, start: (i) => [0, 100][i], end: (i) => [50, 130][i] };
+        expect(bufferedAhead(ranges, 110)).toBe(20);
+        expect(bufferedAhead(ranges, 70)).toBe(0);
+    });
+});
