@@ -19,13 +19,19 @@
 .rows {
     display: flex;
     flex-direction: column;
-    gap: 0.3rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-top: 0.3rem;
+    }
 }
 
 .row {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-left: 1rem;
+    }
     min-height: 3.8rem;
     padding: 0 1.3rem;
     border-radius: 0.7rem;

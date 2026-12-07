@@ -10,6 +10,8 @@ import navigation from '../nav/navigation';
 import useVideo from './useVideo';
 import SeekBar from './SeekBar';
 import TrackMenu from './TrackMenu';
+import useSkipSegments from './useSkipSegments';
+import { offerAt } from './skipSegments';
 import Button from '../components/Button';
 import { go } from '../router';
 import { t } from '../common/i18n';
@@ -161,6 +163,39 @@ const Player = ({ params }) => {
         }
     }, [video.ended]);
 
+    // Skip intro / recap, and the next episode in the credits.
+    const skip = useSkipSegments(params.videoId, state.duration);
+    const [dismissed, setDismissed] = useState({});
+    const [introStart, setIntroStart] = useState(null); // marking the intro by hand
+    const offer = offerAt(skip.segments, state.time, nextHref !== null, dismissed);
+    const offerRef = useRef(offer);
+    offerRef.current = offer;
+    const takeOffer = useCallback(() => {
+        const current = offerRef.current;
+        if (!current) return;
+        if (current.kind === 'skip') {
+            video.setTime(current.target.to);
+            core.dispatch({ action: 'Player', args: { action: 'Seek', args: { time: Math.round(current.target.to), duration: Math.round(durationRef.current ?? 0), device: platformName() } } }, 'player');
+        } else if (nextHref) {
+            core.dispatch({ action: 'Player', args: { action: 'NextVideo' } }, 'player');
+            window.location.replace(nextHref);
+        }
+    }, [nextHref]);
+    const dismissOffer = useCallback(() => {
+        const current = offerRef.current;
+        if (current) setDismissed((all) => ({ ...all, [current.kind === 'skip' ? current.target.type : 'outro']: true }));
+    }, []);
+    const markIntro = () => {
+        const time = timeRef.current;
+        if (typeof time !== 'number') return;
+        if (introStart === null) {
+            setIntroStart(time);
+        } else {
+            if (time > introStart) skip.mark('intro', introStart, time);
+            setIntroStart(null);
+        }
+    };
+
     // Controls visibility.
     const [visible, setVisible] = useState(true);
     const [menu, setMenu] = useState(null); // 'subtitles' | 'audio' | 'speed' | null
@@ -237,6 +272,16 @@ const Player = ({ params }) => {
             case 'forward': seekBy(1); show(); return true;
             case 'stop': window.history.back(); return true;
             default: break;
+        }
+        if (!visibleRef.current && offerRef.current) {
+            if (key === 'enter') {
+                takeOffer();
+                return true;
+            }
+            if (key === 'back') {
+                dismissOffer();
+                return true;
+            }
         }
         if (!visibleRef.current) {
             if (key === 'left' || key === 'right') {
@@ -321,6 +366,20 @@ const Player = ({ params }) => {
                     :
                     null
             }
+            {
+                offer && !error ?
+                    <div className={classNames(styles.offer, { [styles.offer_raised]: visible })} data-nav={'player-offer'}>
+                        <Button
+                            className={styles.offer_button}
+                            icon={offer.kind === 'skip' ? 'skip-forward' : 'next'}
+                            label={offer.kind === 'skip' ? t(offer.target.type === 'recap' ? 'SKIP_RECAP' : 'SKIP_INTRO') : t('NEXT_EPISODE')}
+                            onClick={takeOffer}
+                            navKey={'offer'}
+                        />
+                    </div>
+                    :
+                    null
+            }
             <div className={classNames(styles.controls, { [styles.hidden]: !visible || error })}>
                 <div className={styles.titles}>
                     <div className={styles.title}>{title}</div>
@@ -337,6 +396,7 @@ const Player = ({ params }) => {
                         <Button variant={'chip'} icon={'audio-tracks'} label={t('AUDIO')} onClick={openMenu('audio')} navKey={'audio'} disabled={audioOptions.length < 2} />
                         <Button variant={'chip'} icon={'speed'} label={t('SPEED')} onClick={openMenu('speed')} navKey={'speed'} />
                         {meta && meta.type === 'series' && meta.deepLinks?.metaDetailsVideos ? <Button variant={'chip'} icon={'episodes'} label={t('EPISODES')} onClick={() => go(meta.deepLinks.metaDetailsVideos)} navKey={'episodes'} /> : null}
+                        {skip.available ? <Button variant={'chip'} icon={'forward'} label={introStart === null ? t('MARK_INTRO') : t('MARK_INTRO_END')} onClick={markIntro} navKey={'intro'} /> : null}
                         <div className={styles.spacer} />
                         <div className={styles.time}>{formatTime(shownTime)} / {formatTime(state.duration)}</div>
                     </div>

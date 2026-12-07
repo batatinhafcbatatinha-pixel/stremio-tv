@@ -1,0 +1,33 @@
+import { parseEpisodeId, mergeSegments, fromSkipDb, skipTarget, offerAt, skipDbUrl } from '../src/player/skipSegments';
+
+describe('skip segments', () => {
+    const segments = mergeSegments(
+        [{ type: 'intro', start: 60000, end: 120000 }],
+        [{ type: 'intro', start: 1, end: 2 }, { type: 'recap', start: 0, end: 58000 }, { type: 'outro', start: 3000000, end: 3100000 }],
+    );
+
+    it('reads episode ids and builds the TheIntroDB address', () => {
+        expect(parseEpisodeId('tt8014982:1:2')).toEqual({ imdb: 'tt8014982', season: 1, episode: 2 });
+        expect(parseEpisodeId('tt1')).toBe(null);
+        expect(skipDbUrl({ imdb: 'tt1', season: 1, episode: 2 }, 3521542)).toBe('https://api.skipdb.tv/api/segments?imdb_id=tt1&season=1&episode=2&duration=3522');
+    });
+
+    it('keeps the first source of each type and reads TheIntroDB', () => {
+        expect(segments.map((segment) => segment.type)).toEqual(['recap', 'intro', 'outro']);
+        expect(segments[1].start).toBe(60000);
+        expect(fromSkipDb({ segments: { intro: { start_ms: 1000, end_ms: 50000 }, outro: { match: 'out-of-range' } } })).toEqual([{ type: 'intro', start: 1000, end: 50000, source: 'theintrodb' }]);
+    });
+
+    it('skips a recap and the intro right after it at once', () => {
+        expect(skipTarget(segments, 10000)).toEqual({ from: 0, to: 120000, type: 'intro' });
+        expect(skipTarget(segments, 70000)).toEqual({ from: 60000, to: 120000, type: 'intro' });
+    });
+
+    it('offers skip, then next episode in the credits', () => {
+        expect(offerAt(segments, 70000, true).kind).toBe('skip');
+        expect(offerAt(segments, 70000, true, { intro: true })).toBe(null);
+        expect(offerAt(segments, 500000, true)).toBe(null);
+        expect(offerAt(segments, 3050000, true).kind).toBe('next');
+        expect(offerAt(segments, 3050000, false)).toBe(null);
+    });
+});

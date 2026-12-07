@@ -3,7 +3,10 @@
     align-items: center;
     justify-content: center;
     flex: none;
-    gap: 0.6rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-left: 0.6rem;
+    }
     color: var(--text);
     transition: background-color 100ms ease-out, color 100ms ease-out, transform 100ms ease-out;
 

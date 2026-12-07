@@ -1,8 +1,11 @@
 .grid {
     display: flex;
     flex-wrap: wrap;
-    row-gap: 2rem;
     padding: 1.1rem 0 6rem;
 
-    // Poster's own right margin spaces the columns.
+    // Poster's own right margin spaces the columns; rows by margin (flex
+    // row-gap needs Chrome 84).
+    > * {
+        margin-bottom: 2rem;
+    }
 }

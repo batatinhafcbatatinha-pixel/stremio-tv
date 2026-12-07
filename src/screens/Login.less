@@ -21,7 +21,10 @@
 .columns {
     display: flex;
     align-items: center;
-    gap: 5rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-left: 5rem;
+    }
 }
 
 .code {
@@ -53,7 +56,10 @@
     display: flex;
     flex-direction: column;
     align-items: center;
-    gap: 1rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-top: 1rem;
+    }
     padding-left: 5rem;
     border-left: 1px solid hsla(0, 0%, 100%, 0.12);
 }
@@ -70,7 +76,10 @@
 .form {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-left: 1rem;
+    }
     margin-top: 3rem;
 }
 
@@ -108,6 +117,9 @@
 
 .actions {
     display: flex;
-    gap: 1rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-left: 1rem;
+    }
     margin-top: 3rem;
 }

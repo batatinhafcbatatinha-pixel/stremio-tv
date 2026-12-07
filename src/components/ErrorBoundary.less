@@ -8,7 +8,10 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 1.2rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-top: 1.2rem;
+    }
     background-color: var(--bg);
 }
 

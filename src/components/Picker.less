@@ -19,7 +19,10 @@
 .option {
     display: flex;
     align-items: center;
-    gap: 1rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-left: 1rem;
+    }
     height: 3.6rem;
     padding: 0 1.3rem;
     border-radius: 0.6rem;

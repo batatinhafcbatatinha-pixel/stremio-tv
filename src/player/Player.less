@@ -75,7 +75,10 @@
 .buttons {
     display: flex;
     align-items: center;
-    gap: 0.8rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-left: 0.8rem;
+    }
 }
 
 .spacer {
@@ -99,7 +102,10 @@
     flex-direction: column;
     align-items: center;
     justify-content: center;
-    gap: 1rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-top: 1rem;
+    }
     background-color: hsla(0, 0%, 0%, 0.8);
 }
 
@@ -112,4 +118,38 @@
     font-size: 1.1rem;
     color: var(--text-dim);
     margin-bottom: 1rem;
+}
+
+// Skip intro / next episode: bottom right, over the video. With the controls
+// hidden OK takes it, so it is drawn as the focused button.
+.offer {
+    position: absolute;
+    right: var(--page-x);
+    bottom: 4rem;
+    z-index: 2;
+    transition: bottom 200ms ease-out;
+    animation: offer-in 220ms ease-out both;
+}
+
+.offer_raised {
+    bottom: 17rem;
+}
+
+.offer_button {
+    height: 3.6rem;
+    padding: 0 1.8rem;
+    border-radius: 1.8rem;
+    background-color: hsla(0, 0%, 8%, 0.72);
+    box-shadow: inset 0 0 0 0.12rem hsla(0, 0%, 100%, 0.55);
+}
+
+.offer:not(.offer_raised) .offer_button {
+    background-color: var(--focus-fill);
+    color: var(--focus-text);
+    box-shadow: none;
+}
+
+@keyframes offer-in {
+    from { opacity: 0; transform: translateY(0.8rem); }
+    to { opacity: 1; transform: none; }
 }

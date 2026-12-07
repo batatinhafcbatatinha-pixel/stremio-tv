@@ -84,6 +84,10 @@ const STRINGS = {
         LOGIN_FAILED: 'Não foi possível entrar',
         NOT_NOW: 'Agora não',
         SCREEN_ERROR: 'Algo deu errado nesta tela',
+        SKIP_INTRO: 'Pular abertura',
+        SKIP_RECAP: 'Pular resumo',
+        MARK_INTRO: 'Marcar abertura',
+        MARK_INTRO_END: 'Fim da abertura',
     },
     'en': {
         CONTINUE_WATCHING: 'Continue watching',
@@ -169,6 +173,10 @@ const STRINGS = {
         LOGIN_FAILED: 'Could not sign in',
         NOT_NOW: 'Not now',
         SCREEN_ERROR: 'Something went wrong on this screen',
+        SKIP_INTRO: 'Skip intro',
+        SKIP_RECAP: 'Skip recap',
+        MARK_INTRO: 'Mark intro',
+        MARK_INTRO_END: 'Intro ends here',
     },
 };
 

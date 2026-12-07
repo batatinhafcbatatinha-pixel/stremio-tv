@@ -7,7 +7,10 @@
 
 .actions {
     display: flex;
-    gap: 1rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-left: 1rem;
+    }
     margin-top: 2rem;
 }
 
@@ -25,7 +28,10 @@
 .info {
     display: flex;
     align-items: flex-end;
-    gap: 2.2rem;
+    // No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+    > * + * {
+        margin-left: 2.2rem;
+    }
 }
 
 .poster {
