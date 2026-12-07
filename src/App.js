@@ -13,6 +13,7 @@ import Detail from './screens/Detail';
 import Player from './player/Player';
 import Dialog from './components/Dialog';
 import Sidebar from './components/Sidebar';
+import ErrorBoundary from './components/ErrorBoundary';
 import navigation from './nav/navigation';
 import useModelState from './core/useModelState';
 import { MAIN_ROUTES, replace, useRoute } from './router';
@@ -68,11 +69,11 @@ const App = () => {
     const detailParams = route.name === 'detail' ? route.params : (route.name === 'player' ? lastDetail : null);
     return (
         <div className={classNames(styles.app, { [styles.withSidebar]: isMain })}>
-            <Home active={route.name === 'home'} />
+            <ErrorBoundary resetKey={route.path}><Home active={route.name === 'home'} /></ErrorBoundary>
             {
                 base ?
                     <div key={base.name} className={styles.screen} hidden={route.name !== base.name}>
-                        <MainScreen route={base} active={route.name === base.name} ctx={ctx} user={user} />
+                        <ErrorBoundary resetKey={route.path}><MainScreen route={base} active={route.name === base.name} ctx={ctx} user={user} /></ErrorBoundary>
                     </div>
                     :
                     null
@@ -81,13 +82,13 @@ const App = () => {
             {
                 detailParams ?
                     <div className={styles.screen} hidden={route.name !== 'detail'}>
-                        <Detail params={detailParams} />
+                        <ErrorBoundary resetKey={route.path}><Detail params={detailParams} /></ErrorBoundary>
                     </div>
                     :
                     null
             }
-            {route.name === 'player' ? <div className={styles.screen}><Player key={route.path} params={route.params} /></div> : null}
-            {route.name === 'intro' ? <div className={styles.screen}><Login onDone={loggedIn} /></div> : null}
+            {route.name === 'player' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Player key={route.path} params={route.params} /></ErrorBoundary></div> : null}
+            {route.name === 'intro' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Login onDone={loggedIn} /></ErrorBoundary></div> : null}
             <Dialog open={askExit} title={t('EXIT_QUESTION')} confirm={t('EXIT')} cancel={t('CANCEL')} onConfirm={exitApp} onCancel={closeExit} />
         </div>
     );

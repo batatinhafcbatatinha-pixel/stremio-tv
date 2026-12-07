@@ -5,3 +5,6 @@ blockExoticSubdeps: false
 
 patchedDependencies:
   '@stremio/stremio-video@0.3.0': patches/@stremio__stremio-video@0.3.0.patch
+
+allowBuilds:
+  core-js: set this to true or false

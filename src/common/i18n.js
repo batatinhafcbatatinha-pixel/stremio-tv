@@ -83,6 +83,7 @@ const STRINGS = {
         PASSWORD: 'Senha',
         LOGIN_FAILED: 'Não foi possível entrar',
         NOT_NOW: 'Agora não',
+        SCREEN_ERROR: 'Algo deu errado nesta tela',
     },
     'en': {
         CONTINUE_WATCHING: 'Continue watching',
@@ -167,6 +168,7 @@ const STRINGS = {
         PASSWORD: 'Password',
         LOGIN_FAILED: 'Could not sign in',
         NOT_NOW: 'Not now',
+        SCREEN_ERROR: 'Something went wrong on this screen',
     },
 };
 

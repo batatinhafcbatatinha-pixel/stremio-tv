@@ -1,4 +1,5 @@
 // Stremio TV: a TV-only Stremio app (Samsung Tizen, LG webOS).
+import './polyfills';
 import './fileFetchInstall';
 import React from 'react';
 import { createRoot } from 'react-dom/client';
