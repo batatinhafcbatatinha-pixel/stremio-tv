@@ -1,0 +1,90 @@
+// stremio-video in React: the TV's player (AVPlay on Samsung, the webOS one
+// on LG, <video> elsewhere) and its state.
+import { useCallback, useEffect, useRef, useState } from 'react';
+import Video from '@stremio/stremio-video';
+
+const INITIAL = {
+    stream: null,
+    paused: null,
+    time: null,
+    duration: null,
+    buffering: null,
+    volume: null,
+    muted: null,
+    playbackSpeed: null,
+    audioTracks: [],
+    selectedAudioTrackId: null,
+    subtitlesTracks: [],
+    selectedSubtitlesTrackId: null,
+    extraSubtitlesTracks: [],
+    selectedExtraSubtitlesTrackId: null,
+};
+
+const useVideo = () => {
+    const video = useRef(null);
+    const containerRef = useRef(null);
+    const [state, setState] = useState(INITIAL);
+    const [error, setError] = useState(null);
+    const [ended, setEnded] = useState(false);
+
+    const dispatch = useCallback((action) => {
+        if (!video.current || !containerRef.current) return;
+        try {
+            video.current.dispatch(action, { containerElement: containerRef.current });
+        } catch (failure) {
+            console.error('Video:', failure);
+        }
+    }, []);
+
+    useEffect(() => {
+        const instance = new Video();
+        video.current = instance;
+        const onPropChanged = (name, value) => setState((current) => (current[name] === value ? current : { ...current, [name]: value }));
+        instance.on('propChanged', onPropChanged);
+        instance.on('propValue', onPropChanged);
+        instance.on('error', (failure) => setError(failure));
+        instance.on('ended', () => setEnded(true));
+        instance.on('implementationChanged', (manifest) => {
+            manifest.props.forEach((propName) => instance.dispatch({ type: 'observeProp', propName }, { containerElement: containerRef.current }));
+        });
+        return () => {
+            try {
+                instance.destroy();
+            } catch (failure) {
+                console.error('Video destroy:', failure);
+            }
+        };
+    }, []);
+
+    const setProp = useCallback((propName, propValue) => dispatch({ type: 'setProp', propName, propValue }), [dispatch]);
+    const command = useCallback((commandName, commandArgs) => dispatch({ type: 'command', commandName, commandArgs }), [dispatch]);
+
+    return {
+        containerRef,
+        state,
+        error,
+        ended,
+        load: (args) => {
+            setError(null);
+            setEnded(false);
+            command('load', args);
+        },
+        unload: () => command('unload'),
+        addExtraSubtitlesTracks: (tracks) => command('addExtraSubtitlesTracks', { tracks }),
+        setPaused: (paused) => setProp('paused', paused),
+        setTime: (time) => setProp('time', time),
+        setPlaybackSpeed: (speed) => setProp('playbackSpeed', speed),
+        setAudioTrack: (id) => setProp('selectedAudioTrackId', id),
+        setSubtitlesTrack: (id) => {
+            setProp('selectedExtraSubtitlesTrackId', null);
+            setProp('selectedSubtitlesTrackId', id);
+        },
+        setExtraSubtitlesTrack: (id) => {
+            setProp('selectedSubtitlesTrackId', null);
+            setProp('selectedExtraSubtitlesTrackId', id);
+        },
+        setMuted: (muted) => setProp('muted', muted),
+    };
+};
+
+export default useVideo;

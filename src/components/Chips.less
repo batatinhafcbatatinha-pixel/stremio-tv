@@ -1,0 +1,33 @@
+.chips {
+    overflow: hidden;
+    padding: 0.5rem 0 0.5rem var(--page-x);
+}
+
+.track {
+    display: flex;
+    gap: 0.8rem;
+    transition: transform var(--scroll-duration) ease-out;
+}
+
+.chip {
+    flex: none;
+    height: 2.7rem;
+    line-height: 2.7rem;
+    padding: 0 1.3rem;
+    border-radius: 1.35rem;
+    font-size: 1.1rem;
+    font-weight: 600;
+    color: var(--text-dim);
+    background-color: transparent;
+    transition: background-color 100ms ease-out, color 100ms ease-out;
+}
+
+.selected {
+    background-color: var(--chip);
+    color: var(--text);
+}
+
+.chip[data-focused] {
+    background-color: var(--focus-fill);
+    color: var(--focus-text);
+}

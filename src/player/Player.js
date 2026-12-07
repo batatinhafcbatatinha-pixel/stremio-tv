@@ -1,0 +1,352 @@
+// The player. Controls in the official TV layout: play/pause and next on
+// top, the time bar, then subtitles, audio, speed and episodes below.
+// With the controls hidden, left/right seek at once and OK pauses; Back
+// hides the controls, then leaves.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import classNames from 'classnames';
+import useModelState from '../core/useModelState';
+import { core } from '../core/core';
+import navigation from '../nav/navigation';
+import useVideo from './useVideo';
+import SeekBar from './SeekBar';
+import TrackMenu from './TrackMenu';
+import Button from '../components/Button';
+import { go } from '../router';
+import { t } from '../common/i18n';
+import { platformName, videoPlatform } from '../common/platform';
+import styles from './Player.less';
+
+const HIDE_AFTER = 4000;
+const SYNC_EVERY = 5000;
+const SEEK_COMMIT = 700;
+
+const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+
+// Bigger jumps the longer a direction is held.
+const seekStep = (repeats) => (repeats < 4 ? 10000 : repeats < 10 ? 30000 : 60000);
+
+export const formatTime = (ms) => {
+    if (typeof ms !== 'number' || Number.isNaN(ms) || ms < 0) return '--:--';
+    const total = Math.floor(ms / 1000);
+    const hours = Math.floor(total / 3600);
+    const minutes = Math.floor((total % 3600) / 60);
+    const seconds = total % 60;
+    const pad = (value) => String(value).padStart(2, '0');
+    return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
+};
+
+const languageMatches = (lang, wanted) => {
+    if (typeof lang !== 'string' || typeof wanted !== 'string') return false;
+    const a = lang.toLowerCase();
+    const b = wanted.toLowerCase();
+    const pt = /^(pt|por|pob|pt-br|ptbr)/;
+    return a === b || (pt.test(a) && pt.test(b));
+};
+
+const Player = ({ params }) => {
+    const [stream, setStream] = useState(null);
+    useEffect(() => {
+        let cancelled = false;
+        core.transport.decodeStream(params.stream)
+            .then((decoded) => !cancelled && setStream(decoded))
+            .catch(() => !cancelled && setStream(false));
+        return () => {
+            cancelled = true;
+        };
+    }, [params.stream]);
+
+    const action = useMemo(() => {
+        if (!stream) return null;
+        const { type, id, videoId, streamTransportUrl, metaTransportUrl } = params;
+        return {
+            action: 'Load',
+            args: {
+                model: 'Player',
+                args: {
+                    stream,
+                    streamRequest: streamTransportUrl && type && videoId ? { base: streamTransportUrl, path: { resource: 'stream', type, id: videoId, extra: [] } } : null,
+                    metaRequest: metaTransportUrl && type && id ? { base: metaTransportUrl, path: { resource: 'meta', type, id, extra: [] } } : null,
+                    subtitlesPath: type && videoId ? { resource: 'subtitles', type, id: videoId, extra: [] } : null,
+                },
+            },
+        };
+    }, [stream, params]);
+    const player = useModelState({ model: 'player', action });
+    const server = useModelState({ model: 'streaming_server' });
+    const ctx = useModelState({ model: 'ctx' });
+    const settings = ctx?.profile?.settings ?? {};
+    const video = useVideo();
+    const state = video.state;
+
+    // Load the video once the core has the stream and the server is known.
+    const loadedFor = useRef(null);
+    useEffect(() => {
+        if (!player || !player.stream || player.stream.type !== 'Ready' || server === null) return;
+        const key = JSON.stringify(player.selected?.stream ?? null);
+        if (loadedFor.current === key) return;
+        loadedFor.current = key;
+        const library = player.libraryItem;
+        const sameVideo = library && library.state && library.state.video_id === params.videoId;
+        const resumeAt = sameVideo && library.state.timeOffset > 0 && (!library.state.duration || library.state.timeOffset < library.state.duration * 0.95) ? library.state.timeOffset : 0;
+        video.load({
+            stream: { ...player.stream.content, subtitles: [] },
+            autoplay: true,
+            time: resumeAt,
+            forceTranscoding: false,
+            maxAudioChannels: settings.surroundSound ? 32 : 2,
+            hardwareDecoding: true,
+            platform: videoPlatform(),
+            streamingServerURL: server.baseUrl && server.selected ? server.selected.transportUrl : null,
+            seriesInfo: player.seriesInfo,
+            mediaTitle: player.title,
+        });
+    }, [player, server]);
+
+    // Addon subtitles, once the video is loaded.
+    const addedSubtitles = useRef(null);
+    useEffect(() => {
+        if (state.stream === null || !player || !Array.isArray(player.subtitles) || player.subtitles.length === 0) return;
+        const key = player.subtitles.map((track) => track.id).join(',');
+        if (addedSubtitles.current === key) return;
+        addedSubtitles.current = key;
+        video.addExtraSubtitlesTracks(player.subtitles.map((track) => ({
+            id: track.id,
+            url: track.url,
+            lang: track.lang,
+            label: track.label ?? track.lang,
+            origin: track.origin ?? 'ADDON',
+            exclusive: true,
+            embedded: false,
+        })));
+    }, [state.stream, player?.subtitles]);
+
+    // The account's subtitle language, chosen once per video.
+    const pickedSubtitles = useRef(false);
+    useEffect(() => {
+        if (pickedSubtitles.current || state.stream === null) return;
+        const wanted = settings.subtitlesLanguage;
+        if (!wanted) return;
+        const embedded = state.subtitlesTracks.find((track) => languageMatches(track.lang, wanted));
+        const extra = state.extraSubtitlesTracks.find((track) => languageMatches(track.lang, wanted));
+        if (embedded) {
+            pickedSubtitles.current = true;
+            video.setSubtitlesTrack(embedded.id);
+        } else if (extra) {
+            pickedSubtitles.current = true;
+            video.setExtraSubtitlesTrack(extra.id);
+        }
+    }, [state.stream, state.subtitlesTracks, state.extraSubtitlesTracks, settings.subtitlesLanguage]);
+
+    // Progress to the core (library, continue watching).
+    const lastSync = useRef(0);
+    useEffect(() => {
+        if (typeof state.time !== 'number' || Date.now() - lastSync.current < SYNC_EVERY) return;
+        lastSync.current = Date.now();
+        core.dispatch({ action: 'Player', args: { action: 'TimeChanged', args: { time: Math.round(state.time), duration: Math.round(state.duration ?? 0), device: platformName() } } }, 'player');
+    }, [state.time]);
+    useEffect(() => {
+        if (typeof state.paused !== 'boolean') return;
+        core.dispatch({ action: 'Player', args: { action: 'PausedChanged', args: { paused: state.paused } } }, 'player');
+    }, [state.paused]);
+
+    const nextHref = player?.nextVideo?.deepLinks?.player ?? null;
+    useEffect(() => {
+        if (!video.ended) return;
+        core.dispatch({ action: 'Player', args: { action: 'Ended' } }, 'player');
+        if (nextHref) {
+            core.dispatch({ action: 'Player', args: { action: 'NextVideo' } }, 'player');
+            window.location.replace(nextHref);
+        } else {
+            window.history.back();
+        }
+    }, [video.ended]);
+
+    // Controls visibility.
+    const [visible, setVisible] = useState(true);
+    const [menu, setMenu] = useState(null); // 'subtitles' | 'audio' | 'speed' | null
+    const hideTimer = useRef(null);
+    const pausedRef = useRef(state.paused);
+    pausedRef.current = state.paused;
+    const show = useCallback(() => {
+        setVisible(true);
+        clearTimeout(hideTimer.current);
+        hideTimer.current = setTimeout(() => {
+            if (pausedRef.current === false) setVisible(false);
+        }, HIDE_AFTER);
+    }, []);
+    useEffect(() => {
+        if (state.paused === false) show();
+        if (state.paused === true) {
+            clearTimeout(hideTimer.current);
+            setVisible(true);
+        }
+    }, [state.paused]);
+    useEffect(() => () => clearTimeout(hideTimer.current), []);
+
+    // Seeking: the position moves at once on screen and the player seeks
+    // when the presses stop.
+    const [pendingTime, setPendingTime] = useState(null);
+    const seekTimer = useRef(null);
+    const repeats = useRef(0);
+    const lastSeekKey = useRef(0);
+    const timeRef = useRef(state.time);
+    timeRef.current = state.time;
+    const durationRef = useRef(state.duration);
+    durationRef.current = state.duration;
+    const pendingRef = useRef(null);
+    const commitSeek = useCallback(() => {
+        clearTimeout(seekTimer.current);
+        if (pendingRef.current !== null) {
+            video.setTime(pendingRef.current);
+            core.dispatch({ action: 'Player', args: { action: 'Seek', args: { time: Math.round(pendingRef.current), duration: Math.round(durationRef.current ?? 0), device: platformName() } } }, 'player');
+        }
+        pendingRef.current = null;
+        setPendingTime(null);
+        repeats.current = 0;
+    }, []);
+    const seekBy = useCallback((direction) => {
+        const now = Date.now();
+        repeats.current = now - lastSeekKey.current < 400 ? repeats.current + 1 : 0;
+        lastSeekKey.current = now;
+        const base = pendingRef.current ?? timeRef.current ?? 0;
+        const duration = durationRef.current ?? Infinity;
+        const next = Math.max(0, Math.min(duration - 1000, base + direction * seekStep(repeats.current)));
+        pendingRef.current = next;
+        setPendingTime(next);
+        clearTimeout(seekTimer.current);
+        seekTimer.current = setTimeout(commitSeek, SEEK_COMMIT);
+    }, [commitSeek]);
+    useEffect(() => () => clearTimeout(seekTimer.current), []);
+
+    const togglePaused = useCallback(() => {
+        if (typeof pausedRef.current === 'boolean') video.setPaused(!pausedRef.current);
+    }, []);
+
+    // Remote keys before navigation.
+    const visibleRef = useRef(visible);
+    visibleRef.current = visible;
+    const menuRef = useRef(menu);
+    menuRef.current = menu;
+    useEffect(() => navigation.intercept((key) => {
+        if (menuRef.current !== null) return false;
+        switch (key) {
+            case 'play': video.setPaused(false); show(); return true;
+            case 'pause': video.setPaused(true); show(); return true;
+            case 'playPause': togglePaused(); show(); return true;
+            case 'rewind': seekBy(-1); show(); return true;
+            case 'forward': seekBy(1); show(); return true;
+            case 'stop': window.history.back(); return true;
+            default: break;
+        }
+        if (!visibleRef.current) {
+            if (key === 'left' || key === 'right') {
+                seekBy(key === 'left' ? -1 : 1);
+                show();
+                navigation.focusArea('player-seek');
+                return true;
+            }
+            if (key === 'enter') {
+                togglePaused();
+                show();
+                return true;
+            }
+            if (key === 'back') return false;
+            show();
+            return true;
+        }
+        // Visible: on the time bar, left/right seek.
+        const current = navigation.current;
+        if ((key === 'left' || key === 'right') && current && current.hasAttribute('data-seek-bar')) {
+            seekBy(key === 'left' ? -1 : 1);
+            show();
+            return true;
+        }
+        if (key === 'enter' && current && current.hasAttribute('data-seek-bar')) {
+            commitSeek();
+            return true;
+        }
+        if (key === 'back') {
+            if (state.paused === false || pausedRef.current === false) {
+                setVisible(false);
+                return true;
+            }
+            return false;
+        }
+        show();
+        return false;
+    }), []);
+
+    const closeMenu = useCallback(() => setMenu(null), []);
+    const openMenu = (name) => () => setMenu(name);
+
+    const meta = player?.metaItem?.type === 'Ready' ? player.metaItem.content : null;
+    const videoInfo = meta && Array.isArray(meta.videos) ? meta.videos.find((candidate) => candidate.id === params.videoId) : null;
+    const title = meta ? meta.name : (player?.title ?? '');
+    const subtitle = videoInfo && typeof videoInfo.season === 'number' ? `${t('SEASON')} ${videoInfo.season} · ${t('EPISODE_SHORT')} ${videoInfo.episode}${videoInfo.title ? ` · ${videoInfo.title}` : ''}` : null;
+    const shownTime = pendingTime ?? state.time;
+
+    const subtitleOptions = [{ id: null, label: t('OFF'), selected: state.selectedSubtitlesTrackId === null && state.selectedExtraSubtitlesTrackId === null }]
+        .concat(state.subtitlesTracks.map((track) => ({ id: `e:${track.id}`, label: track.label || track.lang, detail: track.lang, selected: track.id === state.selectedSubtitlesTrackId })))
+        .concat(state.extraSubtitlesTracks.map((track) => ({ id: `x:${track.id}`, label: track.label || track.lang, detail: track.origin, selected: track.id === state.selectedExtraSubtitlesTrackId })));
+    const onSubtitle = (id) => {
+        if (id === null) {
+            video.setSubtitlesTrack(null);
+            video.setExtraSubtitlesTrack(null);
+        } else if (id.startsWith('e:')) {
+            video.setSubtitlesTrack(id.slice(2));
+        } else {
+            video.setExtraSubtitlesTrack(id.slice(2));
+        }
+        pickedSubtitles.current = true;
+        setMenu(null);
+    };
+    const audioOptions = state.audioTracks.map((track) => ({ id: track.id, label: track.label || track.lang, detail: track.lang, selected: track.id === state.selectedAudioTrackId }));
+    const speedOptions = SPEEDS.map((speed) => ({ id: String(speed), label: `${speed}x`, selected: (state.playbackSpeed ?? 1) === speed }));
+
+    const error = video.error ?? (stream === false ? { message: 'stream' } : null);
+
+    return (
+        <div className={styles.player}>
+            <div ref={video.containerRef} className={styles.video} />
+            {state.buffering || state.stream === null ? <div className={styles.buffering} /> : null}
+            {
+                error ?
+                    <div className={styles.error} data-nav-scope={''}>
+                        <div className={styles.error_title}>{t('PLAYER_ERROR')}</div>
+                        <div className={styles.error_message}>{error.message ?? ''}</div>
+                        <div data-nav={'player-error'} data-nav-autofocus={''}>
+                            <Button label={t('BACK')} isDefault={true} onClick={() => window.history.back()} />
+                        </div>
+                    </div>
+                    :
+                    null
+            }
+            <div className={classNames(styles.controls, { [styles.hidden]: !visible || error })}>
+                <div className={styles.titles}>
+                    <div className={styles.title}>{title}</div>
+                    {subtitle ? <div className={styles.subtitle}>{subtitle}</div> : null}
+                </div>
+                <div className={styles.bar}>
+                    <div className={styles.buttons} data-nav={'player-top'} data-nav-autofocus={''}>
+                        <Button variant={'round'} icon={state.paused === false ? 'pause' : 'play'} isDefault={true} onClick={togglePaused} navKey={'play'} />
+                        {nextHref ? <Button variant={'round'} icon={'next'} onClick={() => window.location.replace(nextHref)} navKey={'next'} /> : null}
+                    </div>
+                    <SeekBar time={shownTime} duration={state.duration} seeking={pendingTime !== null} />
+                    <div className={styles.buttons} data-nav={'player-bottom'}>
+                        <Button variant={'chip'} icon={'subtitles'} label={t('SUBTITLES')} onClick={openMenu('subtitles')} navKey={'subtitles'} />
+                        <Button variant={'chip'} icon={'audio-tracks'} label={t('AUDIO')} onClick={openMenu('audio')} navKey={'audio'} disabled={audioOptions.length < 2} />
+                        <Button variant={'chip'} icon={'speed'} label={t('SPEED')} onClick={openMenu('speed')} navKey={'speed'} />
+                        {meta && meta.type === 'series' && meta.deepLinks?.metaDetailsVideos ? <Button variant={'chip'} icon={'episodes'} label={t('EPISODES')} onClick={() => go(meta.deepLinks.metaDetailsVideos)} navKey={'episodes'} /> : null}
+                        <div className={styles.spacer} />
+                        <div className={styles.time}>{formatTime(shownTime)} / {formatTime(state.duration)}</div>
+                    </div>
+                </div>
+            </div>
+            <TrackMenu open={menu === 'subtitles'} title={t('SUBTITLES')} options={subtitleOptions} onSelect={onSubtitle} onClose={closeMenu} />
+            <TrackMenu open={menu === 'audio'} title={t('AUDIO')} options={audioOptions} onSelect={(id) => { video.setAudioTrack(id); setMenu(null); }} onClose={closeMenu} />
+            <TrackMenu open={menu === 'speed'} title={t('SPEED')} options={speedOptions} onSelect={(id) => { video.setPlaybackSpeed(Number(id)); setMenu(null); }} onClose={closeMenu} />
+        </div>
+    );
+};
+
+export default Player;

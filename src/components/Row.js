@@ -1,0 +1,48 @@
+// One horizontal row of posters. Only the posters up to a little past the
+// focused one exist in the page; the row grows as focus moves right.
+import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import Poster from './Poster';
+import styles from './Row.less';
+
+const AHEAD = 10;
+const INITIAL = 12;
+
+const Row = ({ id, rowIndex, title, items, near, isDefault, onFocusItem, onOpen }) => {
+    const ref = useRef(null);
+    const [count, setCount] = useState(INITIAL);
+    const itemsRef = useRef(items);
+    itemsRef.current = items;
+
+    useLayoutEffect(() => {
+        const element = ref.current;
+        const onFocus = (event) => {
+            const index = Number(event.target.getAttribute('data-index'));
+            if (Number.isNaN(index)) return;
+            setCount((current) => Math.max(current, index + AHEAD));
+            if (onFocusItem) onFocusItem(itemsRef.current[index], index, rowIndex);
+        };
+        element.addEventListener('navfocus', onFocus);
+        return () => element.removeEventListener('navfocus', onFocus);
+    }, [onFocusItem, rowIndex]);
+
+    const onClick = useCallback((event) => {
+        const index = Number(event.currentTarget.getAttribute('data-index'));
+        if (onOpen && itemsRef.current[index]) onOpen(itemsRef.current[index]);
+    }, [onOpen]);
+
+    const shape = items[0]?.posterShape ?? 'poster';
+    return (
+        <section ref={ref} className={styles.row} data-nav-anchor={''} data-nav={id} data-nav-throttle={'180'} data-nav-autofocus={isDefault ? '' : undefined}>
+            <h2 className={styles.title}>{title}</h2>
+            <div className={styles.viewport}>
+                <div className={styles.track} data-nav-scroll={'x'}>
+                    {items.slice(0, count).map((item, index) => (
+                        <Poster key={`${item.id}-${index}`} index={index} item={item} shape={shape} showImage={near} onClick={onClick} />
+                    ))}
+                </div>
+            </div>
+        </section>
+    );
+};
+
+export default React.memo(Row);

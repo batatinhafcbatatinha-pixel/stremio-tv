@@ -1,0 +1,49 @@
+{
+    "name": "stremio-tv",
+    "displayName": "Stremio TV",
+    "version": "0.1.0",
+    "private": true,
+    "packageManager": "pnpm@11.8.0",
+    "license": "gpl-2.0",
+    "scripts": {
+        "start": "webpack serve --mode development",
+        "build": "webpack --mode production",
+        "build:tizen": "node scripts/build-tizen.js",
+        "build:webos": "node scripts/build-webos.js",
+        "test": "jest"
+    },
+    "dependencies": {
+        "@stremio/stremio-core-web": "0.68.0",
+        "@stremio/stremio-icons": "5.18.0",
+        "@stremio/stremio-video": "0.3.0",
+        "buffer": "6.0.3",
+        "classnames": "2.5.1",
+        "eventemitter3": "5.0.4",
+        "react": "18.3.1",
+        "react-dom": "18.3.1"
+    },
+    "devDependencies": {
+        "@babel/core": "7.29.0",
+        "@babel/preset-env": "7.29.3",
+        "@babel/preset-react": "7.28.5",
+        "babel-jest": "29.7.0",
+        "babel-loader": "10.1.1",
+        "copy-webpack-plugin": "12.0.2",
+        "css-loader": "6.11.0",
+        "html-webpack-plugin": "5.6.7",
+        "jest": "29.7.0",
+        "jest-environment-jsdom": "29.7.0",
+        "less": "4.6.4",
+        "less-loader": "12.3.2",
+        "mini-css-extract-plugin": "2.10.2",
+        "terser-webpack-plugin": "5.5.0",
+        "ts-loader": "9.5.7",
+        "typescript": "5.9.3",
+        "webpack": "5.106.2",
+        "webpack-cli": "7.0.2",
+        "webpack-dev-server": "5.2.3"
+    },
+    "jest": {
+        "testEnvironment": "jsdom"
+    }
+}

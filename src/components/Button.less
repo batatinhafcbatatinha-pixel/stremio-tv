@@ -1,0 +1,69 @@
+.button {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    flex: none;
+    gap: 0.6rem;
+    color: var(--text);
+    transition: background-color 100ms ease-out, color 100ms ease-out, transform 100ms ease-out;
+
+    .icon {
+        width: 1.6rem;
+        height: 1.6rem;
+        color: currentColor;
+        fill: currentColor;
+    }
+
+    .label {
+        font-size: 1.15rem;
+        font-weight: 600;
+        white-space: nowrap;
+    }
+
+    &[data-focused] {
+        background-color: var(--focus-fill);
+        color: var(--focus-text);
+    }
+
+    &[data-pressed] {
+        transform: scale(0.96);
+    }
+}
+
+.pill {
+    height: 3.4rem;
+    padding: 0 1.6rem;
+    border-radius: 1.7rem;
+    background-color: var(--chip);
+}
+
+.round {
+    width: 3.6rem;
+    height: 3.6rem;
+    border-radius: 50%;
+
+    .icon {
+        width: 1.8rem;
+        height: 1.8rem;
+    }
+
+    &[data-focused] {
+        transform: scale(1.1);
+    }
+}
+
+.chip {
+    height: 2.6rem;
+    padding: 0 1.2rem;
+    border-radius: 1.3rem;
+    background-color: transparent;
+    color: var(--text-dim);
+
+    .label {
+        font-size: 1.05rem;
+    }
+}
+
+.disabled {
+    opacity: 0.35;
+}

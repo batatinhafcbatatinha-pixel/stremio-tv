@@ -1,0 +1,22 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Stremio TV</title>
+    <% for (const file of htmlWebpackPlugin.files.css) { %>
+    <link rel="stylesheet" href="<%= file %>">
+    <% } %>
+    <style>
+        html { background: hsl(243, 24%, 10%); } html, body { margin: 0; height: 100%; }
+        #splash { position: fixed; top: 0; left: 0; right: 0; bottom: 0; display: flex; align-items: center; justify-content: center; }
+        #splash div { width: 3rem; height: 3rem; border-radius: 50%; border: 0.3rem solid rgba(255,255,255,0.2); border-top-color: #fff; animation: s 800ms linear infinite; }
+        @keyframes s { to { transform: rotate(360deg); } }
+    </style>
+</head>
+<body>
+    <div id="splash"><div></div></div>
+    <div id="app"></div>
+    <script src="<%= htmlWebpackPlugin.files.js.find((file) => file.includes('main')) %>"></script>
+</body>
+</html>

@@ -1,0 +1,23 @@
+.detail {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.loading {
+    position: absolute;
+    left: var(--page-x);
+    bottom: 8rem;
+    width: 3rem;
+    height: 3rem;
+    border-radius: 50%;
+    border: 0.3rem solid hsla(0, 0%, 100%, 0.2);
+    border-top-color: var(--text);
+    animation: spin 800ms linear infinite;
+}
+
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}

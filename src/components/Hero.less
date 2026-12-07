@@ -1,0 +1,91 @@
+.hero {
+    position: relative;
+    height: 100%;
+}
+
+.backdrop {
+    position: fixed;
+    top: 0;
+    right: 0;
+    width: 72%;
+    height: 78%;
+    z-index: -1;
+
+    .layer {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-size: cover;
+        background-position: center top;
+        animation: fade-in 400ms ease-out both;
+    }
+
+    .shade {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        background-image:
+            linear-gradient(90deg, var(--bg) 0%, hsla(243, 24%, 10%, 0.6) 30%, transparent 70%),
+            linear-gradient(0deg, var(--bg) 0%, transparent 45%);
+    }
+}
+
+@keyframes fade-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}
+
+.text {
+    position: relative;
+    max-width: 46%;
+    padding: 4rem 0 0 var(--page-x);
+}
+
+.kicker {
+    margin-bottom: 0.8rem;
+    font-size: 1.1rem;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    color: var(--text-dim);
+}
+
+.logo {
+    display: block;
+    max-width: 26rem;
+    max-height: 7rem;
+    object-fit: contain;
+    object-position: left bottom;
+}
+
+.name {
+    margin: 0;
+    font-size: 3rem;
+    font-weight: 700;
+    line-height: 1.1;
+    display: -webkit-box;
+    -webkit-line-clamp: 2;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}
+
+.facts {
+    margin-top: 1rem;
+    font-size: 1.15rem;
+    color: var(--text-dim);
+    white-space: pre;
+}
+
+.description {
+    margin: 0.9rem 0 0;
+    font-size: 1.15rem;
+    line-height: 1.5;
+    color: var(--text-dim);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}

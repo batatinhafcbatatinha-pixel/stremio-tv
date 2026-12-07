@@ -1,0 +1,201 @@
+diff --git a/src/HTMLVideo/HTMLVideo.js b/src/HTMLVideo/HTMLVideo.js
+index 86f080d..f62a585 100644
+--- a/src/HTMLVideo/HTMLVideo.js
++++ b/src/HTMLVideo/HTMLVideo.js
+@@ -27,6 +27,17 @@ function HTMLVideo(options) {
+         styleElement.textContent = rule.cssText;
+     }
+     var videoElement = document.createElement('video');
++    // The app may ask for a CORS load (only for servers that answer with CORS,
++    // like the local streaming server) so WebGL can read the frames (Anime4K).
++    function setSource(url) {
++        var cors = typeof globalThis.stremioVideoCrossOrigin === 'function' && globalThis.stremioVideoCrossOrigin(url) === true;
++        if (cors) {
++            videoElement.crossOrigin = 'anonymous';
++        } else {
++            videoElement.removeAttribute('crossorigin');
++        }
++        videoElement.src = url;
++    }
+     videoElement.style.width = '100%';
+     videoElement.style.height = '100%';
+     videoElement.style.backgroundColor = 'black';
+@@ -777,7 +788,7 @@ function HTMLVideo(options) {
+                                 hls.loadSource(stream.url);
+                                 hls.attachMedia(videoElement);
+                             } else {
+-                                videoElement.src = stream.url;
++                                setSource(stream.url);
+                             }
+                         })
+                         .catch(function() {
+@@ -785,7 +796,7 @@ function HTMLVideo(options) {
+                                 return;
+                             }
+ 
+-                            videoElement.src = stream.url;
++                            setSource(stream.url);
+                         });
+                 } else {
+                     onError(Object.assign({}, ERROR.UNSUPPORTED_STREAM, {
+diff --git a/src/ShellVideo/ShellVideo.js b/src/ShellVideo/ShellVideo.js
+index 32f54ac94c9a06000cc0ede9bd5ce68de31da3bf..ebace45fb6578e079e7f4f52a3eabef3a3a9c836 100644
+--- a/src/ShellVideo/ShellVideo.js
++++ b/src/ShellVideo/ShellVideo.js
+@@ -320,9 +320,10 @@ function ShellVideo(options) {
+             }
+         }
+ 
+-        // Cap time update to update only when a second passes
++        // Cap time update to update only when a second passes (while playing:
++        // paused, the time only moves on a seek or frame step, which must show).
+         var current_time = args.name === 'time-pos' ? Math.floor(props['time-pos'] / 1000) : null;
+-        if((!current_time || last_time !== current_time)&& stremioProps[args.name]) {
++        if((!current_time || last_time !== current_time || props.pause === true)&& stremioProps[args.name]) {
+             if(current_time) {
+                 last_time = current_time;
+             }
+@@ -609,6 +610,14 @@ function ShellVideo(options) {
+                 }
+                 break;
+             }
++            case 'frameStep': {
++                // One decoded frame (mpv pauses first): exact for any frame rate,
++                // unlike seeking by 1/fps on files with irregular frame times.
++                if (props.loaded) {
++                    ipc.send('mpv-command', [commandArgs && commandArgs.direction < 0 ? 'frame-back-step' : 'frame-step']);
++                }
++                break;
++            }
+             case 'unload': {
+                 loadGeneration++;
+                 var wasASSSubtitlesStylingActive = props.assSubtitlesStylingActive === true;
+@@ -703,7 +712,7 @@ ShellVideo.manifest = {
+     name: 'ShellVideo',
+     external: false,
+     props: Object.keys(stremioToMPVProps),
+-    commands: ['load', 'unload', 'destroy'],
++    commands: ['load', 'unload', 'destroy', 'frameStep'],
+     events: [
+         'propValue',
+         'propChanged',
+diff --git a/src/TizenVideo/TizenVideo.js b/src/TizenVideo/TizenVideo.js
+index b1d9746c1a2d9656a114df18a36d1f329f2453e1..4202fb3264fe526ddac82f76ddd4c502f71384bf 100644
+--- a/src/TizenVideo/TizenVideo.js
++++ b/src/TizenVideo/TizenVideo.js
+@@ -115,6 +115,15 @@ function TizenVideo(options) {
+         },
+         onstreamcompleted: function() {
+             onEnded();
++        },
++        // Errors during playback (network lost, decoder failure). Without this
++        // the app never learns that the stream stopped.
++        onerror: function(eventType) {
++            onError(Object.assign({}, ERROR.STREAM_FAILED_TO_LOAD, {
++                critical: true,
++                stream: stream,
++                error: eventType,
++            }));
+         }
+     });
+ 
+@@ -158,6 +167,8 @@ function TizenVideo(options) {
+     };
+ 
+     var gotTraktData = false;
++    // The streaming server in use (the PC on the network, not this TV).
++    var streamingServerURL = null;
+     var tracksData = { audio: [], subs: [] };
+ 
+     function retrieveExtendedTracks() {
+@@ -173,7 +184,7 @@ function TizenVideo(options) {
+                 if (((tracksData || {}).audio || []).length) {
+                     onPropChanged('audioTracks');
+                 }
+-            });
++            }, streamingServerURL);
+         }
+     }
+ 
+@@ -626,6 +637,7 @@ function TizenVideo(options) {
+             case 'load': {
+                 if (commandArgs && commandArgs.stream && typeof commandArgs.stream.url === 'string') {
+                     stream = commandArgs.stream;
++                    streamingServerURL = typeof commandArgs.streamingServerURL === 'string' ? commandArgs.streamingServerURL : null;
+ 
+                     if (stream !== commandArgs.stream) {
+                         return;
+diff --git a/src/WebOsVideo/WebOsVideo.js b/src/WebOsVideo/WebOsVideo.js
+index d4999aefd5aa6f8edd267061bac32a0bc8117288..7d972035ed68857084edc5fad02a6155dde7268d 100644
+--- a/src/WebOsVideo/WebOsVideo.js
++++ b/src/WebOsVideo/WebOsVideo.js
+@@ -262,6 +262,8 @@ function WebOsVideo(options) {
+     containerElement.appendChild(styleElement);
+     styleElement.sheet.insertRule('video::cue { font-size: 4vmin; color: rgb(255, 255, 255); background-color: rgba(0, 0, 0, 0); text-shadow: rgb(34, 34, 34) 1px 1px 0.1em; }');
+     var videoElement = document.createElement('video');
++    // The streaming server in use (the PC on the network, not this TV).
++    var streamingServerURL = null;
+     videoElement.style.width = '100%';
+     videoElement.style.height = '100%';
+     videoElement.style.backgroundColor = 'black';
+@@ -473,7 +475,7 @@ function WebOsVideo(options) {
+                 }
+                 applyPendingSubtitlesTrack();
+                 applyPendingAudioTrack();
+-            });
++            }, streamingServerURL);
+         }
+     }
+ 
+@@ -1009,6 +1011,7 @@ function WebOsVideo(options) {
+                     previousMediaId = getUsableMediaId();
+                     sourceStartupPending = true;
+                     stream = commandArgs.stream;
++                    streamingServerURL = typeof commandArgs.streamingServerURL === 'string' ? commandArgs.streamingServerURL : null;
+                     startTime = commandArgs.time;
+ 
+                     onPropChanged('stream');
+diff --git a/src/tracksData.js b/src/tracksData.js
+index 08db7fe620e7dea5db6d8c6764ce1c19303d9f1b..8d3b7f22f86fdf7e28f7b668689a5e01f57f36a8 100644
+--- a/src/tracksData.js
++++ b/src/tracksData.js
+@@ -1,5 +1,8 @@
+-module.exports = function(url, cb) {
+-    fetch('http://127.0.0.1:11470/tracks/'+encodeURIComponent(url)).then(function(resp) {
++// serverUrl: the streaming server in use (on a TV it runs on another
++// machine, so 127.0.0.1 is the TV itself). Defaults to the local one.
++module.exports = function(url, cb, serverUrl) {
++    var base = typeof serverUrl === 'string' && serverUrl.length > 0 ? serverUrl.replace(/\/+$/, '') : 'http://127.0.0.1:11470';
++    fetch(base + '/tracks/'+encodeURIComponent(url)).then(function(resp) {
+         return resp.json();
+     }).then(function(tracks) {
+         var audioTracks = tracks.filter(function(el) { return (el || {}).type === 'audio'; });
+diff --git a/src/withStreamingServer/withStreamingServer.js b/src/withStreamingServer/withStreamingServer.js
+index 4b023ea00d7f915c5b0d769a44ca5eb28e466633..2a0b0bb63d23557c0fde12be758b2a94b706f633 100644
+--- a/src/withStreamingServer/withStreamingServer.js
++++ b/src/withStreamingServer/withStreamingServer.js
+@@ -53,7 +53,9 @@ function withStreamingServer(Video) {
+             });
+     }
+     function canPlayProbe(probe, options) {
+-        var isFormatSupported = options.formats.some(function(format) {
++        // HLS (live channels) is played by HTMLVideo through hls.js; the
++        // server's HLS converter cannot follow a live playlist.
++        var isFormatSupported = probe.format.name === 'hls' || options.formats.some(function(format) {
+             return probe.format.name.indexOf(format) !== -1;
+         });
+ 
+@@ -79,6 +81,13 @@ function withStreamingServer(Video) {
+         return isFormatSupported && areStreamsSupported && !hasEmbeddedSubtitles && supportedAudioTracks.length < 2;
+     }
+     function getPlayability(stream, options) {
++        // The shell plays with mpv, which handles any container, codec and
++        // audio track count: the browser's capabilities do not apply, and the
++        // HLS converter would only add delay (and cannot follow live playlists).
++        if (Video.manifest && String(Video.manifest.name).indexOf('ShellVideo') === 0) {
++            return Promise.resolve({ canPlay: true, probe: null });
++        }
++
+         return supportsTranscoding()
+             .then(function(supported) {
+                 if (!supported) {

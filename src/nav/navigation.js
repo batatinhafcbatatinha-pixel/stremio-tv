@@ -1,0 +1,330 @@
+// Remote-control navigation (D-pad), built for TVs.
+//
+// The page is split into areas (`data-nav="<id>"`: a row, a bar, a menu);
+// inside an area, the focusable things are `[data-nav-item]`. An arrow first
+// looks for the next item inside the current area and only then for the
+// nearest area; entering an area lands on the item it remembers.
+//
+// The browser's own focus is not used: the current item gets
+// `data-focused="true"` and CSS draws it. Nothing makes the browser scroll
+// or restyle on focus; scrolling is a CSS transform on the `data-nav-scroll`
+// container (`x` or `y`), animated by the compositor.
+//
+// Attributes:
+//   data-nav="id"            an area
+//   data-nav-item            a focusable element (its closest area owns it)
+//   data-nav-key="k"         stable key to remember an item across re-renders
+//   data-nav-default         the item an area enters on the first time
+//   data-nav-throttle="ms"   minimum time between moves inside the area
+//   data-nav-autofocus       the area takes focus as soon as it appears
+//   data-nav-scope           while visible, only areas inside it are reachable
+//   data-nav-scroll="x|y"    container moved by transform to show the focus
+//   data-nav-anchor          (inside a y scroll) the block brought to the top
+//   data-nav-disabled        an item that cannot be focused
+
+import { pickNext, pickAligned } from './geometry';
+
+const KEYS = {
+    up: [38, 29460],
+    down: [40, 29461],
+    left: [37, 4],
+    right: [39, 5],
+    enter: [13, 29443, 65376],
+    back: [8, 27, 461, 10009],
+    play: [415],
+    pause: [19],
+    playPause: [10252, 179],
+    stop: [413],
+    rewind: [412],
+    forward: [417],
+};
+
+const ACTION_BY_CODE = Object.keys(KEYS).reduce((map, action) => {
+    KEYS[action].forEach((code) => {
+        map[code] = action;
+    });
+    return map;
+}, {});
+
+const MOVES = { up: true, down: true, left: true, right: true };
+const DEFAULT_THROTTLE = 90;
+
+const isVisible = (element) => element.isConnected && element.getClientRects().length > 0;
+
+const rectOf = (element) => element.getBoundingClientRect();
+
+const areaOf = (item) => item.closest('[data-nav]');
+
+const itemsOf = (area) => {
+    const items = [];
+    const all = area.querySelectorAll('[data-nav-item]');
+    for (let index = 0; index < all.length; index++) {
+        const item = all[index];
+        if (areaOf(item) === area && !item.hasAttribute('data-nav-disabled')) items.push(item);
+    }
+    return items;
+};
+
+const keyOf = (item, area) => item.getAttribute('data-nav-key') ?? String(itemsOf(area).indexOf(item));
+
+const findByKey = (area, key) => {
+    if (key === null || key === undefined) return null;
+    const items = itemsOf(area);
+    return items.find((item) => item.getAttribute('data-nav-key') === key) ?? items[Number(key)] ?? null;
+};
+
+// Offset of `element` inside `container` along `prop` (offsetLeft/offsetTop),
+// through intermediate positioned parents.
+const offsetWithin = (element, container, prop) => {
+    let offset = 0;
+    let node = element;
+    while (node && node !== container) {
+        offset += node[prop];
+        node = node.offsetParent;
+        if (node && !container.contains(node)) return offset - container[prop];
+    }
+    return offset;
+};
+
+const createNavigation = () => {
+    let current = null;
+    const memory = new Map(); // area id -> item key
+    const history = []; // [area id, item key], most recent last
+    const lastMove = new Map(); // area id -> time of the last move inside it
+    const interceptors = []; // functions (action, event) => true when handled
+    const listeners = new Set(); // functions (item) on every focus change
+    const seenAutofocus = new WeakSet();
+    let observer = null;
+    let scheduled = false;
+
+    const scope = () => {
+        const scopes = document.querySelectorAll('[data-nav-scope]');
+        for (let index = scopes.length - 1; index >= 0; index--) {
+            if (isVisible(scopes[index])) return scopes[index];
+        }
+        return document.body;
+    };
+
+    const areas = () => {
+        const root = scope();
+        return Array.prototype.filter.call(root.querySelectorAll('[data-nav]'), (area) => isVisible(area) && itemsOf(area).length > 0);
+    };
+
+    const scrollTo = (item) => {
+        let node = item.parentElement;
+        while (node && node !== document.body) {
+            const axis = node.getAttribute('data-nav-scroll');
+            if (axis === 'x' || axis === 'y') {
+                const target = axis === 'y' ? (item.closest('[data-nav-anchor]') ?? item) : item;
+                const first = node.firstElementChild;
+                const start = first ? offsetWithin(first, node, axis === 'x' ? 'offsetLeft' : 'offsetTop') : 0;
+                const offset = Math.max(0, offsetWithin(target, node, axis === 'x' ? 'offsetLeft' : 'offsetTop') - start);
+                const transform = axis === 'x' ? `translate3d(${-offset}px, 0, 0)` : `translate3d(0, ${-offset}px, 0)`;
+                if (node.style.transform !== transform) node.style.transform = transform;
+            }
+            node = node.parentElement;
+        }
+    };
+
+    const focus = (item, { scroll = true } = {}) => {
+        if (!item || item === current) return;
+        const area = areaOf(item);
+        if (current && current.isConnected) {
+            current.removeAttribute('data-focused');
+            const previousArea = areaOf(current);
+            if (previousArea && previousArea !== area) previousArea.removeAttribute('data-focused-area');
+            current.dispatchEvent(new CustomEvent('navblur', { bubbles: true }));
+            if (current.tagName === 'INPUT' && document.activeElement === current) current.blur();
+        }
+        current = item;
+        item.setAttribute('data-focused', 'true');
+        if (area) {
+            area.setAttribute('data-focused-area', 'true');
+            const id = area.getAttribute('data-nav');
+            const key = keyOf(item, area);
+            memory.set(id, key);
+            history.push([id, key]);
+            if (history.length > 50) history.shift();
+        }
+        if (scroll) scrollTo(item);
+        if (item.tagName === 'INPUT') item.focus();
+        item.dispatchEvent(new CustomEvent('navfocus', { bubbles: true }));
+        listeners.forEach((listener) => listener(item));
+    };
+
+    // The item an area is entered on: the one it remembers, its default, or
+    // the visible one in line with where focus comes from.
+    const entryOf = (area, from, direction) => {
+        const remembered = findByKey(area, memory.get(area.getAttribute('data-nav')));
+        if (remembered) return remembered;
+        const items = itemsOf(area);
+        const preferred = items.find((item) => item.hasAttribute('data-nav-default'));
+        if (preferred) return preferred;
+        if (from && direction) {
+            const width = window.innerWidth;
+            const height = window.innerHeight;
+            const onScreen = items.filter((item) => {
+                const rect = rectOf(item);
+                return rect.right > 0 && rect.left < width && rect.bottom > 0 && rect.top < height;
+            });
+            const pool = onScreen.length > 0 ? onScreen : items;
+            const index = pickAligned(from, pool.map(rectOf), direction);
+            if (index !== -1) return pool[index];
+        }
+        return items[0] ?? null;
+    };
+
+    const focusArea = (area, from, direction) => focus(entryOf(area, from, direction));
+
+    const move = (direction) => {
+        if (!current || !isVisible(current)) {
+            restore();
+            return;
+        }
+        const area = areaOf(current);
+        const id = area ? area.getAttribute('data-nav') : '';
+        const throttle = Number(area?.getAttribute('data-nav-throttle')) || DEFAULT_THROTTLE;
+        const now = Date.now();
+        if (now - (lastMove.get(id) ?? 0) < throttle) return;
+        lastMove.set(id, now);
+
+        const from = rectOf(current);
+        if (area) {
+            const siblings = itemsOf(area).filter((item) => item !== current);
+            const index = pickNext(from, siblings.map(rectOf), direction);
+            if (index !== -1) {
+                focus(siblings[index]);
+                return;
+            }
+        }
+        const others = areas().filter((candidate) => candidate !== area && !candidate.contains(area) && !(area && area.contains(candidate)));
+        const index = pickNext(area ? rectOf(area) : from, others.map(rectOf), direction);
+        if (index !== -1) focusArea(others[index], from, direction);
+    };
+
+    const press = (item) => {
+        item.setAttribute('data-pressed', 'true');
+        setTimeout(() => item.removeAttribute('data-pressed'), 120);
+        item.click();
+    };
+
+    const restore = () => {
+        const candidates = areas();
+        if (candidates.length === 0) return;
+        for (let index = history.length - 1; index >= 0; index--) {
+            const [id, key] = history[index];
+            const area = candidates.find((candidate) => candidate.getAttribute('data-nav') === id);
+            if (area) {
+                focus(findByKey(area, key) ?? entryOf(area));
+                return;
+            }
+        }
+        const autofocus = candidates.filter((area) => area.hasAttribute('data-nav-autofocus'));
+        focusArea(autofocus[autofocus.length - 1] ?? candidates[0]);
+    };
+
+    // After DOM changes: give focus to an area that just appeared with
+    // data-nav-autofocus, or bring it back if the focused item went away.
+    const check = () => {
+        scheduled = false;
+        const fresh = Array.prototype.filter.call(scope().querySelectorAll('[data-nav-autofocus]'), (area) => !seenAutofocus.has(area) && isVisible(area) && itemsOf(area).length > 0);
+        fresh.forEach((area) => seenAutofocus.add(area));
+        if (fresh.length > 0 && !(current && fresh[fresh.length - 1].contains(current))) {
+            focusArea(fresh[fresh.length - 1]);
+            return;
+        }
+        if (!current || !isVisible(current) || !scope().contains(current)) restore();
+    };
+
+    const schedule = () => {
+        if (scheduled) return;
+        scheduled = true;
+        requestAnimationFrame(check);
+    };
+
+    const onKeyDown = (event) => {
+        const action = ACTION_BY_CODE[event.keyCode];
+        if (!action) return;
+        const typing = current && current.tagName === 'INPUT' && document.activeElement === current;
+        // Inside a text field, Backspace deletes and left/right move the caret.
+        if (typing && (event.keyCode === 8 || ((action === 'left' || action === 'right') && current.value.length > 0))) return;
+        for (let index = interceptors.length - 1; index >= 0; index--) {
+            if (interceptors[index](action, event) === true) {
+                event.preventDefault();
+                return;
+            }
+        }
+        if (MOVES[action]) {
+            event.preventDefault();
+            move(action);
+        } else if (action === 'enter') {
+            if (typing) return;
+            event.preventDefault();
+            if (current && !event.repeat) press(current);
+        } else if (action === 'back') {
+            event.preventDefault();
+            if (!event.repeat) emitBack();
+        }
+    };
+
+    let backHandler = () => window.history.back();
+    const emitBack = () => backHandler();
+
+    // The Magic Remote (LG) and a mouse point: hovering focuses without scrolling.
+    const onMouseOver = (event) => {
+        const item = event.target instanceof Element ? event.target.closest('[data-nav-item]') : null;
+        if (item && !item.hasAttribute('data-nav-disabled') && scope().contains(item)) focus(item, { scroll: false });
+    };
+
+    return {
+        start() {
+            document.addEventListener('keydown', onKeyDown);
+            document.addEventListener('mouseover', onMouseOver);
+            observer = new MutationObserver(schedule);
+            observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-nav-scope', 'hidden', 'data-nav-disabled'] });
+            schedule();
+        },
+        stop() {
+            document.removeEventListener('keydown', onKeyDown);
+            document.removeEventListener('mouseover', onMouseOver);
+            if (observer) observer.disconnect();
+        },
+        // Handlers run before navigation, newest first; return true to consume.
+        intercept(handler) {
+            interceptors.push(handler);
+            return () => {
+                const index = interceptors.indexOf(handler);
+                if (index !== -1) interceptors.splice(index, 1);
+            };
+        },
+        onBack(handler) {
+            backHandler = handler;
+        },
+        onFocus(listener) {
+            listeners.add(listener);
+            return () => listeners.delete(listener);
+        },
+        focus,
+        focusArea(id) {
+            const area = document.querySelector(`[data-nav="${id}"]`);
+            if (area) focusArea(area);
+        },
+        forget(id) {
+            memory.delete(id);
+        },
+        // Reset the scroll of a container (a new page of content).
+        resetScroll(container) {
+            if (container) container.style.transform = 'translate3d(0, 0, 0)';
+        },
+        get current() {
+            return current;
+        },
+        move,
+        check,
+    };
+};
+
+const navigation = createNavigation();
+
+export default navigation;
+export { createNavigation, KEYS };

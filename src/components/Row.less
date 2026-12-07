@@ -1,0 +1,27 @@
+.row {
+    padding-bottom: 1.2rem;
+}
+
+.title {
+    margin: 0 0 0.5rem var(--page-x);
+    font-size: 1.45rem;
+    font-weight: 600;
+    color: var(--text-dim);
+    transition: color 120ms ease-out;
+}
+
+.row[data-focused-area] .title {
+    color: var(--text);
+}
+
+.viewport {
+    overflow: hidden;
+    padding: 1.1rem 0 1.1rem var(--page-x);
+}
+
+.track {
+    display: flex;
+    flex-direction: row;
+    transition: transform var(--scroll-duration) ease-out;
+    will-change: transform;
+}

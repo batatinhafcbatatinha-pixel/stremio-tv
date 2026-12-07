@@ -1,0 +1,59 @@
+.title {
+    margin-bottom: 1.5rem;
+    font-size: 1.6rem;
+    font-weight: 700;
+}
+
+.viewport {
+    height: calc(100vh - 12rem);
+    overflow: hidden;
+}
+
+.list {
+    transition: transform var(--scroll-duration) ease-out;
+}
+
+.option {
+    display: flex;
+    align-items: center;
+    gap: 0.8rem;
+    height: 3.6rem;
+    margin-bottom: 0.4rem;
+    padding: 0 1.2rem;
+    border-radius: 0.6rem;
+    font-size: 1.2rem;
+    color: var(--text-dim);
+
+    .label {
+        overflow: hidden;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+    }
+
+    .detail {
+        font-size: 0.95rem;
+        color: var(--text-faint);
+    }
+
+    .check {
+        margin-left: auto;
+        width: 1.4rem;
+        height: 1.4rem;
+        flex: none;
+        fill: currentColor;
+        color: currentColor;
+    }
+
+    &[data-focused] {
+        background-color: var(--focus-fill);
+        color: var(--focus-text);
+
+        .detail {
+            color: hsla(0, 0%, 0%, 0.5);
+        }
+    }
+}
+
+.selected {
+    color: var(--text);
+}

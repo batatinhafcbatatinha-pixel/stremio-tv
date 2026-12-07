@@ -1,0 +1,6 @@
+node_modules/
+build/
+dist-tizen/
+dist-webos/
+core-legacy/
+*.log
