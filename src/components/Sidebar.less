@@ -1,0 +1,96 @@
+// Width of the bar; the main screens start their content past it.
+@width: 6.5rem;
+
+.sidebar {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    z-index: 5;
+    width: @width;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 2.2rem 0 2.2rem;
+    background-color: var(--bg-rail);
+}
+
+.logo {
+    width: 2.6rem;
+    height: 2.6rem;
+    flex: none;
+}
+
+.items {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 0.9rem;
+    margin-top: 6rem;
+}
+
+.account {
+    margin-top: auto;
+}
+
+.item {
+    position: relative;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.6rem;
+    height: 3.6rem;
+    border-radius: 50%;
+    color: var(--text-faint);
+    transition: background-color 100ms ease-out, color 100ms ease-out;
+
+    .icon {
+        width: 1.7rem;
+        height: 1.7rem;
+        color: currentColor;
+        fill: currentColor;
+    }
+
+    // The name of the screen, beside the icon while it has focus.
+    .label {
+        position: absolute;
+        left: 4.4rem;
+        top: 50%;
+        padding: 0.45rem 0.9rem;
+        border-radius: 0.5rem;
+        background-color: var(--bg-raised);
+        color: var(--text);
+        font-size: 1.05rem;
+        font-weight: 600;
+        white-space: nowrap;
+        opacity: 0;
+        transform: translate(-0.4rem, -50%);
+        transition: opacity 120ms ease-out, transform 120ms ease-out;
+        pointer-events: none;
+    }
+
+    &[data-focused] {
+        background-color: var(--focus-fill);
+        color: var(--focus-text);
+
+        .label {
+            opacity: 1;
+            transform: translate(0, -50%);
+        }
+    }
+
+    &[data-pressed] {
+        transform: scale(0.94);
+    }
+}
+
+.active {
+    color: var(--text);
+}
+
+.avatar {
+    width: 2.6rem;
+    height: 2.6rem;
+    border-radius: 50%;
+    object-fit: cover;
+}

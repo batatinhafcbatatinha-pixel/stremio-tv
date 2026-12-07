@@ -4,12 +4,34 @@ import { useEffect, useState } from 'react';
 
 const ROUTES = [
     { name: 'home', pattern: /^\/?(?:board)?$/, params: [] },
+    { name: 'search', pattern: /^\/search$/, params: [] },
+    { name: 'discover', pattern: /^\/discover(?:\/([^/]*)\/([^/]*)\/([^/]*))?$/, params: ['transportUrl', 'type', 'catalogId'] },
+    { name: 'library', pattern: /^\/library(?:\/([^/]*))?$/, params: ['type'] },
+    { name: 'settings', pattern: /^\/settings$/, params: [] },
+    { name: 'intro', pattern: /^\/intro$/, params: [] },
     { name: 'detail', pattern: /^\/(?:metadetails|detail)\/([^/]+)\/([^/]+)(?:\/([^/]*))?$/, params: ['type', 'id', 'videoId'] },
     { name: 'player', pattern: /^\/player\/([^/]+)(?:\/([^/]*)\/([^/]*)\/([^/]*)\/([^/]*)\/([^/]*))?$/, params: ['stream', 'streamTransportUrl', 'metaTransportUrl', 'type', 'id', 'videoId'] },
 ];
 
+// The screens reached from the side bar: they keep the bar on screen.
+export const MAIN_ROUTES = ['search', 'home', 'discover', 'library', 'settings'];
+
+const parseQuery = (text) => {
+    const query = {};
+    (text || '').split('&').forEach((pair) => {
+        if (pair.length === 0) return;
+        const [name, value = ''] = pair.split('=');
+        try {
+            query[decodeURIComponent(name)] = decodeURIComponent(value.replace(/\+/g, ' '));
+        } catch (error) {
+            query[name] = value;
+        }
+    });
+    return query;
+};
+
 export const parse = (hash) => {
-    const path = (hash || '').replace(/^#/, '').split('?')[0];
+    const [path, search] = (hash || '').replace(/^#/, '').split('?');
     for (const route of ROUTES) {
         const match = route.pattern.exec(path);
         if (match) {
@@ -18,10 +40,10 @@ export const parse = (hash) => {
                 const value = match[index + 1];
                 params[name] = typeof value === 'string' && value.length > 0 ? decodeURIComponent(value) : null;
             });
-            return { name: route.name, params, path };
+            return { name: route.name, params, path, query: parseQuery(search) };
         }
     }
-    return { name: 'home', params: {}, path };
+    return { name: 'home', params: {}, path, query: parseQuery(search) };
 };
 
 export const useRoute = () => {
@@ -36,4 +58,9 @@ export const useRoute = () => {
 
 export const go = (href) => {
     if (typeof href === 'string' && href.length > 0) window.location.hash = href.replace(/^#/, '');
+};
+
+// Same as go, without a new history entry (filters, a new search).
+export const replace = (href) => {
+    if (typeof href === 'string' && href.length > 0) window.location.replace(`#${href.replace(/^#/, '')}`);
 };

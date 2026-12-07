@@ -1,26 +1,48 @@
-// The screens. Home stays mounted under the others (and a title's screen
-// under the player), so going back is instant and lands where focus was.
+// The screens. Home stays mounted under the others, and so does the last
+// side bar screen under a title and the player, so going back is instant and
+// lands where focus was.
 import React, { useCallback, useEffect, useRef, useState } from 'react';
+import classNames from 'classnames';
 import Home from './screens/Home';
+import Search from './screens/Search';
+import Discover from './screens/Discover';
+import Library from './screens/Library';
+import Settings from './screens/Settings';
+import Login from './screens/Login';
 import Detail from './screens/Detail';
 import Player from './player/Player';
 import Dialog from './components/Dialog';
+import Sidebar from './components/Sidebar';
 import navigation from './nav/navigation';
 import useModelState from './core/useModelState';
-import { useRoute } from './router';
+import { MAIN_ROUTES, replace, useRoute } from './router';
 import { exitApp } from './common/platform';
 import { setLanguage, t } from './common/i18n';
 import styles from './App.less';
 
+const MainScreen = ({ route, active, ctx, user }) => {
+    switch (route.name) {
+        case 'search': return <Search active={active} query={route.query} />;
+        case 'discover': return <Discover active={active} params={route.params} query={route.query} />;
+        case 'library': return <Library active={active} params={route.params} query={route.query} user={user} />;
+        case 'settings': return <Settings active={active} ctx={ctx} />;
+        default: return null;
+    }
+};
+
 const App = () => {
     const route = useRoute();
     const [lastDetail, setLastDetail] = useState(null);
+    const [base, setBase] = useState(route.name !== 'home' && MAIN_ROUTES.indexOf(route.name) !== -1 ? route : null);
     const [askExit, setAskExit] = useState(false);
     const ctx = useModelState({ model: 'ctx' });
+    const user = ctx?.profile?.auth?.user ?? null;
+    const isMain = MAIN_ROUTES.indexOf(route.name) !== -1;
 
     useEffect(() => {
         if (route.name === 'detail') setLastDetail(route.params);
-        if (route.name === 'home') setLastDetail(null);
+        if (isMain) setLastDetail(null);
+        if (isMain) setBase(route.name === 'home' ? null : route);
     }, [route]);
 
     const language = ctx?.profile?.settings?.interfaceLanguage;
@@ -30,17 +52,32 @@ const App = () => {
     routeRef.current = route;
     useEffect(() => {
         navigation.onBack(() => {
-            if (routeRef.current.name === 'home') setAskExit(true);
+            const name = routeRef.current.name;
+            if (name === 'home') setAskExit(true);
+            // A side bar screen goes back to Home, as in the official app.
+            else if (MAIN_ROUTES.indexOf(name) !== -1) replace('/');
             else window.history.back();
         });
     }, []);
 
     const closeExit = useCallback(() => setAskExit(false), []);
+    const loggedIn = useCallback(() => {
+        if (routeRef.current.name === 'intro') window.history.back();
+    }, []);
 
     const detailParams = route.name === 'detail' ? route.params : (route.name === 'player' ? lastDetail : null);
     return (
-        <div className={styles.app}>
+        <div className={classNames(styles.app, { [styles.withSidebar]: isMain })}>
             <Home active={route.name === 'home'} />
+            {
+                base ?
+                    <div key={base.name} className={styles.screen} hidden={route.name !== base.name}>
+                        <MainScreen route={base} active={route.name === base.name} ctx={ctx} user={user} />
+                    </div>
+                    :
+                    null
+            }
+            {isMain ? <Sidebar route={route.name} user={user} language={language} /> : null}
             {
                 detailParams ?
                     <div className={styles.screen} hidden={route.name !== 'detail'}>
@@ -50,6 +87,7 @@ const App = () => {
                     null
             }
             {route.name === 'player' ? <div className={styles.screen}><Player key={route.path} params={route.params} /></div> : null}
+            {route.name === 'intro' ? <div className={styles.screen}><Login onDone={loggedIn} /></div> : null}
             <Dialog open={askExit} title={t('EXIT_QUESTION')} confirm={t('EXIT')} cancel={t('CANCEL')} onConfirm={exitApp} onCancel={closeExit} />
         </div>
     );

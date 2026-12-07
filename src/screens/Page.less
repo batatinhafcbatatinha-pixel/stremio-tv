@@ -1,0 +1,53 @@
+// The frame of the side bar screens (search, discover, library, settings):
+// content past the bar, a title, then what scrolls.
+.page {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    overflow: hidden;
+    background-color: var(--bg);
+}
+
+.scroll {
+    transition: transform var(--scroll-duration) ease-out;
+    will-change: transform;
+    padding-top: 2.6rem;
+}
+
+.header {
+    display: flex;
+    align-items: baseline;
+    gap: 1.4rem;
+    padding: 0 var(--page-x);
+    min-height: 3.4rem;
+}
+
+.title {
+    margin: 0;
+    font-size: 2.2rem;
+    font-weight: 700;
+}
+
+.subtitle {
+    font-size: 1.2rem;
+    color: var(--text-dim);
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.body {
+    padding-left: var(--page-x);
+}
+
+.message {
+    padding: 4rem var(--page-x);
+    font-size: 1.4rem;
+    color: var(--text-dim);
+}
+
+.filters {
+    margin: 1.2rem 0 0.4rem;
+}

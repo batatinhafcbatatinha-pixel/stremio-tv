@@ -10,3 +10,58 @@
     gap: 1rem;
     margin-top: 2rem;
 }
+
+// Both start past the side bar on the screens that have it.
+.overlay,
+.sheet {
+    left: var(--content-left, 0);
+}
+
+// On a grid: a sheet at the bottom with the title's poster and synopsis.
+.sheet {
+    background-image: linear-gradient(0deg, var(--bg-overlay) 0%, var(--bg-overlay) 55%, hsla(243, 30%, 6%, 0.7) 100%);
+}
+
+.info {
+    display: flex;
+    align-items: flex-end;
+    gap: 2.2rem;
+}
+
+.poster {
+    flex: none;
+    width: 11rem;
+    height: 16.3rem;
+    border-radius: 0.6rem;
+    object-fit: cover;
+    box-shadow: 0 1rem 3rem hsla(0, 0%, 0%, 0.5);
+}
+
+.text {
+    min-width: 0;
+    max-width: 56rem;
+}
+
+.name {
+    font-size: 2.4rem;
+    font-weight: 700;
+    line-height: 1.15;
+}
+
+.facts {
+    margin-top: 0.7rem;
+    font-size: 1.15rem;
+    color: var(--text-dim);
+    white-space: pre;
+}
+
+.description {
+    margin: 0.8rem 0 0;
+    font-size: 1.15rem;
+    line-height: 1.5;
+    color: var(--text-dim);
+    display: -webkit-box;
+    -webkit-line-clamp: 3;
+    -webkit-box-orient: vertical;
+    overflow: hidden;
+}

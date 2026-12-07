@@ -1,0 +1,69 @@
+.bar {
+    padding: 0 var(--page-x) 2rem;
+}
+
+// The input is the whole pill (it draws the focus ring itself: old TV
+// browsers have no :has()); icon and hint sit over it.
+.field {
+    position: relative;
+    display: block;
+    max-width: 52rem;
+    height: 4.2rem;
+
+    .icon {
+        position: absolute;
+        left: 1.6rem;
+        top: 1.3rem;
+        width: 1.6rem;
+        height: 1.6rem;
+        color: var(--text-dim);
+        fill: var(--text-dim);
+        pointer-events: none;
+    }
+}
+
+.input {
+    display: block;
+    width: 100%;
+    height: 100%;
+    padding: 0 9rem 0 4.2rem;
+    border: none;
+    border-radius: 2.1rem;
+    outline: none;
+    background-color: var(--chip);
+    color: var(--text);
+    font: inherit;
+    font-size: 1.4rem;
+    box-shadow: 0 0 0 0.2rem transparent;
+    transition: box-shadow 100ms ease-out, background-color 100ms ease-out;
+
+    &::placeholder {
+        color: var(--text-faint);
+    }
+
+    &[data-focused] {
+        box-shadow: 0 0 0 0.2rem var(--focus-ring);
+    }
+
+    &:focus {
+        background-color: var(--bg-raised);
+    }
+}
+
+.hint {
+    position: absolute;
+    right: 1.8rem;
+    top: 0;
+    line-height: 4.2rem;
+    font-size: 1rem;
+    color: var(--text-faint);
+    pointer-events: none;
+}
+
+.input:focus ~ .hint {
+    display: none;
+}
+
+.rows {
+    padding-top: 0.4rem;
+}

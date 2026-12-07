@@ -12,6 +12,10 @@
 //   RUSTFLAGS="-C target-cpu=mvp -C target-feature=+mutable-globals,+nontrapping-fptoint,+bulk-memory,+multivalue,+sign-ext"
 //   cargo build --release --target wasm32-unknown-unknown   (in stremio-core-web, Rust of its rust-toolchain.toml)
 // and wasm-bindgen-cli of the same version as the published package.
+// Even older TVs, like LG webOS 5 (2020, Chrome 68), only know WebAssembly
+// 1.0: Rust's prebuilt std still uses sign-ext, bulk memory and non-trapping
+// float-to-int, so the module is then lowered with binaryen's wasm-opt
+// (on the PATH, or WASM_OPT=<path to wasm-opt>) and checked to be plain 1.0.
 // Output: core-legacy/ (a copy of the package with the new .wasm and glue);
 // the TV builds use it (webpack alias, CORE_WEB_DIR).
 
@@ -86,6 +90,24 @@ const dropReferenceTypes = (wasm) => {
     return { wasm: Buffer.concat(parts), changed };
 };
 
+// Rewrites the module without post-1.0 features (see the top of this file).
+const lowerToMvp = (file) => {
+    const wasmOpt = process.env.WASM_OPT || 'wasm-opt';
+    const enable = ['sign-ext', 'nontrapping-float-to-int', 'bulk-memory', 'bulk-memory-opt', 'mutable-globals', 'multivalue', 'reference-types'].map((name) => `--enable-${name}`).join(' ');
+    const lowered = `${file}.mvp`;
+    try {
+        execSync(`"${wasmOpt}" "${file}" ${enable} --signext-lowering --llvm-nontrapping-fptoint-lowering --llvm-memory-copy-fill-lowering -o "${lowered}"`, { stdio: 'inherit' });
+    } catch (error) {
+        console.warn('wasm-opt not found or failed: the core needs Chrome 75+ (set WASM_OPT to lower it for older TVs)');
+        return;
+    }
+    // Validation fails if anything past WebAssembly 1.0 is left.
+    execSync(`"${wasmOpt}" "${lowered}" --mvp-features -o "${lowered}.check"`, { stdio: 'inherit' });
+    fs.rmSync(`${lowered}.check`);
+    fs.renameSync(lowered, file);
+    console.log('lowered to WebAssembly 1.0');
+};
+
 const main = () => {
     const core = process.argv[2];
     if (!core) throw new Error('usage: node scripts/build-core-legacy.js <stremio-core checkout>');
@@ -110,6 +132,7 @@ const main = () => {
     fs.rmSync(OUT, { recursive: true, force: true });
     fs.cpSync(PACKAGE, OUT, { recursive: true, dereference: true });
     fs.copyFileSync(path.join(web, 'wasm_build', 'stremio_core_web_bg.wasm'), path.join(OUT, 'stremio_core_web_bg.wasm'));
+    lowerToMvp(path.join(OUT, 'stremio_core_web_bg.wasm'));
     fs.copyFileSync(path.join(web, 'wasm_legacy', 'stremio_core_web.js'), path.join(OUT, 'stremio_core_web.js'));
     console.log(`Core for older TVs ready in ${path.relative(ROOT, OUT)}`);
 };

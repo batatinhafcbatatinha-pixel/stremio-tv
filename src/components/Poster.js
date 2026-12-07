@@ -1,5 +1,5 @@
 // A title in a row: only its artwork. The text about it is in the hero.
-import React from 'react';
+import React, { useState } from 'react';
 import classNames from 'classnames';
 import Icon from './Icon';
 import { canUseWorkerImages, useWorkerImage } from '../common/decoded';
@@ -7,10 +7,17 @@ import styles from './Poster.less';
 
 // The artwork scaled in a worker and shown in a canvas (see common/decoded.js);
 // a plain <img> where that is not available or failed.
-const Artwork = ({ url }) => {
+const Artwork = ({ url, name }) => {
     const { canvas, shown, failed } = useWorkerImage(url);
-    if (failed) return <img className={styles.image} src={url} alt={''} decoding={'async'} draggable={false} />;
+    if (failed) return <PlainImage url={url} name={name} />;
     return <canvas ref={canvas} className={classNames(styles.image, { [styles.loading]: !shown })} width={1} height={1} />;
+};
+
+// An <img>; the title's name instead when the address is dead.
+const PlainImage = ({ url, name }) => {
+    const [broken, setBroken] = useState(false);
+    if (broken) return <div className={styles.placeholder}>{name}</div>;
+    return <img className={styles.image} src={url} alt={''} decoding={'async'} draggable={false} onError={() => setBroken(true)} />;
 };
 
 const Poster = ({ index, item, shape, showImage, onClick }) => (
@@ -24,9 +31,9 @@ const Poster = ({ index, item, shape, showImage, onClick }) => (
         {
             showImage && item.poster ?
                 canUseWorkerImages ?
-                    <Artwork url={item.poster} />
+                    <Artwork url={item.poster} name={item.name} />
                     :
-                    <img className={styles.image} src={item.poster} alt={''} decoding={'async'} draggable={false} />
+                    <PlainImage url={item.poster} name={item.name} />
                 :
                 <div className={styles.placeholder}>{item.name}</div>
         }

@@ -1,0 +1,113 @@
+.login {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    background-color: var(--bg);
+    background-image: radial-gradient(ellipse at 50% 0%, hsla(256, 60%, 40%, 0.25) 0%, transparent 60%);
+}
+
+.title {
+    margin: 0 0 3rem;
+    font-size: 2.4rem;
+    font-weight: 700;
+}
+
+.columns {
+    display: flex;
+    align-items: center;
+    gap: 5rem;
+}
+
+.code {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+}
+
+.step {
+    font-size: 1.25rem;
+    color: var(--text-dim);
+}
+
+.link {
+    margin: 0.3rem 0 1.4rem;
+    font-size: 1.8rem;
+    font-weight: 700;
+}
+
+.letters {
+    margin-top: 0.6rem;
+    font-size: 3.6rem;
+    font-weight: 700;
+    letter-spacing: 0.35em;
+    font-variant-numeric: tabular-nums;
+}
+
+.qrBox {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 1rem;
+    padding-left: 5rem;
+    border-left: 1px solid hsla(0, 0%, 100%, 0.12);
+}
+
+.qr {
+    width: 13rem;
+    height: 13rem;
+    padding: 0.7rem;
+    border-radius: 0.8rem;
+    background-color: #ffffff;
+    image-rendering: pixelated;
+}
+
+.form {
+    display: flex;
+    align-items: center;
+    gap: 1rem;
+    margin-top: 3rem;
+}
+
+.input {
+    width: 22rem;
+    height: 3.4rem;
+    padding: 0 1.4rem;
+    border: none;
+    border-radius: 1.7rem;
+    outline: none;
+    background-color: var(--chip);
+    color: var(--text);
+    font: inherit;
+    font-size: 1.2rem;
+    box-shadow: 0 0 0 0.2rem transparent;
+
+    &::placeholder {
+        color: var(--text-faint);
+    }
+
+    &[data-focused] {
+        box-shadow: 0 0 0 0.2rem var(--focus-ring);
+    }
+
+    &:focus {
+        background-color: var(--bg-raised);
+    }
+}
+
+.error {
+    margin-top: 1.4rem;
+    font-size: 1.15rem;
+    color: hsl(0, 80%, 70%);
+}
+
+.actions {
+    display: flex;
+    gap: 1rem;
+    margin-top: 3rem;
+}

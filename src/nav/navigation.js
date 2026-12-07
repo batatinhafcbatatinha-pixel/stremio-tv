@@ -20,6 +20,10 @@
 //   data-nav-scope           while visible, only areas inside it are reachable
 //   data-nav-scroll="x|y"    container moved by transform to show the focus
 //   data-nav-anchor          (inside a y scroll) the block brought to the top
+//   data-nav-scroll-margin   (on a y scroll, rem) room kept above the focus
+//
+// A text field (<input data-nav-item>) is passed over like any item; OK
+// starts typing in it (the TV shows its keyboard), Back or up/down stop.
 //   data-nav-disabled        an item that cannot be focused
 
 import { pickNext, pickAligned } from './geometry';
@@ -86,6 +90,8 @@ const offsetWithin = (element, container, prop) => {
     return offset;
 };
 
+const rootFontSize = () => parseFloat(window.getComputedStyle(document.documentElement).fontSize) || 16;
+
 const createNavigation = () => {
     let current = null;
     const memory = new Map(); // area id -> item key
@@ -118,7 +124,8 @@ const createNavigation = () => {
                 const target = axis === 'y' ? (item.closest('[data-nav-anchor]') ?? item) : item;
                 const first = node.firstElementChild;
                 const start = first ? offsetWithin(first, node, axis === 'x' ? 'offsetLeft' : 'offsetTop') : 0;
-                const offset = Math.max(0, offsetWithin(target, node, axis === 'x' ? 'offsetLeft' : 'offsetTop') - start);
+                const margin = axis === 'y' ? (Number(node.getAttribute('data-nav-scroll-margin')) || 0) * rootFontSize() : 0;
+                const offset = Math.max(0, offsetWithin(target, node, axis === 'x' ? 'offsetLeft' : 'offsetTop') - start - margin);
                 const transform = axis === 'x' ? `translate3d(${-offset}px, 0, 0)` : `translate3d(0, ${-offset}px, 0)`;
                 if (node.style.transform !== transform) node.style.transform = transform;
             }
@@ -147,7 +154,6 @@ const createNavigation = () => {
             if (history.length > 50) history.shift();
         }
         if (scroll) scrollTo(item);
-        if (item.tagName === 'INPUT') item.focus();
         item.dispatchEvent(new CustomEvent('navfocus', { bubbles: true }));
         listeners.forEach((listener) => listener(item));
     };
@@ -205,7 +211,8 @@ const createNavigation = () => {
     const press = (item) => {
         item.setAttribute('data-pressed', 'true');
         setTimeout(() => item.removeAttribute('data-pressed'), 120);
-        item.click();
+        if (item.tagName === 'INPUT') item.focus();
+        else item.click();
     };
 
     const restore = () => {
@@ -248,6 +255,11 @@ const createNavigation = () => {
         const typing = current && current.tagName === 'INPUT' && document.activeElement === current;
         // Inside a text field, Backspace deletes and left/right move the caret.
         if (typing && (event.keyCode === 8 || ((action === 'left' || action === 'right') && current.value.length > 0))) return;
+        if (typing && action === 'back') {
+            event.preventDefault();
+            current.blur();
+            return;
+        }
         for (let index = interceptors.length - 1; index >= 0; index--) {
             if (interceptors[index](action, event) === true) {
                 event.preventDefault();

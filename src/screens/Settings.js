@@ -1,0 +1,118 @@
+// Settings: one list, grouped. A row with choices opens a Picker; a switch
+// flips on OK. Every change goes to the account through the core.
+import React, { useCallback, useState } from 'react';
+import classNames from 'classnames';
+import useModelState from '../core/useModelState';
+import { core } from '../core/core';
+import Picker from '../components/Picker';
+import Icon from '../components/Icon';
+import { go } from '../router';
+import { t } from '../common/i18n';
+import page from './Page.less';
+import styles from './Settings.less';
+
+const INTERFACE_LANGUAGES = [
+    { value: 'pt-BR', label: 'Português (Brasil)' },
+    { value: 'en-US', label: 'English' },
+];
+
+const MEDIA_LANGUAGES = [
+    { value: 'por', label: 'Português' },
+    { value: 'eng', label: 'English' },
+    { value: 'spa', label: 'Español' },
+    { value: 'fra', label: 'Français' },
+    { value: 'ita', label: 'Italiano' },
+    { value: 'deu', label: 'Deutsch' },
+    { value: 'jpn', label: '日本語' },
+];
+
+const SUBTITLES_SIZES = [75, 100, 125, 150, 175, 200, 250].map((size) => ({ value: size, label: `${size}%` }));
+
+// Older profiles keep ISO 639-2 codes (eng, por) for the interface.
+const SAME_LANGUAGE = { eng: 'en-US', por: 'pt-BR' };
+
+const labelOf = (options, value) => {
+    const option = options.find((candidate) => candidate.value === value || candidate.value === SAME_LANGUAGE[value]);
+    return option ? option.label : (value ?? t('DEFAULT'));
+};
+
+const Row = ({ navKey, label, value, icon, toggle, onClick, dim }) => (
+    <div className={classNames(styles.row, { [styles.dim]: dim })} data-nav-item={''} data-nav-key={navKey} onClick={onClick}>
+        {icon ? <Icon name={icon} className={styles.icon} /> : null}
+        <span className={styles.label}>{label}</span>
+        {
+            typeof toggle === 'boolean' ?
+                <span className={classNames(styles.toggle, { [styles.on]: toggle })}><span className={styles.knob} /></span>
+                :
+                <span className={styles.value}>{value}</span>
+        }
+    </div>
+);
+
+const Section = ({ id, title, children, autofocus }) => (
+    <section className={styles.section} data-nav-anchor={''}>
+        <h2 className={styles.heading}>{title}</h2>
+        <div className={styles.rows} data-nav={id} data-nav-autofocus={autofocus ? '' : undefined}>{children}</div>
+    </section>
+);
+
+const Settings = ({ active, ctx }) => {
+    const server = useModelState({ model: 'streaming_server' });
+    const [picker, setPicker] = useState(null);
+    const closePicker = useCallback(() => setPicker(null), []);
+
+    const profile = ctx?.profile ?? null;
+    const settings = profile?.settings ?? null;
+    const user = profile?.auth?.user ?? null;
+    if (settings === null) return <div className={page.page} />;
+
+    const update = (changes) => core.dispatch({ action: 'Ctx', args: { action: 'UpdateSettings', args: { ...settings, ...changes } } });
+    const choose = (key, title, options) => () => setPicker({ key, title, options, selected: SAME_LANGUAGE[settings[key]] && key === 'interfaceLanguage' ? SAME_LANGUAGE[settings[key]] : settings[key] });
+    const onPick = (value) => update({ [picker.key]: value });
+
+    const serverReady = server?.settings?.type === 'Ready';
+    const subtitlesOptions = [{ value: null, label: t('OFF') }, ...MEDIA_LANGUAGES];
+
+    return (
+        <div className={page.page}>
+            <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-margin={'10'}>
+                <div className={page.header}>
+                    <h1 className={page.title}>{t('SETTINGS')}</h1>
+                </div>
+                <div className={styles.columns}>
+                    <Section id={'settings-account'} title={t('ACCOUNT')} autofocus={true}>
+                        {
+                            user ?
+                                <Row navKey={'logout'} icon={'person'} label={user.email} value={t('SIGN_OUT')} onClick={() => core.dispatch({ action: 'Ctx', args: { action: 'Logout' } })} />
+                                :
+                                <Row navKey={'login'} icon={'person-outline'} label={t('GUEST')} value={t('SIGN_IN')} onClick={() => go('/intro')} />
+                        }
+                    </Section>
+                    <Section id={'settings-interface'} title={t('INTERFACE')}>
+                        <Row navKey={'language'} label={t('LANGUAGE')} value={labelOf(INTERFACE_LANGUAGES, settings.interfaceLanguage)} onClick={choose('interfaceLanguage', t('LANGUAGE'), INTERFACE_LANGUAGES)} />
+                    </Section>
+                    <Section id={'settings-playback'} title={t('PLAYBACK')}>
+                        <Row navKey={'binge'} label={t('AUTOPLAY_NEXT')} toggle={settings.bingeWatching} onClick={() => update({ bingeWatching: !settings.bingeWatching })} />
+                        <Row navKey={'audio'} label={t('AUDIO_LANGUAGE')} value={labelOf(MEDIA_LANGUAGES, settings.audioLanguage)} onClick={choose('audioLanguage', t('AUDIO_LANGUAGE'), MEDIA_LANGUAGES)} />
+                        <Row navKey={'subtitles'} label={t('SUBTITLES_LANGUAGE')} value={labelOf(subtitlesOptions, settings.subtitlesLanguage)} onClick={choose('subtitlesLanguage', t('SUBTITLES_LANGUAGE'), subtitlesOptions)} />
+                        <Row navKey={'size'} label={t('SUBTITLES_SIZE')} value={`${settings.subtitlesSize}%`} onClick={choose('subtitlesSize', t('SUBTITLES_SIZE'), SUBTITLES_SIZES)} />
+                    </Section>
+                    <Section id={'settings-server'} title={t('STREAMING_SERVER')}>
+                        <Row
+                            navKey={'server'}
+                            label={settings.streamingServerUrl}
+                            value={`${serverReady ? t('SERVER_ONLINE') : t('SERVER_OFFLINE')} · ${t('RELOAD')}`}
+                            onClick={() => core.dispatch({ action: 'StreamingServer', args: { action: 'Reload' } })}
+                        />
+                    </Section>
+                    <Section id={'settings-about'} title={t('ABOUT')}>
+                        <Row navKey={'version'} label={t('VERSION')} value={process.env.VERSION} dim={true} />
+                    </Section>
+                </div>
+            </div>
+            <Picker open={active && picker !== null} title={picker ? picker.title : ''} options={picker ? picker.options : []} selected={picker ? picker.selected : null} onSelect={onPick} onClose={closePicker} />
+        </div>
+    );
+};
+
+export default Settings;

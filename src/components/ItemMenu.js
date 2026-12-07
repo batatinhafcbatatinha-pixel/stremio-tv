@@ -1,14 +1,31 @@
 // What Enter on a poster opens: watch, episodes, library. Over the screen,
-// without leaving it.
+// without leaving it. On Home the hero above already shows the title; on a
+// grid (`withInfo`) the menu shows the poster, name and synopsis itself.
 import React from 'react';
 import Overlay from './Overlay';
 import Button from './Button';
 import { core } from '../core/core';
 import { go } from '../router';
 import { t } from '../common/i18n';
+import { imdbRating, genres as genresOf } from '../common/images';
 import styles from './ItemMenu.less';
 
-const ItemMenu = ({ item, onClose }) => {
+const Info = ({ item }) => {
+    const rating = imdbRating(item);
+    const facts = [item.releaseInfo, rating ? `IMDb ${rating}` : null, ...(genresOf(item) || []).slice(0, 2)].filter(Boolean).join('  ·  ');
+    return (
+        <div className={styles.info}>
+            {item.poster ? <img className={styles.poster} src={item.poster} alt={''} /> : null}
+            <div className={styles.text}>
+                <div className={styles.name}>{item.name}</div>
+                {facts ? <div className={styles.facts}>{facts}</div> : null}
+                {item.description ? <p className={styles.description}>{item.description}</p> : null}
+            </div>
+        </div>
+    );
+};
+
+const ItemMenu = ({ item, onClose, withInfo }) => {
     const open = item !== null;
     if (!open) return <Overlay open={false} onClose={onClose} />;
     const links = item.deepLinks ?? {};
@@ -25,8 +42,9 @@ const ItemMenu = ({ item, onClose }) => {
         go(href);
     };
     return (
-        <Overlay open={true} onClose={onClose} className={styles.overlay}>
+        <Overlay open={true} onClose={onClose} className={withInfo ? styles.sheet : styles.overlay}>
             <div className={styles.menu}>
+                {withInfo ? <Info item={item} /> : null}
                 <div className={styles.actions} data-nav={'item-menu'} data-nav-autofocus={''}>
                     {watchHref ? <Button icon={'play'} label={resume ? t('RESUME') : t('PLAY')} isDefault={true} onClick={open_(watchHref)} /> : null}
                     {isSeries ? <Button icon={'episodes'} label={t('EPISODES')} onClick={open_(links.metaDetailsVideos)} /> : null}

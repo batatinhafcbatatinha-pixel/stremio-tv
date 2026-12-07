@@ -10,4 +10,16 @@ describe('parse', () => {
         expect(player.params.stream).toBe('abc');
         expect(player.params.streamTransportUrl).toBe('https://t.io/manifest.json');
     });
+
+    it('reads the side bar screens and their queries', () => {
+        expect(parse('#/search?search=the%20bear').query.search).toBe('the bear');
+        const discover = parse('#/discover/https%3A%2F%2Fv3-cinemeta.strem.io%2Fmanifest.json/movie/top?genre=Drama');
+        expect(discover.name).toBe('discover');
+        expect(discover.params).toEqual({ transportUrl: 'https://v3-cinemeta.strem.io/manifest.json', type: 'movie', catalogId: 'top' });
+        expect(discover.query).toEqual({ genre: 'Drama' });
+        expect(parse('#/discover').params.type).toBe(null);
+        expect(parse('#/library/series?sort=name').params.type).toBe('series');
+        expect(parse('#/settings').name).toBe('settings');
+        expect(parse('#/intro').name).toBe('intro');
+    });
 });

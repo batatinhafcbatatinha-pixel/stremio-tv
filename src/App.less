@@ -9,9 +9,16 @@
 .screen {
     position: absolute;
     top: 0;
-    left: 0;
     right: 0;
     bottom: 0;
+    left: var(--content-left, 0);
     z-index: 0; // its own stacking: the backdrop (z-index -1) stays above this background
     background-color: var(--bg);
+}
+
+// The side bar screens start past the bar (so the remote finds the bar to
+// their left).
+.withSidebar {
+    --content-left: var(--rail-width);
+    --page-x: 3.4rem;
 }

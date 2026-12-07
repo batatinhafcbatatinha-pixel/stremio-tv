@@ -10,11 +10,11 @@ import ItemMenu from '../components/ItemMenu';
 import { createStore, useStore } from '../common/store';
 import { poster } from '../common/images';
 import { loadMetaPreview } from '../common/metaPreview';
-import { t, isPortuguese } from '../common/i18n';
+import { t } from '../common/i18n';
+import { typeName } from '../common/types';
 import styles from './Home.less';
 
 const LOAD_AHEAD = 4;
-const TYPE_NAMES = { movie: { pt: 'Filmes', en: 'Movies' }, series: { pt: 'Séries', en: 'Series' } };
 
 const BOARD_LOAD = { action: 'Load', args: { model: 'CatalogsWithExtra', args: { extra: [] } } };
 
@@ -60,12 +60,6 @@ const mapped = new WeakMap();
 const mapOnce = (list, map) => {
     if (!mapped.has(list)) mapped.set(list, list.map(map));
     return mapped.get(list);
-};
-
-const typeName = (type) => {
-    const names = TYPE_NAMES[type];
-    if (!names) return type;
-    return isPortuguese() ? names.pt : names.en;
 };
 
 const Home = ({ active }) => {
