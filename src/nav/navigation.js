@@ -43,6 +43,9 @@ const KEYS = {
     stop: [413],
     rewind: [412],
     forward: [417],
+    // CH+/CH-: Samsung ChannelUp/Down, LG sends PageUp/PageDown.
+    channelUp: [427, 33],
+    channelDown: [428, 34],
 };
 
 const ACTION_BY_CODE = Object.keys(KEYS).reduce((map, action) => {

@@ -6,6 +6,7 @@ const ROUTES = [
     { name: 'home', pattern: /^\/?(?:board)?$/, params: [] },
     { name: 'search', pattern: /^\/search$/, params: [] },
     { name: 'discover', pattern: /^\/discover(?:\/([^/]*)\/([^/]*)\/([^/]*))?$/, params: ['transportUrl', 'type', 'catalogId'] },
+    { name: 'live', pattern: /^\/live$/, params: [] },
     { name: 'library', pattern: /^\/library(?:\/([^/]*))?$/, params: ['type'] },
     { name: 'settings', pattern: /^\/settings$/, params: [] },
     { name: 'intro', pattern: /^\/intro$/, params: [] },
@@ -15,7 +16,7 @@ const ROUTES = [
 ];
 
 // The screens reached from the side bar: they keep the bar on screen.
-export const MAIN_ROUTES = ['search', 'home', 'discover', 'library', 'settings'];
+export const MAIN_ROUTES = ['search', 'home', 'discover', 'live', 'library', 'settings'];
 
 const parseQuery = (text) => {
     const query = {};

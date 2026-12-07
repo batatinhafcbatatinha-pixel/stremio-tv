@@ -5,9 +5,23 @@ import useModelState from '../core/useModelState';
 import Episodes from './Episodes';
 import Sources from './Sources';
 import Hero from '../components/Hero';
+import { firstPlayable } from '../common/channels';
+import Button from '../components/Button';
+import { t } from '../common/i18n';
 import styles from './Detail.less';
 
-const Detail = ({ params }) => {
+// 'cdnnet:Canal%209%20HD%20DK' -> 'Canal 9 HD DK'
+const nameFromId = (id) => {
+    const last = String(id).split(':').pop();
+    try {
+        return decodeURIComponent(last);
+    } catch (error) {
+        return last;
+    }
+};
+
+const Detail = ({ params, query = {} }) => {
+    const autoplay = query.autoplay === '1';
     const { type, id, videoId } = params;
     const action = useMemo(() => ({
         action: 'Load',
@@ -22,17 +36,37 @@ const Detail = ({ params }) => {
     }), [type, id, videoId]);
     const details = useModelState({ model: 'meta_details', action, deps: ['streaming_server'] });
     const content = details?.metaItem?.content;
-    const meta = content && content.type === 'Ready' ? content.content : null;
+    const failed = content && content.type === 'Err';
+    // No meta from the addons: the sources still open, under a bare title.
+    const meta = content && content.type === 'Ready' ? content.content : failed && videoId ? { id, type, name: nameFromId(id) } : null;
     const hasEpisodes = meta !== null && (type === 'series' || (Array.isArray(meta.videos) && meta.videos.length > 1));
 
     // A movie has no episodes: straight to its sources.
     useEffect(() => {
         if (meta !== null && !videoId && !hasEpisodes) {
             const video = meta.behaviorHints?.defaultVideoId ?? (meta.videos?.[0]?.id) ?? id;
-            window.location.replace(`#/detail/${encodeURIComponent(type)}/${encodeURIComponent(id)}/${encodeURIComponent(video)}`);
+            window.location.replace(`#/detail/${encodeURIComponent(type)}/${encodeURIComponent(id)}/${encodeURIComponent(video)}${autoplay ? '?autoplay=1' : ''}`);
         }
     }, [meta, videoId, hasEpisodes]);
 
+    // A live channel (?autoplay=1): the first source the player opens, at once.
+    const groups = details?.streams;
+    useEffect(() => {
+        if (!autoplay || !videoId) return;
+        const stream = firstPlayable(groups);
+        if (stream) window.location.replace(stream.deepLinks.player);
+    }, [autoplay, videoId, groups]);
+
+    if (meta === null && failed) {
+        return (
+            <div className={styles.detail}>
+                <div className={styles.failed} data-nav={'detail-failed'} data-nav-autofocus={''}>
+                    <div className={styles.failedTitle}>{t('DETAIL_FAILED')}</div>
+                    <Button label={t('BACK')} isDefault={true} onClick={() => window.history.back()} />
+                </div>
+            </div>
+        );
+    }
     if (meta === null) {
         return (
             <div className={styles.detail}>

@@ -1,0 +1,82 @@
+// Live TV: the channel catalogs of the installed addons (type "tv"), one row
+// each. OK tunes in at once (the first playable source); CH+/CH- in the
+// player move along the row the channel was picked in.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import useModelState from '../core/useModelState';
+import { core } from '../core/core';
+import Row from '../components/Row';
+import { poster } from '../common/images';
+import { setLineup, tuneHref } from '../common/channels';
+import { t } from '../common/i18n';
+import page from './Page.less';
+import styles from './Live.less';
+
+const LOAD_AHEAD = 4;
+const ACTION = { action: 'Load', args: { model: 'CatalogsWithExtra', args: { type: 'tv', extra: [] } } };
+
+const fromCatalog = (item) => ({ ...item, poster: poster(item.poster) });
+
+const Live = () => {
+    const live = useModelState({ model: 'search', action: ACTION, initial: { catalogs: [] } });
+    const [focusedRow, setFocusedRow] = useState(0);
+    const requested = useRef(-1);
+
+    const catalogs = live?.catalogs ?? [];
+    const rows = useMemo(() => {
+        const list = [];
+        catalogs.forEach((catalog, index) => {
+            const content = catalog.content;
+            if (!content || content.type !== 'Ready' || content.content.length === 0) return;
+            const addon = catalog.addon && catalog.addon.manifest ? catalog.addon.manifest.name : '';
+            const title = addon && catalog.name.indexOf(addon) === -1 ? `${catalog.name} · ${addon}` : catalog.name;
+            list.push({ id: `live-${catalog.addon?.transportUrl ?? ''}-${catalog.id}`, catalogIndex: index, title, items: content.content.map(fromCatalog) });
+        });
+        return list;
+    }, [catalogs]);
+    const loading = catalogs.length === 0 || catalogs.some((catalog) => catalog.content && catalog.content.type === 'Loading');
+
+    useEffect(() => {
+        if (catalogs.length === 0) return;
+        const row = rows[focusedRow];
+        const from = row ? row.catalogIndex : 0;
+        const end = Math.min(catalogs.length - 1, from + LOAD_AHEAD);
+        if (end <= requested.current) return;
+        requested.current = end;
+        core.dispatch({ action: 'CatalogsWithExtra', args: { action: 'LoadRange', args: { start: 0, end } } }, 'search');
+    }, [catalogs.length, focusedRow, rows]);
+
+    const onFocusItem = useCallback((item, index, rowIndex) => setFocusedRow(rowIndex), []);
+    const rowsRef = useRef(rows);
+    rowsRef.current = rows;
+    const tune = useCallback((item) => {
+        const row = rowsRef.current.find((candidate) => candidate.items.indexOf(item) !== -1);
+        setLineup(row ? row.items : [item]);
+        window.location.hash = tuneHref(item.type, item.id).slice(1);
+    }, []);
+
+    return (
+        <div className={page.page}>
+            <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-margin={'7.5'}>
+                <div className={page.header}><h1 className={page.title}>{t('LIVE_TV')}</h1></div>
+                {rows.length === 0 ? <div className={page.message}>{loading ? t('LOADING') : t('LIVE_EMPTY')}</div> : null}
+                <div className={styles.rows}>
+                    {rows.map((row, index) => (
+                        <Row
+                            key={row.id}
+                            id={row.id}
+                            rowIndex={index}
+                            title={row.title}
+                            items={row.items}
+                            near={index <= focusedRow + 3}
+                            isDefault={index === 0}
+                            onFocusItem={onFocusItem}
+                            onOpen={tune}
+                        />
+                    ))}
+                </div>
+            </div>
+        </div>
+    );
+};
+
+export default Live;

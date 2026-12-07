@@ -29,7 +29,7 @@ export const exitApp = () => {
 export const registerKeys = () => {
     try {
         if (window.tizen && window.tizen.tvinputdevice) {
-            window.tizen.tvinputdevice.registerKeyBatch(['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaRewind', 'MediaFastForward']);
+            window.tizen.tvinputdevice.registerKeyBatch(['MediaPlayPause', 'MediaPlay', 'MediaPause', 'MediaStop', 'MediaRewind', 'MediaFastForward', 'ChannelUp', 'ChannelDown']);
         }
     } catch (error) {
         // older models: the keys still work as arrows/enter

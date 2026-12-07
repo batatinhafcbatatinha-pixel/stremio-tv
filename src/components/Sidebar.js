@@ -14,6 +14,7 @@ const ITEMS = [
     { route: 'search', href: '/search', icon: 'search', label: 'SEARCH' },
     { route: 'home', href: '/', icon: 'home', label: 'HOME' },
     { route: 'discover', href: '/discover', icon: 'discover', label: 'DISCOVER' },
+    { route: 'live', href: '/live', icon: 'tv', label: 'LIVE_TV' },
     { route: 'library', href: '/library', icon: 'library', label: 'LIBRARY' },
     { route: 'settings', href: '/settings', icon: 'settings', label: 'SETTINGS' },
 ];

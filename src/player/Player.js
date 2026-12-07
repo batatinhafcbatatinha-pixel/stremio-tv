@@ -15,6 +15,7 @@ import TechPanel from './TechPanel';
 import useSkipSegments from './useSkipSegments';
 import useSeekFrames from './useSeekFrames';
 import { stripTimes, backgroundTimes, BACKGROUND_STEP } from './seekFrames';
+import { neighbourHref } from '../common/channels';
 import { offerAt } from './skipSegments';
 import Button from '../components/Button';
 import { go } from '../router';
@@ -280,6 +281,7 @@ const Player = ({ params }) => {
     // Remote keys before navigation.
     const visibleRef = useRef(visible);
     visibleRef.current = visible;
+    const metaRef = useRef(null);
     const menuRef = useRef(menu);
     menuRef.current = menu;
     useEffect(() => navigation.intercept((key) => {
@@ -291,6 +293,12 @@ const Player = ({ params }) => {
             case 'rewind': seekBy(-1); show(); return true;
             case 'forward': seekBy(1); show(); return true;
             case 'stop': window.history.back(); return true;
+            case 'channelUp':
+            case 'channelDown': {
+                const href = neighbourHref(params.id, key === 'channelUp' ? 1 : -1, metaRef.current && metaRef.current.links);
+                if (href) window.location.replace(href);
+                return true;
+            }
             default: break;
         }
         if (!visibleRef.current && offerRef.current) {
@@ -345,6 +353,7 @@ const Player = ({ params }) => {
     const openMenu = (name) => () => setMenu(name);
 
     const meta = player?.metaItem?.type === 'Ready' ? player.metaItem.content : null;
+    metaRef.current = meta;
     const videoInfo = meta && Array.isArray(meta.videos) ? meta.videos.find((candidate) => candidate.id === params.videoId) : null;
     const title = meta ? meta.name : (player?.title ?? '');
     const subtitle = videoInfo && typeof videoInfo.season === 'number' ? `${t('SEASON')} ${videoInfo.season} · ${t('EPISODE_SHORT')} ${videoInfo.episode}${videoInfo.title ? ` · ${videoInfo.title}` : ''}` : null;

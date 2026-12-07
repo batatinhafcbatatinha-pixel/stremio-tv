@@ -10,6 +10,7 @@ import Library from './screens/Library';
 import Settings from './screens/Settings';
 import Login from './screens/Login';
 import Stats from './screens/Stats';
+import Live from './screens/Live';
 import Detail from './screens/Detail';
 import Player from './player/Player';
 import Dialog from './components/Dialog';
@@ -26,6 +27,7 @@ const MainScreen = ({ route, active, ctx, user }) => {
     switch (route.name) {
         case 'search': return <Search active={active} query={route.query} />;
         case 'discover': return <Discover active={active} params={route.params} query={route.query} />;
+        case 'live': return <Live active={active} />;
         case 'library': return <Library active={active} params={route.params} query={route.query} user={user} />;
         case 'settings': return <Settings active={active} ctx={ctx} />;
         default: return null;
@@ -83,7 +85,7 @@ const App = () => {
             {
                 detailParams ?
                     <div className={styles.screen} hidden={route.name !== 'detail'}>
-                        <ErrorBoundary resetKey={route.path}><Detail params={detailParams} /></ErrorBoundary>
+                        <ErrorBoundary resetKey={route.path}><Detail params={detailParams} query={route.name === 'detail' ? route.query : {}} /></ErrorBoundary>
                     </div>
                     :
                     null
