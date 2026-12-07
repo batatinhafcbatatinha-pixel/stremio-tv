@@ -1,0 +1,130 @@
+// Loads seek strip frames one at a time (latest wanted first), downscaled
+// and cached. After a few failures in a row it stops trying.
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { frameUrlFactory, toBucket, BUCKET_MS } from './seekFrames';
+
+const WIDTH = 384;
+const MAX_CACHE = 120;
+const MAX_FAILURES = 3;
+const TIMEOUT = 20000;
+
+const loadImage = (src) => new Promise((resolve, reject) => {
+    const image = new Image();
+    image.onload = () => resolve(image);
+    image.onerror = () => reject(new Error('frame did not decode'));
+    image.src = src;
+});
+
+// Big frames (up to 4K) are drawn down to WIDTH so the TV keeps little in memory.
+const shrink = (blob) => {
+    const url = URL.createObjectURL(blob);
+    return loadImage(url).then((image) => {
+        if (!image.naturalWidth || image.naturalWidth <= WIDTH) return url;
+        const canvas = document.createElement('canvas');
+        canvas.width = WIDTH;
+        canvas.height = Math.max(1, Math.round(image.naturalHeight * WIDTH / image.naturalWidth));
+        canvas.getContext('2d').drawImage(image, 0, 0, canvas.width, canvas.height);
+        URL.revokeObjectURL(url);
+        return new Promise((resolve) => canvas.toBlob((small) => resolve(URL.createObjectURL(small || blob)), 'image/jpeg', 0.8));
+    }, (error) => {
+        URL.revokeObjectURL(url);
+        throw error;
+    });
+};
+
+const fetchFrame = (url) => {
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = setTimeout(() => controller && controller.abort(), TIMEOUT);
+    return fetch(url, controller ? { signal: controller.signal } : undefined)
+        .then((response) => {
+            if (!response.ok) throw new Error(`frame ${response.status}`);
+            return response.blob();
+        })
+        .then((blob) => {
+            if (blob.size === 0 || !/^image\//.test(blob.type || 'image/jpeg')) throw new Error('not an image');
+            return shrink(blob);
+        })
+        .then((src) => {
+            clearTimeout(timer);
+            return src;
+        }, (error) => {
+            clearTimeout(timer);
+            throw error;
+        });
+};
+
+// wanted: times (ms) in order of importance; null entries are skipped.
+// Returns { available, frameAt(time) } where frameAt gives the cached frame
+// of that time's bucket, or the nearest one within half a minute.
+const useSeekFrames = (stream, serverUrl, wanted) => {
+    const build = useMemo(() => frameUrlFactory(stream, serverUrl), [stream, serverUrl]);
+    const [failed, setFailed] = useState(false);
+    const [, setVersion] = useState(0);
+    const cache = useRef(new Map());
+    const busy = useRef(false);
+    const failures = useRef(0);
+    const wantedRef = useRef([]);
+    wantedRef.current = wanted.filter((time) => typeof time === 'number').map(toBucket);
+
+    const pump = useRef(null);
+    pump.current = () => {
+        if (build === null || failed || busy.current) return;
+        const bucket = wantedRef.current.find((value) => !cache.current.has(value));
+        if (bucket === undefined) return;
+        busy.current = true;
+        fetchFrame(build(Math.round((bucket + BUCKET_MS / 2) / 1000)))
+            .then((src) => {
+                failures.current = 0;
+                cache.current.set(bucket, src);
+                while (cache.current.size > MAX_CACHE) {
+                    const oldest = cache.current.keys().next().value;
+                    URL.revokeObjectURL(cache.current.get(oldest));
+                    cache.current.delete(oldest);
+                }
+                setVersion((value) => value + 1);
+            }, () => {
+                failures.current += 1;
+                if (failures.current >= MAX_FAILURES) setFailed(true);
+                else cache.current.set(bucket, null); // do not ask for this one again
+            })
+            .then(() => {
+                busy.current = false;
+                pump.current();
+            });
+    };
+
+    const key = wantedRef.current.join(',');
+    useEffect(() => {
+        const timer = setTimeout(() => pump.current(), 120);
+        return () => clearTimeout(timer);
+    }, [key, build, failed]);
+
+    useEffect(() => {
+        failures.current = 0;
+        setFailed(false);
+    }, [build]);
+
+    useEffect(() => () => {
+        cache.current.forEach((src) => src && URL.revokeObjectURL(src));
+        cache.current.clear();
+    }, []);
+
+    const frameAt = (time) => {
+        if (typeof time !== 'number') return null;
+        const bucket = toBucket(time);
+        if (cache.current.get(bucket)) return cache.current.get(bucket);
+        let best = null;
+        let distance = 30001; // half the background step
+        cache.current.forEach((src, other) => {
+            if (src && Math.abs(other - bucket) < distance) {
+                best = src;
+                distance = Math.abs(other - bucket);
+            }
+        });
+        return best;
+    };
+
+    return { available: build !== null && !failed, frameAt };
+};
+
+export default useSeekFrames;

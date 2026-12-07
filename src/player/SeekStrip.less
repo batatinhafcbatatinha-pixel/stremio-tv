@@ -1,0 +1,55 @@
+// Above the seek bar, centred on the target (kept inside the screen).
+.strip {
+    position: absolute;
+    bottom: 3.2rem;
+    display: flex;
+    align-items: flex-end;
+    transform: translateX(-50%);
+    pointer-events: none;
+    animation: strip-in 160ms ease-out both;
+}
+
+.frame {
+    position: relative;
+    width: 13rem;
+    height: 7.3rem;
+    margin: 0 0.5rem;
+    border-radius: 0.5rem;
+    overflow: hidden;
+    background-color: hsl(243, 14%, 14%);
+    filter: brightness(0.55);
+}
+
+.current {
+    width: 20rem;
+    height: 11.25rem;
+    filter: none;
+    box-shadow: 0 0 0 0.2rem var(--text), 0 0.6rem 2rem hsla(0, 0%, 0%, 0.6);
+}
+
+.empty {
+    visibility: hidden;
+}
+
+.image {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+.time {
+    position: absolute;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    padding: 1.6rem 0 0.5rem;
+    font-size: 1.3rem;
+    font-weight: 700;
+    text-align: center;
+    background-image: linear-gradient(0deg, hsla(0, 0%, 0%, 0.75), transparent);
+}
+
+@keyframes strip-in {
+    from { opacity: 0; }
+    to { opacity: 1; }
+}

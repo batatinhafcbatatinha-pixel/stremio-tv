@@ -9,8 +9,11 @@ import { core } from '../core/core';
 import navigation from '../nav/navigation';
 import useVideo from './useVideo';
 import SeekBar from './SeekBar';
+import { formatTime } from './formatTime';
 import TrackMenu from './TrackMenu';
 import useSkipSegments from './useSkipSegments';
+import useSeekFrames from './useSeekFrames';
+import { stripTimes, backgroundTimes, BACKGROUND_STEP } from './seekFrames';
 import { offerAt } from './skipSegments';
 import Button from '../components/Button';
 import { go } from '../router';
@@ -21,21 +24,13 @@ import styles from './Player.less';
 const HIDE_AFTER = 5000;
 const SYNC_EVERY = 5000;
 const SEEK_COMMIT = 700;
+const STRIP_FOR = HIDE_AFTER;
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
 // Bigger jumps the longer a direction is held.
 const seekStep = (repeats) => (repeats < 4 ? 10000 : repeats < 10 ? 30000 : 60000);
 
-export const formatTime = (ms) => {
-    if (typeof ms !== 'number' || Number.isNaN(ms) || ms < 0) return '--:--';
-    const total = Math.floor(ms / 1000);
-    const hours = Math.floor(total / 3600);
-    const minutes = Math.floor((total % 3600) / 60);
-    const seconds = total % 60;
-    const pad = (value) => String(value).padStart(2, '0');
-    return hours > 0 ? `${hours}:${pad(minutes)}:${pad(seconds)}` : `${minutes}:${pad(seconds)}`;
-};
 
 const languageMatches = (lang, wanted) => {
     if (typeof lang !== 'string' || typeof wanted !== 'string') return false;
@@ -229,6 +224,10 @@ const Player = ({ params }) => {
     const durationRef = useRef(state.duration);
     durationRef.current = state.duration;
     const pendingRef = useRef(null);
+    // The scene strip stays a moment after the seek: frames take a while.
+    const [stripTime, setStripTime] = useState(null);
+    const stripTimer = useRef(null);
+    useEffect(() => () => clearTimeout(stripTimer.current), []);
     const commitSeek = useCallback(() => {
         clearTimeout(seekTimer.current);
         if (pendingRef.current !== null) {
@@ -248,10 +247,26 @@ const Player = ({ params }) => {
         const next = Math.max(0, Math.min(duration - 1000, base + direction * seekStep(repeats.current)));
         pendingRef.current = next;
         setPendingTime(next);
+        setStripTime(next);
+        clearTimeout(stripTimer.current);
+        stripTimer.current = setTimeout(() => setStripTime(null), STRIP_FOR);
         clearTimeout(seekTimer.current);
         seekTimer.current = setTimeout(commitSeek, SEEK_COMMIT);
     }, [commitSeek]);
     useEffect(() => () => clearTimeout(seekTimer.current), []);
+
+    // Scene strip while seeking (when the streaming server can cut frames).
+    const seekStepShown = seekStep(repeats.current);
+    const strip = stripTime !== null ? stripTimes(stripTime, seekStepShown, state.duration) : [];
+    const minute = typeof state.time === 'number' ? Math.floor(state.time / BACKGROUND_STEP) : 0;
+    // Not for torrents: every frame makes the server fetch pieces elsewhere.
+    const isTorrent = Boolean(player && player.stream && player.stream.content && player.stream.content.infoHash);
+    const background = useMemo(() => (isTorrent ? [] : backgroundTimes(minute * BACKGROUND_STEP, state.duration)), [isTorrent, minute, state.duration]);
+    const frames = useSeekFrames(
+        player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null,
+        server && server.selected ? server.selected.transportUrl : null,
+        [strip[1], strip[2], strip[0]].concat(background),
+    );
 
     const togglePaused = useCallback(() => {
         if (typeof pausedRef.current === 'boolean') video.setPaused(!pausedRef.current);
@@ -381,7 +396,7 @@ const Player = ({ params }) => {
                     null
             }
             <div className={classNames(styles.controls, { [styles.hidden]: !visible || error })}>
-                <div className={styles.titles}>
+                <div className={classNames(styles.titles, { [styles.titles_hidden]: stripTime !== null && frames.available })}>
                     <div className={styles.title}>{title}</div>
                     {subtitle ? <div className={styles.subtitle}>{subtitle}</div> : null}
                 </div>
@@ -390,13 +405,13 @@ const Player = ({ params }) => {
                         <Button variant={'round'} icon={state.paused === false ? 'pause' : 'play'} isDefault={true} onClick={togglePaused} navKey={'play'} />
                         {nextHref ? <Button variant={'round'} icon={'next'} onClick={() => window.location.replace(nextHref)} navKey={'next'} /> : null}
                     </div>
-                    <SeekBar time={shownTime} duration={state.duration} seeking={pendingTime !== null} />
+                    <SeekBar time={shownTime} duration={state.duration} seeking={pendingTime !== null} strip={stripTime !== null && visible && frames.available ? { times: strip, frameAt: frames.frameAt } : null} />
                     <div className={styles.buttons} data-nav={'player-bottom'}>
                         <Button variant={'chip'} icon={'subtitles'} label={t('SUBTITLES')} onClick={openMenu('subtitles')} navKey={'subtitles'} isDefault={true} />
                         <Button variant={'chip'} icon={'audio-tracks'} label={t('AUDIO')} onClick={openMenu('audio')} navKey={'audio'} disabled={audioOptions.length < 2} />
                         <Button variant={'chip'} icon={'speed'} label={t('SPEED')} onClick={openMenu('speed')} navKey={'speed'} />
                         {meta && meta.type === 'series' && meta.deepLinks?.metaDetailsVideos ? <Button variant={'chip'} icon={'episodes'} label={t('EPISODES')} onClick={() => go(meta.deepLinks.metaDetailsVideos)} navKey={'episodes'} /> : null}
-                        {skip.available ? <Button variant={'chip'} icon={'forward'} label={introStart === null ? t('MARK_INTRO') : t('MARK_INTRO_END')} onClick={markIntro} navKey={'intro'} /> : null}
+                        {skip.available ? <Button variant={'chip'} icon={'clock'} label={introStart === null ? t('MARK_INTRO') : t('MARK_INTRO_END')} onClick={markIntro} navKey={'intro'} /> : null}
                         <div className={styles.spacer} />
                         <div className={styles.time}>{formatTime(shownTime)} / {formatTime(state.duration)}</div>
                     </div>

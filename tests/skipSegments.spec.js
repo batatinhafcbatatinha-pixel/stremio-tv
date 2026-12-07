@@ -31,3 +31,15 @@ describe('skip segments', () => {
         expect(offerAt(segments, 3050000, false)).toBe(null);
     });
 });
+
+describe('seek frames', () => {
+    const { stripTimes, backgroundTimes, toBucket } = require('../src/player/seekFrames');
+    it('keeps strip scenes inside the video', () => {
+        expect(stripTimes(5000, 10000, 60000)).toEqual([null, 5000, 15000]);
+        expect(stripTimes(30000, 30000, 50000)).toEqual([0, 30000, null]);
+    });
+    it('fetches ahead first in the background', () => {
+        expect(backgroundTimes(130000, 300000)).toEqual([180000, 240000, 120000, 60000, 0]);
+        expect(toBucket(12345)).toBe(10000);
+    });
+});
