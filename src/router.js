@@ -9,6 +9,7 @@ const ROUTES = [
     { name: 'library', pattern: /^\/library(?:\/([^/]*))?$/, params: ['type'] },
     { name: 'settings', pattern: /^\/settings$/, params: [] },
     { name: 'intro', pattern: /^\/intro$/, params: [] },
+    { name: 'stats', pattern: /^\/stats$/, params: [] },
     { name: 'detail', pattern: /^\/(?:metadetails|detail)\/([^/]+)\/([^/]+)(?:\/([^/]*))?$/, params: ['type', 'id', 'videoId'] },
     { name: 'player', pattern: /^\/player\/([^/]+)(?:\/([^/]*)\/([^/]*)\/([^/]*)\/([^/]*)\/([^/]*))?$/, params: ['stream', 'streamTransportUrl', 'metaTransportUrl', 'type', 'id', 'videoId'] },
 ];

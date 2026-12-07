@@ -1,6 +1,6 @@
 // Settings: one list, grouped. A row with choices opens a Picker; a switch
 // flips on OK. Every change goes to the account through the core.
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useMemo, useState } from 'react';
 import classNames from 'classnames';
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
@@ -8,6 +8,7 @@ import Picker from '../components/Picker';
 import Icon from '../components/Icon';
 import { go } from '../router';
 import { t } from '../common/i18n';
+import { readItems, computeStats, formatHours } from '../common/watchStats';
 import page from './Page.less';
 import styles from './Settings.less';
 
@@ -60,6 +61,8 @@ const Settings = ({ active, ctx }) => {
     const server = useModelState({ model: 'streaming_server' });
     const [picker, setPicker] = useState(null);
     const closePicker = useCallback(() => setPicker(null), []);
+    // Hours watched, read again each time the screen is shown.
+    const watched = useMemo(() => (active ? formatHours(computeStats(readItems()).hours) : ''), [active]);
 
     const profile = ctx?.profile ?? null;
     const settings = profile?.settings ?? null;
@@ -87,6 +90,7 @@ const Settings = ({ active, ctx }) => {
                                 :
                                 <Row navKey={'login'} icon={'person-outline'} label={t('GUEST')} value={t('SIGN_IN')} onClick={() => go('/intro')} />
                         }
+                        <Row navKey={'stats'} label={t('STATS')} value={watched} onClick={() => go('/stats')} />
                     </Section>
                     <Section id={'settings-interface'} title={t('INTERFACE')}>
                         <Row navKey={'language'} label={t('LANGUAGE')} value={labelOf(INTERFACE_LANGUAGES, settings.interfaceLanguage)} onClick={choose('interfaceLanguage', t('LANGUAGE'), INTERFACE_LANGUAGES)} />

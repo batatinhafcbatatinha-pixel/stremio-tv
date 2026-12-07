@@ -9,6 +9,7 @@ import Discover from './screens/Discover';
 import Library from './screens/Library';
 import Settings from './screens/Settings';
 import Login from './screens/Login';
+import Stats from './screens/Stats';
 import Detail from './screens/Detail';
 import Player from './player/Player';
 import Dialog from './components/Dialog';
@@ -88,6 +89,7 @@ const App = () => {
                     null
             }
             {route.name === 'player' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Player key={route.path} params={route.params} /></ErrorBoundary></div> : null}
+            {route.name === 'stats' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Stats /></ErrorBoundary></div> : null}
             {route.name === 'intro' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Login onDone={loggedIn} /></ErrorBoundary></div> : null}
             <Dialog open={askExit} title={t('EXIT_QUESTION')} confirm={t('EXIT')} cancel={t('CANCEL')} onConfirm={exitApp} onCancel={closeExit} />
         </div>
