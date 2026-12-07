@@ -2,27 +2,53 @@
 // logo), facts and synopsis. The artwork fades in once loaded and changes
 // only after focus rests a moment, so scrolling a row stays smooth.
 import React, { useEffect, useRef, useState } from 'react';
-import { imdbRating, genres as genresOf } from '../common/images';
+import classNames from 'classnames';
+import { imdbRating, genres as genresOf, logo as logoOf } from '../common/images';
+import { canUseWorkerImages, useWorkerImage } from '../common/decoded';
 import styles from './Hero.less';
 
-const IMAGE_DELAY = 180;
+const IMAGE_DELAY = 300;
+
+// A layer scaled in a worker (see common/decoded.js): the TV would otherwise
+// decode the backdrop again in the frame that shows it (~250 ms on the
+// Samsung). It fades in once it is there; `onShown` lets the older one go.
+const CanvasLayer = ({ url, onShown, onFailed }) => {
+    const { canvas, shown, failed } = useWorkerImage(url, { anchorTop: true });
+    useEffect(() => {
+        if (shown) onShown();
+    }, [shown]);
+    useEffect(() => {
+        if (failed) onFailed();
+    }, [failed]);
+    return <canvas ref={canvas} className={classNames(styles.layer, { [styles.waiting]: !shown })} />;
+};
 
 const Backdrop = ({ url }) => {
-    const [layers, setLayers] = useState([]); // [{ url, shown }]
+    // [{ url, key, shown, plain }]: the one on screen, and the next one while it loads.
+    const [layers, setLayers] = useState([]);
     const timer = useRef(null);
     useEffect(() => {
         clearTimeout(timer.current);
         if (!url) return undefined;
         timer.current = setTimeout(() => {
-            const image = new Image();
-            image.onload = () => setLayers((current) => current.filter((layer) => layer.url !== url).slice(-1).concat({ url, key: Date.now() }));
-            image.src = url;
+            setLayers((current) => {
+                if (current.some((layer) => layer.url === url)) return current;
+                const onScreen = current.filter((layer) => layer.shown).slice(-1);
+                return onScreen.concat({ url, key: `${Date.now()}`, shown: !canUseWorkerImages, plain: !canUseWorkerImages });
+            });
         }, IMAGE_DELAY);
         return () => clearTimeout(timer.current);
     }, [url]);
+    const onShown = (key) => setLayers((current) => current.filter((layer) => layer.key === key).map((layer) => ({ ...layer, shown: true })));
+    const onFailed = (key) => setLayers((current) => current.map((layer) => layer.key === key ? { ...layer, shown: true, plain: true } : layer));
     return (
         <div className={styles.backdrop}>
-            {layers.map((layer) => <div key={layer.key} className={styles.layer} style={{ backgroundImage: `url("${layer.url}")` }} />)}
+            {
+                layers.map((layer) => layer.plain ?
+                    <div key={layer.key} className={styles.layer} style={{ backgroundImage: `url("${layer.url}")` }} />
+                    :
+                    <CanvasLayer key={layer.key} url={layer.url} onShown={() => onShown(layer.key)} onFailed={() => onFailed(layer.key)} />)
+            }
             <div className={styles.shade} />
         </div>
     );
@@ -43,7 +69,7 @@ export const HeroText = ({ item, kicker }) => {
             {kicker ? <div className={styles.kicker}>{kicker}</div> : null}
             {
                 item.logo && !logoFailed ?
-                    <img className={styles.logo} src={item.logo} alt={item.name} onError={() => setLogoFailed(true)} />
+                    <img className={styles.logo} src={logoOf(item.logo)} alt={item.name} onError={() => setLogoFailed(true)} />
                     :
                     <h1 className={styles.name}>{item.name}</h1>
             }

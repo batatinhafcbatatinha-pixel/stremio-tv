@@ -1,0 +1,110 @@
+// Artwork decoded and scaled in a worker, then handed to a canvas.
+//
+// The TVs raster in software with a tiny decoded-image cache: an <img> or a CSS
+// background is decoded again every time it comes back on screen, and the
+// frame waits for it (~15 ms per poster, ~250 ms per backdrop on the Samsung;
+// a ↓ on the home took 200-500 ms). Decoding ahead does not help, and drawing a
+// big image into a 2D canvas decodes it again in the frame. Here a worker
+// fetches the file, decodes it and scales it to the exact size it is drawn
+// at; the bitmap is copied into a canvas, which keeps the pixels.
+import { useLayoutEffect, useRef, useState } from 'react';
+
+const WORKER = `
+const scaled = async (url, width, height, anchorTop) => {
+    const response = await fetch(url);
+    if (!response.ok) throw new Error('HTTP ' + response.status);
+    const full = await createImageBitmap(await response.blob());
+    // Cover: crop the source to the box's proportions, then scale.
+    const scale = Math.max(width / full.width, height / full.height);
+    const sw = Math.min(full.width, Math.round(width / scale));
+    const sh = Math.min(full.height, Math.round(height / scale));
+    const sx = Math.round((full.width - sw) / 2);
+    const sy = anchorTop ? 0 : Math.round((full.height - sh) / 2);
+    const bitmap = await createImageBitmap(full, sx, sy, sw, sh, { resizeWidth: width, resizeHeight: height, resizeQuality: 'high' });
+    full.close();
+    return bitmap;
+};
+onmessage = (event) => {
+    const { id, url, width, height, anchorTop } = event.data;
+    scaled(url, width, height, anchorTop).then(
+        (bitmap) => postMessage({ id, bitmap }, [bitmap]),
+        (error) => postMessage({ id, error: String(error) }),
+    );
+};
+`;
+
+let worker = null;
+let nextId = 0;
+const waiting = new Map(); // id -> { resolve, reject }
+
+const getWorker = () => {
+    if (worker === null) {
+        worker = new Worker(URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })));
+        worker.onmessage = (event) => {
+            const { id, bitmap, error } = event.data;
+            const entry = waiting.get(id);
+            if (!entry) {
+                if (bitmap) bitmap.close();
+                return;
+            }
+            waiting.delete(id);
+            if (bitmap) entry.resolve(bitmap);
+            else entry.reject(new Error(error));
+        };
+    }
+    return worker;
+};
+
+export const canUseWorkerImages = (() => {
+    try {
+        return typeof Worker === 'function' && typeof createImageBitmap === 'function' && typeof Blob === 'function';
+    } catch (error) {
+        return false;
+    }
+})();
+
+// An ImageBitmap of `url` covering width x height; `cancel()` drops interest.
+const requestBitmap = (url, width, height, anchorTop) => {
+    const id = nextId++;
+    const promise = new Promise((resolve, reject) => {
+        waiting.set(id, { resolve, reject });
+        getWorker().postMessage({ id, url, width, height, anchorTop });
+    });
+    return { promise, cancel: () => waiting.delete(id) };
+};
+
+// A canvas ref and the state of its picture: the canvas shows `url` covering
+// its own box once the worker is done. `failed` asks the caller for a fallback.
+export const useWorkerImage = (url, { anchorTop = false } = {}) => {
+    const canvas = useRef(null);
+    const [state, setState] = useState({ url: null, shown: false, failed: false });
+    useLayoutEffect(() => {
+        const element = canvas.current;
+        if (!url || !element) return undefined;
+        const ratio = window.devicePixelRatio || 1;
+        const width = Math.round(element.clientWidth * ratio);
+        const height = Math.round(element.clientHeight * ratio);
+        if (width === 0 || height === 0) return undefined;
+        const request = requestBitmap(url, width, height, anchorTop);
+        let alive = true;
+        request.promise.then((bitmap) => {
+            if (!alive) {
+                bitmap.close();
+                return;
+            }
+            element.width = width;
+            element.height = height;
+            // Already decoded and at size: a plain copy. (A 'bitmaprenderer'
+            // canvas would skip even that, but the Samsung shows it blank.)
+            element.getContext('2d').drawImage(bitmap, 0, 0);
+            bitmap.close();
+            setState({ url, shown: true, failed: false });
+        }, () => alive && setState({ url, shown: false, failed: true }));
+        return () => {
+            alive = false;
+            request.cancel();
+        };
+    }, [url]);
+    const current = state.url === url ? state : { shown: false, failed: false };
+    return { canvas, shown: current.shown, failed: current.failed };
+};

@@ -54,6 +54,14 @@ const fromLibrary = (item) => ({
 
 const fromCatalog = (item) => ({ ...item, poster: poster(item.poster) });
 
+// The same mapped array for the same core array: rows whose catalog did not
+// change keep their props and do not re-render.
+const mapped = new WeakMap();
+const mapOnce = (list, map) => {
+    if (!mapped.has(list)) mapped.set(list, list.map(map));
+    return mapped.get(list);
+};
+
 const typeName = (type) => {
     const names = TYPE_NAMES[type];
     if (!names) return type;
@@ -64,18 +72,19 @@ const Home = ({ active }) => {
     const board = useModelState({ model: 'board', action: BOARD_LOAD, deps: ['ctx'], initial: { catalogs: [] } });
     const continueWatching = useModelState({ model: 'continue_watching_preview', initial: { items: [] } });
     const [focusedRow, setFocusedRow] = useState(0);
+    const [deepestRow, setDeepestRow] = useState(0);
     const [menuItem, setMenuItem] = useState(null);
     const requested = useRef(-1);
 
     const catalogs = board?.catalogs ?? [];
     const rows = useMemo(() => {
         const list = [];
-        const watching = (continueWatching?.items ?? []).map(fromLibrary);
+        const watching = Array.isArray(continueWatching?.items) ? mapOnce(continueWatching.items, fromLibrary) : [];
         if (watching.length > 0) list.push({ id: 'continue', title: t('CONTINUE_WATCHING'), items: watching });
         catalogs.forEach((catalog, index) => {
             const content = catalog.content;
             if (!content || content.type !== 'Ready' || content.content.length === 0) return;
-            list.push({ id: `catalog-${catalog.addon?.transportUrl ?? ''}-${catalog.id}-${catalog.type}`, catalogIndex: index, title: `${catalog.name} · ${typeName(catalog.type)}`, items: content.content.map(fromCatalog) });
+            list.push({ id: `catalog-${catalog.addon?.transportUrl ?? ''}-${catalog.id}-${catalog.type}`, catalogIndex: index, title: `${catalog.name} · ${typeName(catalog.type)}`, items: mapOnce(content.content, fromCatalog) });
         });
         return list;
     }, [catalogs, continueWatching]);
@@ -94,6 +103,7 @@ const Home = ({ active }) => {
     const onFocusItem = useCallback((item, index, rowIndex) => {
         focused.set(item);
         setFocusedRow(rowIndex);
+        setDeepestRow((current) => Math.max(current, rowIndex));
     }, []);
 
     const closeMenu = useCallback(() => setMenuItem(null), []);
@@ -112,7 +122,7 @@ const Home = ({ active }) => {
                             rowIndex={index}
                             title={row.title}
                             items={row.items}
-                            near={index >= focusedRow - 1 && index <= focusedRow + 3}
+                            near={index <= Math.max(deepestRow, focusedRow) + 3}
                             isDefault={index === 0}
                             onFocusItem={onFocusItem}
                             onOpen={setMenuItem}

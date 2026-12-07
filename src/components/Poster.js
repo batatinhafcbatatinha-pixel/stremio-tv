@@ -2,7 +2,16 @@
 import React from 'react';
 import classNames from 'classnames';
 import Icon from './Icon';
+import { canUseWorkerImages, useWorkerImage } from '../common/decoded';
 import styles from './Poster.less';
+
+// The artwork scaled in a worker and shown in a canvas (see common/decoded.js);
+// a plain <img> where that is not available or failed.
+const Artwork = ({ url }) => {
+    const { canvas, shown, failed } = useWorkerImage(url);
+    if (failed) return <img className={styles.image} src={url} alt={''} decoding={'async'} draggable={false} />;
+    return <canvas ref={canvas} className={classNames(styles.image, { [styles.loading]: !shown })} width={1} height={1} />;
+};
 
 const Poster = ({ index, item, shape, showImage, onClick }) => (
     <div
@@ -14,7 +23,10 @@ const Poster = ({ index, item, shape, showImage, onClick }) => (
     >
         {
             showImage && item.poster ?
-                <div className={styles.image} style={{ backgroundImage: `url("${item.poster}")` }} />
+                canUseWorkerImages ?
+                    <Artwork url={item.poster} />
+                    :
+                    <img className={styles.image} src={item.poster} alt={''} decoding={'async'} draggable={false} />
                 :
                 <div className={styles.placeholder}>{item.name}</div>
         }

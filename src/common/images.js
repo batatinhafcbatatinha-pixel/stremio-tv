@@ -1,7 +1,21 @@
-// Smaller artwork for the TV: Metahub/TMDB posters and backdrops come in sizes.
-export const poster = (url) => typeof url === 'string' && url.length > 0 ? url.replace(/\/poster\/(small|medium|large)\//, '/poster/medium/') : null;
+// TVs draw the interface at 1920x1080 even on a 4K panel (only the video is
+// 4K), and a poster there is ~175x260 px: the 300x450 "small" size is still
+// sharper than that. The 500x750 "medium" one cost 300-700 ms of decoding per
+// arrow press on the Samsung. TMDB sizes are brought down the same way.
+const TMDB = /^(https:\/\/image\.tmdb\.org\/t\/p\/)(original|w\d+)(\/.+)$/;
+const tmdb = (url, width) => {
+    const match = TMDB.exec(url);
+    if (match === null) return url;
+    const [, base, size, file] = match;
+    return size !== 'original' && Number(size.slice(1)) <= width ? url : `${base}w${width}${file}`;
+};
 
-export const background = (url) => typeof url === 'string' && url.length > 0 ? url : null;
+export const poster = (url) => typeof url === 'string' && url.length > 0 ? tmdb(url.replace(/\/poster\/(small|medium|large)\//, '/poster/small/'), 342) : null;
+
+// Logos are drawn ~500 px wide; TMDB's "original" can be 8000 px (633 ms to decode on the TV).
+export const logo = (url) => typeof url === 'string' && url.length > 0 ? tmdb(url, 500) : null;
+
+export const background = (url) => typeof url === 'string' && url.length > 0 ? tmdb(url, 1920) : null;
 
 // From the core's links, or the plain fields of a Cinemeta meta.
 export const imdbRating = (item) => {
