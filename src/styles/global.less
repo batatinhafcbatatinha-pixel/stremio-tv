@@ -2,15 +2,19 @@
 // as CSS variables (themes only change these), and the focus look.
 
 :root {
-    --bg: hsl(243, 24%, 10%);
-    --bg-raised: hsl(243, 20%, 16%);
-    --bg-rail: hsl(243, 24%, 7%);
+    // The default theme; common/themes.js sets these at start.
+    --bg-rgb: 20, 19, 32;
+    --bg: rgb(var(--bg-rgb));
+    --bg-raised: rgb(35, 33, 49);
+    --bg-rail: rgb(14, 13, 22);
     --rail-width: 6.5rem;
-    --bg-overlay: hsla(243, 30%, 6%, 0.92);
+    --overlay-rgb: 11, 11, 20;
+    --bg-overlay: rgba(var(--overlay-rgb), 0.92);
     --text: #ffffff;
     --text-dim: hsla(0, 0%, 100%, 0.62);
     --text-faint: hsla(0, 0%, 100%, 0.38);
-    --accent: hsl(256, 86%, 66%);
+    --accent: rgb(139, 92, 246);
+    --accent-text: #ffffff;
     --focus-ring: hsla(0, 0%, 100%, 0.92);
     --focus-fill: #ffffff;
     --focus-text: #111111;

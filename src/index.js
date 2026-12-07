@@ -2,12 +2,15 @@
 import './polyfills';
 import './fileFetchInstall';
 import React from 'react';
+import { applyTheme, savedTheme } from './common/themes';
 import { createRoot } from 'react-dom/client';
 import './styles/global.less';
 import App from './App';
 import { startCore, core } from './core/core';
 import navigation from './nav/navigation';
 import { platformName, registerKeys } from './common/platform';
+
+applyTheme(savedTheme());
 
 const sync = () => {
     ['PullAddonsFromAPI', 'PullUserFromAPI', 'SyncLibraryWithAPI'].forEach((action) => {

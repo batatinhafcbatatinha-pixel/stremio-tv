@@ -21,6 +21,7 @@
 //   data-nav-scroll="x|y"    container moved by transform to show the focus
 //   data-nav-anchor          (inside a y scroll) the block brought to the top
 //   data-nav-scroll-clamp    (on a y scroll) never scroll past the end of the list
+//   data-nav-scroll-top      (on a y scroll) stay at the top while the focus fits there
 //   data-nav-scroll-margin   (on a y scroll, rem) room kept above the focus
 //
 // A text field (<input data-nav-item>) is passed over like any item; OK
@@ -127,6 +128,11 @@ const createNavigation = () => {
                 const start = first ? offsetWithin(first, node, axis === 'x' ? 'offsetLeft' : 'offsetTop') : 0;
                 const margin = axis === 'y' ? (Number(node.getAttribute('data-nav-scroll-margin')) || 0) * rootFontSize() : 0;
                 let offset = Math.max(0, offsetWithin(target, node, axis === 'x' ? 'offsetLeft' : 'offsetTop') - start - margin);
+                // Pages whose top already shows the focus stay at the top (filters above a grid).
+                if (axis === 'y' && node.hasAttribute('data-nav-scroll-top') && node.parentElement) {
+                    const bottom = offsetWithin(target, node, 'offsetTop') - start + target.offsetHeight;
+                    if (bottom <= node.parentElement.clientHeight) offset = 0;
+                }
                 // Lists that fit, or their end, stay put instead of leaving space below.
                 if (axis === 'y' && node.hasAttribute('data-nav-scroll-clamp') && node.parentElement) {
                     offset = Math.min(offset, Math.max(0, node.offsetHeight - node.parentElement.clientHeight));

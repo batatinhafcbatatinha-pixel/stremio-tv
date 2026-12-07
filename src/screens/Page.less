@@ -75,15 +75,8 @@
     min-height: 0;
     overflow: hidden;
 
-    // The row scrolled past fades out under the hero instead of a hard cut.
-    &::after {
-        content: '';
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        height: 2.4rem;
-        background-image: linear-gradient(180deg, var(--bg) 0%, transparent 100%);
-        pointer-events: none;
-    }
+    // The row scrolled past fades out under the hero instead of a hard cut:
+    // a mask, so the hero's backdrop shows through (no band of page colour).
+    -webkit-mask-image: linear-gradient(180deg, transparent 0, #000 2.2rem);
+    mask-image: linear-gradient(180deg, transparent 0, #000 2.2rem);
 }

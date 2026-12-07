@@ -110,7 +110,7 @@ const Discover = ({ active, params, query }) => {
                 <FocusedHero store={focused} />
             </div>
             <div className={page.below}>
-                <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-margin={'2'}>
+                <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-top={''} data-nav-scroll-margin={'1'}>
                     <div className={styles.filters} data-nav={'discover-filters'}>
                         {filters.map((filter) => (
                             <FilterButton key={filter.key} navKey={filter.key} value={filter.value} onClick={openPicker(filter)} />

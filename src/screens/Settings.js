@@ -9,6 +9,7 @@ import Icon from '../components/Icon';
 import { go } from '../router';
 import { t } from '../common/i18n';
 import { readItems, computeStats, formatHours } from '../common/watchStats';
+import { THEMES, savedTheme, setTheme } from '../common/themes';
 import page from './Page.less';
 import styles from './Settings.less';
 
@@ -61,6 +62,7 @@ const Settings = ({ active, ctx }) => {
     const server = useModelState({ model: 'streaming_server' });
     const [picker, setPicker] = useState(null);
     const closePicker = useCallback(() => setPicker(null), []);
+    const [theme, setThemeState] = useState(savedTheme);
     // Hours watched, read again each time the screen is shown.
     const watched = useMemo(() => (active ? formatHours(computeStats(readItems()).hours) : ''), [active]);
 
@@ -71,7 +73,14 @@ const Settings = ({ active, ctx }) => {
 
     const update = (changes) => core.dispatch({ action: 'Ctx', args: { action: 'UpdateSettings', args: { ...settings, ...changes } } });
     const choose = (key, title, options) => () => setPicker({ key, title, options, selected: SAME_LANGUAGE[settings[key]] && key === 'interfaceLanguage' ? SAME_LANGUAGE[settings[key]] : settings[key] });
-    const onPick = (value) => update({ [picker.key]: value });
+    const onPick = (value) => {
+        if (picker.key === 'theme') {
+            setTheme(value);
+            setThemeState(savedTheme());
+        } else {
+            update({ [picker.key]: value });
+        }
+    };
 
     const serverReady = server?.settings?.type === 'Ready';
     const subtitlesOptions = [{ value: null, label: t('OFF') }, ...MEDIA_LANGUAGES];
@@ -93,6 +102,7 @@ const Settings = ({ active, ctx }) => {
                         <Row navKey={'stats'} label={t('STATS')} value={watched} onClick={() => go('/stats')} />
                     </Section>
                     <Section id={'settings-interface'} title={t('INTERFACE')}>
+                        <Row navKey={'theme'} label={t('THEME')} value={theme.name} onClick={() => setPicker({ key: 'theme', title: t('THEME'), options: THEMES.map((item) => ({ value: item.id, label: item.name })), selected: theme.id })} />
                         <Row navKey={'language'} label={t('LANGUAGE')} value={labelOf(INTERFACE_LANGUAGES, settings.interfaceLanguage)} onClick={choose('interfaceLanguage', t('LANGUAGE'), INTERFACE_LANGUAGES)} />
                     </Section>
                     <Section id={'settings-playback'} title={t('PLAYBACK')}>

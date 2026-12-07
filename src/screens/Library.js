@@ -75,7 +75,7 @@ const Library = ({ active, params, query, user }) => {
                 <FocusedHero store={focused} />
             </div>
             <div className={page.below}>
-                <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-margin={user ? '2' : '40'}>
+                <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-top={''} data-nav-scroll-margin={user ? '1' : '40'}>
                     <div className={styles.filters} data-nav={'library-filters'} hidden={!user}>
                         {filters.map((filter) => (
                             <FilterButton key={filter.key} navKey={filter.key} label={filter.title} value={filter.value} onClick={() => setPicker(filter)} />
