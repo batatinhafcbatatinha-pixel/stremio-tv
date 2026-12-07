@@ -42,7 +42,11 @@ const useVideo = () => {
         const onPropChanged = (name, value) => setState((current) => (current[name] === value ? current : { ...current, [name]: value }));
         instance.on('propChanged', onPropChanged);
         instance.on('propValue', onPropChanged);
-        instance.on('error', (failure) => setError(failure));
+        // Only critical errors stop playback (a subtitle that failed to load does not).
+        instance.on('error', (failure) => {
+            if (failure && failure.critical) setError(failure);
+            else console.warn('Video:', failure && failure.message);
+        });
         instance.on('ended', () => setEnded(true));
         instance.on('implementationChanged', (manifest) => {
             manifest.props.forEach((propName) => instance.dispatch({ type: 'observeProp', propName }, { containerElement: containerRef.current }));

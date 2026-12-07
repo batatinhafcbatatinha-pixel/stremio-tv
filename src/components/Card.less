@@ -3,7 +3,7 @@
 .card {
     position: relative;
     flex: none;
-    width: @height * 16 / 9;
+    width: (@height * 16 / 9);
     height: @height;
     margin-right: 1.25rem;
     border-radius: 0.6rem;
@@ -74,6 +74,7 @@
 
 .badge {
     display: inline-block;
+    align-self: flex-start;
     margin-bottom: 0.4rem;
     padding: 0.15rem 0.5rem;
     border-radius: 0.3rem;

@@ -16,7 +16,7 @@ import { t } from '../common/i18n';
 import { platformName, videoPlatform } from '../common/platform';
 import styles from './Player.less';
 
-const HIDE_AFTER = 4000;
+const HIDE_AFTER = 5000;
 const SYNC_EVERY = 5000;
 const SEEK_COMMIT = 700;
 
@@ -333,7 +333,7 @@ const Player = ({ params }) => {
                     </div>
                     <SeekBar time={shownTime} duration={state.duration} seeking={pendingTime !== null} />
                     <div className={styles.buttons} data-nav={'player-bottom'}>
-                        <Button variant={'chip'} icon={'subtitles'} label={t('SUBTITLES')} onClick={openMenu('subtitles')} navKey={'subtitles'} />
+                        <Button variant={'chip'} icon={'subtitles'} label={t('SUBTITLES')} onClick={openMenu('subtitles')} navKey={'subtitles'} isDefault={true} />
                         <Button variant={'chip'} icon={'audio-tracks'} label={t('AUDIO')} onClick={openMenu('audio')} navKey={'audio'} disabled={audioOptions.length < 2} />
                         <Button variant={'chip'} icon={'speed'} label={t('SPEED')} onClick={openMenu('speed')} navKey={'speed'} />
                         {meta && meta.type === 'series' && meta.deepLinks?.metaDetailsVideos ? <Button variant={'chip'} icon={'episodes'} label={t('EPISODES')} onClick={() => go(meta.deepLinks.metaDetailsVideos)} navKey={'episodes'} /> : null}

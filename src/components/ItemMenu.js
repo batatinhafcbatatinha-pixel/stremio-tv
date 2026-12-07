@@ -3,7 +3,6 @@
 import React from 'react';
 import Overlay from './Overlay';
 import Button from './Button';
-import { HeroText } from './Hero';
 import { core } from '../core/core';
 import { go } from '../router';
 import { t } from '../common/i18n';
@@ -26,9 +25,8 @@ const ItemMenu = ({ item, onClose }) => {
         go(href);
     };
     return (
-        <Overlay open={true} onClose={onClose}>
+        <Overlay open={true} onClose={onClose} className={styles.overlay}>
             <div className={styles.menu}>
-                <HeroText item={item} />
                 <div className={styles.actions} data-nav={'item-menu'} data-nav-autofocus={''}>
                     {watchHref ? <Button icon={'play'} label={resume ? t('RESUME') : t('PLAY')} isDefault={true} onClick={open_(watchHref)} /> : null}
                     {isSeries ? <Button icon={'episodes'} label={t('EPISODES')} onClick={open_(links.metaDetailsVideos)} /> : null}
