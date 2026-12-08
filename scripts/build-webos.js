@@ -20,7 +20,8 @@ const hasAres = () => {
 };
 
 try {
-    build({ skip: process.argv.includes('--skip-build') });
+    // webOS 5 (Chrome 68) is the oldest LG the app supports.
+    build({ skip: process.argv.includes('--skip-build'), chrome: '68' });
     copyTo(APP);
     addScript(APP, '<script src="webOS.js"></script>');
     fs.copyFileSync(path.join(ROOT, 'webos', 'webOS.js'), path.join(APP, 'webOS.js'));

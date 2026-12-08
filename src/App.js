@@ -1,7 +1,7 @@
 // The screens. Home stays mounted under the others, and so does the last
 // side bar screen under a title and the player, so going back is instant and
 // lands where focus was.
-import React, { useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
 import classNames from 'classnames';
 import Home from './screens/Home';
 import Search from './screens/Search';
@@ -12,7 +12,12 @@ import Login from './screens/Login';
 import Stats from './screens/Stats';
 import Live from './screens/Live';
 import Detail from './screens/Detail';
-import Player from './player/Player';
+// The player (stremio-video, hls.js: about half of the code) is parsed
+// only when needed, so the app starts faster; it is fetched in the
+// background a few seconds after start, so the first play does not wait.
+const loadPlayer = () => import(/* webpackChunkName: "player" */ './player/Player');
+const Player = React.lazy(loadPlayer);
+const PRELOAD_PLAYER_MS = 4000;
 import Dialog from './components/Dialog';
 import Sidebar from './components/Sidebar';
 import ErrorBoundary from './components/ErrorBoundary';
@@ -49,6 +54,11 @@ const App = () => {
     useLiveTvAddon(ctx, streamingServer && streamingServer.selected ? streamingServer.selected.transportUrl : null);
     const user = ctx?.profile?.auth?.user ?? null;
     const isMain = MAIN_ROUTES.indexOf(route.name) !== -1;
+
+    useEffect(() => {
+        const timer = setTimeout(() => loadPlayer().catch(() => null), PRELOAD_PLAYER_MS);
+        return () => clearTimeout(timer);
+    }, []);
 
     useEffect(() => {
         if (route.name === 'detail') setLastDetail(route.params);
@@ -123,7 +133,7 @@ const App = () => {
                     :
                     null
             }
-            {route.name === 'player' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Player key={route.path} params={route.params} /></ErrorBoundary></div> : null}
+            {route.name === 'player' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Suspense fallback={null}><Player key={route.path} params={route.params} /></Suspense></ErrorBoundary></div> : null}
             {route.name === 'stats' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Stats /></ErrorBoundary></div> : null}
             {route.name === 'intro' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Login onDone={loggedIn} /></ErrorBoundary></div> : null}
             <Dialog open={askExit} title={t('EXIT_QUESTION')} confirm={t('EXIT')} cancel={t('CANCEL')} onConfirm={exitApp} onCancel={closeExit} />

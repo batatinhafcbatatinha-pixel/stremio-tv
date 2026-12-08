@@ -7,7 +7,8 @@ const { execSync } = require('child_process');
 const ROOT = path.join(__dirname, '..');
 const BUILD = path.join(ROOT, 'build');
 
-const build = ({ skip }) => {
+// chrome: the oldest Chrome of that TV, for the polyfills (babel.config.js).
+const build = ({ skip, chrome }) => {
     // TV browsers up to 2022 are older than Chrome 96: the core rebuilt
     // without WebAssembly reference types (scripts/build-core-legacy.js).
     const legacyCore = path.join(ROOT, 'core-legacy');
@@ -15,7 +16,7 @@ const build = ({ skip }) => {
         throw new Error('core-legacy/ not found: run node scripts/build-core-legacy.js <stremio-core checkout> first');
     }
     if (!skip) {
-        execSync('node node_modules/webpack/bin/webpack.js --mode production', { cwd: ROOT, stdio: 'inherit', env: { ...process.env, CORE_WEB_DIR: legacyCore } });
+        execSync('node node_modules/webpack/bin/webpack.js --mode production', { cwd: ROOT, stdio: 'inherit', env: { ...process.env, CORE_WEB_DIR: legacyCore, TV_CHROME: chrome } });
     }
     if (!fs.existsSync(path.join(BUILD, 'index.html'))) throw new Error('build/index.html not found: run without --skip-build');
 };

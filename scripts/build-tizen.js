@@ -38,7 +38,7 @@ const zipApp = (target) => {
 };
 
 const main = () => {
-    build({ skip: args.includes('--skip-build') });
+    build({ skip: args.includes('--skip-build'), chrome: '47' });
     copyTo(APP);
     // The Samsung APIs (AVPlay player, keys) only exist on the TV.
     addScript(APP, '<script src="$WEBAPIS/webapis/webapis.js"></script>');
