@@ -254,6 +254,12 @@ const STRINGS = {
         BUFFERING_CONNECTING: 'Conectando à fonte…',
         BUFFERING_PEERS: '{peers} pares · {speed} MB/s',
         BUFFERING_NO_PEERS: 'Ninguém está compartilhando esta fonte agora: pode demorar ou falhar.',
+        COMPAT_TITLE: 'Formatos nesta TV',
+        COMPAT_STATUS_DIRECT: 'Direto',
+        COMPAT_STATUS_CONVERTED: 'Convertido pelo servidor',
+        COMPAT_STATUS_TONEMAP: 'Exibido como SDR',
+        TV_SERVER_UNAVAILABLE: 'Sem servidor de streaming: informe o endereço do PC (ex.: http://192.168.0.10:11470) para tocar torrents.',
+        TV_SERVER_SET_ADDRESS: 'Informar o endereço',
     },
     'en': {
         CONTINUE_WATCHING: 'Continue watching',
@@ -509,6 +515,12 @@ const STRINGS = {
         BUFFERING_CONNECTING: 'Connecting to the source…',
         BUFFERING_PEERS: '{peers} peers · {speed} MB/s',
         BUFFERING_NO_PEERS: 'Nobody is sharing this source right now: it may take long or fail.',
+        COMPAT_TITLE: 'Formats on this TV',
+        COMPAT_STATUS_DIRECT: 'Direct',
+        COMPAT_STATUS_CONVERTED: 'Converted by the server',
+        COMPAT_STATUS_TONEMAP: 'Shown as SDR',
+        TV_SERVER_UNAVAILABLE: 'No streaming server: enter the address of your PC (e.g. http://192.168.0.10:11470) to play torrents.',
+        TV_SERVER_SET_ADDRESS: 'Enter the address',
     },
 };
 

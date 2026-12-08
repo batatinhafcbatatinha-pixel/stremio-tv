@@ -7,6 +7,8 @@ import { core } from '../core/core';
 import Row from '../components/Row';
 import FocusedHero from '../components/FocusedHero';
 import ItemMenu from '../components/ItemMenu';
+import Button from '../components/Button';
+import { go } from '../router';
 import { createStore } from '../common/store';
 import { poster } from '../common/images';
 import { t } from '../common/i18n';
@@ -93,6 +95,9 @@ const Home = ({ active }) => {
     const [menuItem, setMenuItem] = useState(null);
     const requested = useRef(-1);
     const lists = useCustomLists();
+    // No streaming server (a Samsung, or the PC off): say where to set it.
+    const server = useModelState({ model: 'streaming_server' });
+    const serverMissing = server && server.settings && server.settings.type === 'Err';
     const recommended = useRecommendations();
 
     const catalogs = board?.catalogs ?? [];
@@ -140,6 +145,13 @@ const Home = ({ active }) => {
             </div>
             <div className={styles.rows}>
                 <div className={styles.track} data-nav-scroll={'y'}>
+                    {serverMissing ?
+                        <section className={styles.warning} data-nav-anchor={''} data-nav={'server-warning'}>
+                            <span className={styles.warningText}>{t('TV_SERVER_UNAVAILABLE')}</span>
+                            <Button icon={'settings'} label={t('TV_SERVER_SET_ADDRESS')} onClick={() => go('/settings')} navKey={'server-warning'} />
+                        </section>
+                        :
+                        null}
                     {rows.map((row, index) => (
                         <Row
                             key={row.id}

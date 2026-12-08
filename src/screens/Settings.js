@@ -5,6 +5,7 @@ import classNames from 'classnames';
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
 import Picker from '../components/Picker';
+import { detectCapabilities } from '../common/sourceIntelligence';
 import Icon from '../components/Icon';
 import { go } from '../router';
 import { t } from '../common/i18n';
@@ -33,6 +34,22 @@ const MEDIA_LANGUAGES = [
 
 // The web's SEEK_TIME_DURATIONS: what ←/→ jump in the player.
 const SEEK_STEPS = [1000, 3000, 5000, 10000, 15000, 20000, 30000].map((ms) => ({ value: ms, label: `${ms / 1000} s` }));
+
+// What this TV decodes itself; the rest is converted by the streaming
+// server or loses HDR (the web's Configurações › Aparelho).
+const FORMATS = [
+    { key: 'avc', label: 'H.264 (AVC)', kind: 'video' },
+    { key: 'hevc', label: 'H.265 (HEVC)', kind: 'video' },
+    { key: 'av1', label: 'AV1', kind: 'video' },
+    { key: 'vp9', label: 'VP9', kind: 'video' },
+    { key: 'hdr', label: 'HDR10 / HLG', kind: 'hdr' },
+    { key: 'dv', label: 'Dolby Vision', kind: 'hdr' },
+    { key: 'ac3', label: 'Dolby Digital (AC-3)', kind: 'audio' },
+    { key: 'eac3', label: 'Dolby Digital Plus (E-AC-3)', kind: 'audio' },
+    { key: 'dts', label: 'DTS / DTS-HD', kind: 'audio' },
+    { key: 'truehd', label: 'Dolby TrueHD / Atmos', kind: 'audio' },
+];
+const formatStatus = (caps, key, kind) => (caps[key] ? 'DIRECT' : kind === 'hdr' ? 'TONEMAP' : 'CONVERTED');
 
 const SUBTITLES_SIZES = [75, 100, 125, 150, 175, 200, 250].map((size) => ({ value: size, label: `${size}%` }));
 
@@ -66,6 +83,7 @@ const Section = ({ id, title, children, autofocus }) => (
 
 const Settings = ({ active, ctx }) => {
     const server = useModelState({ model: 'streaming_server' });
+    const caps = useMemo(() => detectCapabilities(), []);
     const [picker, setPicker] = useState(null);
     const closePicker = useCallback(() => setPicker(null), []);
     const [theme, setThemeState] = useState(currentTheme);
@@ -163,6 +181,12 @@ const Settings = ({ active, ctx }) => {
                         />
                         <Row navKey={'server-address'} label={t('SERVER_ADDRESS')} value={t('CHANGE')} onClick={() => setPrompt({ key: 'server', title: t('SERVER_ADDRESS'), hint: t('SERVER_ADDRESS_HINT'), initial: settings.streamingServerUrl })} />
                         <Row navKey={'companion'} label={t('COMPANION')} value={companion || t('COMPANION_NONE')} onClick={() => setPrompt({ key: 'companion', title: t('COMPANION'), hint: t('COMPANION_HINT'), initial: companion || 'http://' })} />
+                    </Section>
+                    <Section id={'settings-device'} title={t('COMPAT_TITLE')}>
+                        {FORMATS.map(({ key, label, kind }) => {
+                            const status = formatStatus(caps, key, kind);
+                            return <Row key={key} navKey={`compat-${key}`} label={label} value={t(`COMPAT_STATUS_${status}`)} dim={status !== 'DIRECT'} />;
+                        })}
                     </Section>
                     <Section id={'settings-about'} title={t('ABOUT')}>
                         <Row navKey={'version'} label={t('VERSION')} value={process.env.VERSION} dim={true} />
