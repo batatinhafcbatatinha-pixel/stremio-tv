@@ -31,6 +31,9 @@ const MEDIA_LANGUAGES = [
     { value: 'jpn', label: '日本語' },
 ];
 
+// The web's SEEK_TIME_DURATIONS: what ←/→ jump in the player.
+const SEEK_STEPS = [1000, 3000, 5000, 10000, 15000, 20000, 30000].map((ms) => ({ value: ms, label: `${ms / 1000} s` }));
+
 const SUBTITLES_SIZES = [75, 100, 125, 150, 175, 200, 250].map((size) => ({ value: size, label: `${size}%` }));
 
 // Older profiles keep ISO 639-2 codes (eng, por) for the interface.
@@ -146,6 +149,7 @@ const Settings = ({ active, ctx }) => {
                     </Section>
                     <Section id={'settings-playback'} title={t('PLAYBACK')}>
                         <Row navKey={'binge'} label={t('AUTOPLAY_NEXT')} toggle={settings.bingeWatching} onClick={() => update({ bingeWatching: !settings.bingeWatching })} />
+                        <Row navKey={'seek-step'} label={t('SEEK_STEP')} value={labelOf(SEEK_STEPS, settings.seekTimeDuration)} onClick={choose('seekTimeDuration', t('SEEK_STEP'), SEEK_STEPS)} />
                         <Row navKey={'audio'} label={t('AUDIO_LANGUAGE')} value={labelOf(MEDIA_LANGUAGES, settings.audioLanguage)} onClick={choose('audioLanguage', t('AUDIO_LANGUAGE'), MEDIA_LANGUAGES)} />
                         <Row navKey={'subtitles'} label={t('SUBTITLES_LANGUAGE')} value={labelOf(subtitlesOptions, settings.subtitlesLanguage)} onClick={choose('subtitlesLanguage', t('SUBTITLES_LANGUAGE'), subtitlesOptions)} />
                         <Row navKey={'size'} label={t('SUBTITLES_SIZE')} value={`${settings.subtitlesSize}%`} onClick={choose('subtitlesSize', t('SUBTITLES_SIZE'), SUBTITLES_SIZES)} />

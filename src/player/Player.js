@@ -54,10 +54,11 @@ const readTheater = () => {
 const HIDE_AFTER = 5000;
 const SYNC_EVERY = 5000;
 
-const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
+const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
-// Bigger jumps the longer a direction is held.
-const seekStep = (repeats) => (repeats < 4 ? 10000 : repeats < 10 ? 30000 : 60000);
+// The jump of the account's setting (1-30 s, "Saltos" in Settings), bigger
+// the longer a direction is held.
+const seekStep = (repeats, base = 10000) => (repeats < 4 ? base : repeats < 10 ? Math.max(base, 30000) : 60000);
 
 
 const languageMatches = (lang, wanted) => {
@@ -100,6 +101,7 @@ const Player = ({ params }) => {
     const server = useModelState({ model: 'streaming_server' });
     const ctx = useModelState({ model: 'ctx' });
     const settings = ctx?.profile?.settings ?? {};
+    const seekBase = settings.seekTimeDuration > 0 ? settings.seekTimeDuration : 10000;
     const addonNameFor = (base) => {
         const addon = (ctx?.profile?.addons ?? []).find((item) => item.transportUrl === base);
         return addon ? addon.manifest.name : null;
@@ -430,8 +432,8 @@ const Player = ({ params }) => {
         lastSeekKey.current = now;
         scrubDirection.current = direction;
         startScrub();
-        moveTo((pendingRef.current ?? timeRef.current ?? 0) + direction * seekStep(repeats.current));
-    }, [startScrub, moveTo]);
+        moveTo((pendingRef.current ?? timeRef.current ?? 0) + direction * seekStep(repeats.current, seekBase));
+    }, [startScrub, moveTo, seekBase]);
     useEffect(() => {
         if (!scrubbing || pendingTime === null) return undefined;
         const timer = setTimeout(() => {
@@ -446,7 +448,7 @@ const Player = ({ params }) => {
     // the target and two scenes each side, one seek step apart (10 s at
     // least). Loaded target first, then its neighbours, then the next step
     // the arrows are heading to.
-    const stripGap = Math.max(10000, seekStep(repeats.current));
+    const stripGap = Math.max(10000, seekStep(repeats.current, seekBase));
     const inside = (value) => value >= 0 && (!(state.duration > 0) || value < state.duration);
     const strip = stripTime !== null ? STRIP_OFFSETS.map((offset) => stripTime + offset * stripGap).map((value) => (inside(value) ? value : null)) : [];
     const ahead = stripTime !== null ? [stripTime + 3 * stripGap * scrubDirection.current].filter(inside) : [];
