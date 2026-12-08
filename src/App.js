@@ -24,6 +24,7 @@ import { exitApp } from './common/platform';
 import { setLanguage, t } from './common/i18n';
 import { followAccountTheme } from './common/themes';
 import { savePendingParty } from './player/party/watchParty';
+import { useLiveTvAddon } from './common/liveTvAddon';
 import styles from './App.less';
 
 const MainScreen = ({ route, active, ctx, user }) => {
@@ -43,6 +44,9 @@ const App = () => {
     const [base, setBase] = useState(route.name !== 'home' && MAIN_ROUTES.indexOf(route.name) !== -1 ? route : null);
     const [askExit, setAskExit] = useState(false);
     const ctx = useModelState({ model: 'ctx' });
+    const streamingServer = useModelState({ model: 'streaming_server' });
+    // The fork's live TV addon, installed once when it runs on the server's PC.
+    useLiveTvAddon(ctx, streamingServer && streamingServer.selected ? streamingServer.selected.transportUrl : null);
     const user = ctx?.profile?.auth?.user ?? null;
     const isMain = MAIN_ROUTES.indexOf(route.name) !== -1;
 
