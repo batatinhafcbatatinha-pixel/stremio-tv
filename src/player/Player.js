@@ -153,6 +153,8 @@ const Player = ({ params }) => {
     }, [state.paused]);
 
     const nextHref = player?.nextVideo?.deepLinks?.player ?? null;
+    const nextHrefRef = useRef(nextHref);
+    nextHrefRef.current = nextHref;
     useEffect(() => {
         if (!video.ended) return;
         core.dispatch({ action: 'Player', args: { action: 'Ended' } }, 'player');
@@ -293,13 +295,35 @@ const Player = ({ params }) => {
             case 'rewind': seekBy(-1); show(); return true;
             case 'forward': seekBy(1); show(); return true;
             case 'stop': window.history.back(); return true;
+            case 'nextTrack':
+            case 'previousTrack':
             case 'channelUp':
             case 'channelDown': {
-                const href = neighbourHref(params.id, key === 'channelUp' ? 1 : -1, metaRef.current && metaRef.current.links);
+                // A channel: its neighbour. A series: CH+ is the next episode.
+                const up = key === 'channelUp' || key === 'nextTrack';
+                const href = neighbourHref(params.id, up ? 1 : -1, metaRef.current && metaRef.current.links);
                 if (href) window.location.replace(href);
+                else if (up && nextHrefRef.current) window.location.replace(nextHrefRef.current);
                 return true;
             }
+            case 'red': setMenu('subtitles'); return true;
+            case 'green': setMenu('audio'); return true;
+            case 'blue': setMenu('tech'); return true;
+            case 'yellow':
+            case 'info': show(); return true;
             default: break;
+        }
+        // 0-9: jump to 0-90% of the video.
+        if (key.indexOf('digit') === 0 && durationRef.current > 0) {
+            const time = (Number(key.slice(5)) / 10) * durationRef.current;
+            pendingRef.current = time;
+            setPendingTime(time);
+            setStripTime(time);
+            clearTimeout(stripTimer.current);
+            stripTimer.current = setTimeout(() => setStripTime(null), STRIP_FOR);
+            commitSeek();
+            show();
+            return true;
         }
         if (!visibleRef.current && offerRef.current) {
             if (key === 'enter') {

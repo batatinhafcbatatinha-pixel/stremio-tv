@@ -46,6 +46,17 @@ const KEYS = {
     // CH+/CH-: Samsung ChannelUp/Down, LG sends PageUp/PageDown.
     channelUp: [427, 33],
     channelDown: [428, 34],
+    // Colour keys (same codes on Samsung and LG) and Info.
+    // Next / previous track (voice, some remotes).
+    nextTrack: [10233, 176],
+    previousTrack: [10232, 177],
+    red: [403],
+    green: [404],
+    yellow: [405],
+    blue: [406],
+    info: [457],
+    digit0: [48, 96], digit1: [49, 97], digit2: [50, 98], digit3: [51, 99], digit4: [52, 100],
+    digit5: [53, 101], digit6: [54, 102], digit7: [55, 103], digit8: [56, 104], digit9: [57, 105],
 };
 
 const ACTION_BY_CODE = Object.keys(KEYS).reduce((map, action) => {
@@ -268,7 +279,7 @@ const createNavigation = () => {
         if (!action) return;
         const typing = current && current.tagName === 'INPUT' && document.activeElement === current;
         // Inside a text field, Backspace deletes and left/right move the caret.
-        if (typing && (event.keyCode === 8 || ((action === 'left' || action === 'right') && current.value.length > 0))) return;
+        if (typing && (event.keyCode === 8 || action.indexOf('digit') === 0 || ((action === 'left' || action === 'right') && current.value.length > 0))) return;
         if (typing && action === 'back') {
             event.preventDefault();
             current.blur();

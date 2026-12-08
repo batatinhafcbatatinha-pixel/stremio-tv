@@ -9,6 +9,7 @@ import App from './App';
 import { startCore, core } from './core/core';
 import navigation from './nav/navigation';
 import { platformName, registerKeys } from './common/platform';
+import { registerVoice } from './common/voice';
 
 applyTheme(savedTheme());
 
@@ -30,6 +31,7 @@ startCore({
 })
     .then(() => {
         registerKeys();
+        registerVoice();
         navigation.start();
         sync();
         root.render(<App />);
