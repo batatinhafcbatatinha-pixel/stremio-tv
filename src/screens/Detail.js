@@ -5,7 +5,8 @@ import useModelState from '../core/useModelState';
 import Episodes from './Episodes';
 import Sources from './Sources';
 import Hero from '../components/Hero';
-import { firstPlayable } from '../common/channels';
+import { core } from '../core/core';
+import { firstPlayable, channelAddon, directStreams, playerHref } from '../common/channels';
 import Button from '../components/Button';
 import { t } from '../common/i18n';
 import styles from './Detail.less';
@@ -54,7 +55,28 @@ const Detail = ({ params, query = {} }) => {
     useEffect(() => {
         if (!autoplay || !videoId) return;
         const stream = firstPlayable(groups);
-        if (stream) window.location.replace(stream.deepLinks.player);
+        if (stream) {
+            window.location.replace(stream.deepLinks.player);
+            return undefined;
+        }
+        // Nothing yet: if every addon answered (or none was asked), the addon
+        // that listed the channel is asked directly.
+        const addon = channelAddon(videoId);
+        const settled = !Array.isArray(groups) || groups.every((group) => !group.content || group.content.type !== 'Loading');
+        if (!addon || !settled) return undefined;
+        let cancelled = false;
+        const timer = setTimeout(() => {
+            directStreams(addon, type, videoId)
+                .then((streams) => (streams.length > 0 ? core.transport.encodeStream(streams[0]) : null))
+                .then((encoded) => {
+                    if (!cancelled && typeof encoded === 'string') window.location.replace(playerHref(encoded, addon, type, videoId));
+                })
+                .catch(() => null);
+        }, 1500);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
     }, [autoplay, videoId, groups]);
 
     if (meta === null && failed) {

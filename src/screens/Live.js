@@ -11,10 +11,17 @@ import { t } from '../common/i18n';
 import page from './Page.less';
 import styles from './Live.less';
 
-const LOAD_AHEAD = 4;
 const ACTION = { action: 'Load', args: { model: 'CatalogsWithExtra', args: { type: 'tv', extra: [] } } };
 
 const fromCatalog = (item) => ({ ...item, poster: poster(item.poster) });
+
+// The catalog's addon address: the core gives it only inside its Discover link
+// (#/discover/<transportUrl>/<type>/<id>).
+const addonUrlOf = (catalog) => {
+    const link = catalog.deepLinks && catalog.deepLinks.discover;
+    const match = typeof link === 'string' ? /^#\/discover\/([^/]+)\//.exec(link) : null;
+    return match ? decodeURIComponent(match[1]) : null;
+};
 
 const Live = () => {
     const live = useModelState({ model: 'search', action: ACTION, initial: { catalogs: [] } });
@@ -29,7 +36,7 @@ const Live = () => {
             if (!content || content.type !== 'Ready' || content.content.length === 0) return;
             const addon = catalog.addon && catalog.addon.manifest ? catalog.addon.manifest.name : '';
             const title = addon && catalog.name.indexOf(addon) === -1 ? `${catalog.name} · ${addon}` : catalog.name;
-            list.push({ id: `live-${catalog.addon?.transportUrl ?? ''}-${catalog.id}`, catalogIndex: index, title, items: content.content.map(fromCatalog) });
+            list.push({ id: `live-${catalog.addon?.transportUrl ?? ''}-${catalog.id}`, catalogIndex: index, title, addonUrl: addonUrlOf(catalog), items: content.content.map(fromCatalog) });
         });
         return list;
     }, [catalogs]);
@@ -37,20 +44,19 @@ const Live = () => {
 
     useEffect(() => {
         if (catalogs.length === 0) return;
-        const row = rows[focusedRow];
-        const from = row ? row.catalogIndex : 0;
-        const end = Math.min(catalogs.length - 1, from + LOAD_AHEAD);
+        // Channel catalogs are few and light: all of them at once.
+        const end = catalogs.length - 1;
         if (end <= requested.current) return;
         requested.current = end;
         core.dispatch({ action: 'CatalogsWithExtra', args: { action: 'LoadRange', args: { start: 0, end } } }, 'search');
-    }, [catalogs.length, focusedRow, rows]);
+    }, [catalogs.length]);
 
     const onFocusItem = useCallback((item, index, rowIndex) => setFocusedRow(rowIndex), []);
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
     const tune = useCallback((item) => {
-        const row = rowsRef.current.find((candidate) => candidate.items.indexOf(item) !== -1);
-        setLineup(row ? row.items : [item]);
+        const row = rowsRef.current.find((candidate) => candidate.items.some((other) => other.id === item.id));
+        setLineup(row ? row.items : [item], row ? row.addonUrl : null);
         window.location.hash = tuneHref(item.type, item.id).slice(1);
     }, []);
 

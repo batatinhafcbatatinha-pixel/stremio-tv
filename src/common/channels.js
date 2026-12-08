@@ -36,10 +36,24 @@ export const firstPlayable = (groups) => {
 
 let lineup = [];
 
-// The row a channel was picked in: [{ type, id }].
-export const setLineup = (channels) => {
+// The row a channel was picked in: [{ type, id }], and the addon that
+// listed it (asked directly when no addon claims the channel's id).
+let lineupAddon = null;
+export const setLineup = (channels, addonUrl = null) => {
     lineup = Array.isArray(channels) ? channels.map(({ type, id }) => ({ type, id })) : [];
+    lineupAddon = addonUrl;
 };
+
+export const channelAddon = (id) => (lineup.some((channel) => channel.id === id) ? lineupAddon : null);
+
+// Some channel addons list ids their own stream resource does not declare,
+// so the core never asks them: fetch the streams straight from the addon.
+export const addonBase = (transportUrl) => transportUrl.replace(/\/manifest\.json$/, '');
+export const directStreams = (transportUrl, type, id) => fetch(`${addonBase(transportUrl)}/stream/${encodeURIComponent(type)}/${encodeURIComponent(id)}.json`)
+    .then((response) => (response.ok ? response.json() : { streams: [] }))
+    .then((body) => (Array.isArray(body.streams) ? body.streams.filter((stream) => typeof stream.url === 'string' || typeof stream.infoHash === 'string') : []));
+
+export const playerHref = (encoded, transportUrl, type, id) => `#/player/${[encoded, transportUrl, transportUrl, type, id, id].map(encodeURIComponent).join('/')}`;
 
 // The next (+1) or previous (-1) channel after `id`, wrapping around.
 export const neighbourHref = (id, step, links) => {
