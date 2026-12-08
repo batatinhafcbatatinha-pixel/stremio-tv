@@ -15,7 +15,7 @@ describe('skip segments', () => {
     it('keeps the first source of each type and reads TheIntroDB', () => {
         expect(segments.map((segment) => segment.type)).toEqual(['recap', 'intro', 'outro']);
         expect(segments[1].start).toBe(60000);
-        expect(fromSkipDb({ segments: { intro: { start_ms: 1000, end_ms: 50000 }, outro: { match: 'out-of-range' } } })).toEqual([{ type: 'intro', start: 1000, end: 50000, source: 'theintrodb' }]);
+        expect(fromSkipDb({ segments: { intro: { start_ms: 1000, end_ms: 50000 }, outro: { match: 'out-of-range' } } })).toEqual([{ type: 'intro', start: 1000, end: 50000, source: 'theintrodb', confidence: null }]);
     });
 
     it('skips a recap and the intro right after it at once', () => {

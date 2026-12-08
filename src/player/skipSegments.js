@@ -1,95 +1,104 @@
-// Skip segments (recap, intro, credits) of an episode, times in ms. From
-// marks made on this TV, then TheIntroDB (api.skipdb.tv answers any origin).
-// The same rules as the web fork's player (stremio-web skipSegments).
+// Skip segments (recap, intro, credits) for episodes. Times in milliseconds.
+// Sources, best first: marks made on this device, the companion service
+// (its own marks, audio fingerprint detection, IntroDB and TheIntroDB), or
+// TheIntroDB directly when the companion is not running.
 
 const MARKS_KEY = 'skip.marks';
 const EPISODE_ID = /^(tt\d+):(\d+):(\d+)$/;
 const TYPES = ['recap', 'intro', 'outro'];
 
-export const parseEpisodeId = (id) => {
+const parseEpisodeId = (id) => {
     const match = EPISODE_ID.exec(typeof id === 'string' ? id : '');
     return match ? { imdb: match[1], season: parseInt(match[2], 10), episode: parseInt(match[3], 10) } : null;
 };
 
 const validSegment = (segment) => segment !== null && typeof segment === 'object' &&
-    TYPES.indexOf(segment.type) !== -1 && isFinite(segment.start) && isFinite(segment.end) && segment.end > segment.start;
+    TYPES.includes(segment.type) && Number.isFinite(segment.start) && Number.isFinite(segment.end) && segment.end > segment.start;
 
 // One segment per type; earlier lists win.
-export const mergeSegments = (...lists) => {
-    const byType = {};
+const mergeSegments = (...lists) => {
+    const byType = new Map();
     lists.forEach((list) => (Array.isArray(list) ? list : []).filter(validSegment).forEach((segment) => {
-        if (!byType[segment.type]) byType[segment.type] = segment;
+        if (!byType.has(segment.type)) byType.set(segment.type, segment);
     }));
-    return Object.keys(byType).map((type) => byType[type]).sort((a, b) => a.start - b.start);
-};
-
-const storage = () => {
-    try {
-        return window.localStorage;
-    } catch (error) {
-        return null;
-    }
+    return Array.from(byType.values()).sort((a, b) => a.start - b.start);
 };
 
 const loadMarks = () => {
     try {
-        const value = JSON.parse((storage() && storage().getItem(MARKS_KEY)) || '{}');
+        const value = JSON.parse(globalThis.localStorage?.getItem(MARKS_KEY) ?? '{}');
         return value !== null && typeof value === 'object' ? value : {};
-    } catch (error) {
+    } catch {
         return {};
     }
 };
 
-export const localMarks = (episodeId) => {
+const localMarks = (episodeId) => {
     const marks = loadMarks()[episodeId];
-    return marks ? Object.keys(marks).map((type) => ({ type, start: marks[type].start, end: marks[type].end, source: 'manual' })).filter(validSegment) : [];
+    return marks ? Object.entries(marks).map(([type, { start, end }]) => ({ type, start, end, source: 'manual' })).filter(validSegment) : [];
 };
 
-export const saveLocalMark = (episodeId, type, start, end) => {
+const saveLocalMark = (episodeId, type, start, end) => {
     const marks = loadMarks();
-    const episode = { ...(marks[episodeId] || {}) };
-    if (start === null || end === null) delete episode[type];
-    else episode[type] = { start: Math.round(start), end: Math.round(end) };
-    if (Object.keys(episode).length === 0) delete marks[episodeId];
-    else marks[episodeId] = episode;
+    const episode = { ...(marks[episodeId] ?? {}) };
+    if (start === null || end === null) {
+        delete episode[type];
+    } else {
+        episode[type] = { start: Math.round(start), end: Math.round(end) };
+    }
+    if (Object.keys(episode).length === 0) {
+        delete marks[episodeId];
+    } else {
+        marks[episodeId] = episode;
+    }
     try {
-        storage().setItem(MARKS_KEY, JSON.stringify(marks));
-    } catch (error) {
+        globalThis.localStorage?.setItem(MARKS_KEY, JSON.stringify(marks));
+    } catch {
         // storage full or unavailable
     }
 };
 
-export const fromSkipDb = (data) => {
+// TheIntroDB (skipdb.tv) answers browsers directly (CORS *).
+const fromSkipDb = (data) => {
     const segments = data && data.segments ? data.segments : {};
     return TYPES.map((type) => {
         const item = segments[type];
         if (!item || item.match === 'out-of-range') return null;
-        return { type, start: item.start_ms, end: item.end_ms, source: 'theintrodb' };
+        return { type, start: item.start_ms, end: item.end_ms, source: 'theintrodb', confidence: item.confidence ?? null };
     }).filter((segment) => segment !== null && validSegment(segment));
 };
 
-export const skipDbUrl = ({ imdb, season, episode }, duration) => {
-    const params = [`imdb_id=${imdb}`, `season=${season}`, `episode=${episode}`];
-    if (isFinite(duration) && duration > 0) params.push(`duration=${Math.round(duration / 1000)}`);
-    return `https://api.skipdb.tv/api/segments?${params.join('&')}`;
+const skipDbUrl = ({ imdb, season, episode }, duration) => {
+    const params = new URLSearchParams([['imdb_id', imdb], ['season', String(season)], ['episode', String(episode)]]);
+    if (Number.isFinite(duration) && duration > 0) params.set('duration', String(Math.round(duration / 1000)));
+    return `https://api.skipdb.tv/api/segments?${params.toString()}`;
 };
 
-// The skip that applies at `time`: { from, to, type }, a recap first, a
-// recap followed by the intro skipped at once.
-export const skipTarget = (segments, time) => {
+// Which skip button applies at `time`: recap first, then intro.
+// Returns { from, to, type } in the shape the player's intro logic uses.
+const skipTarget = (segments, time) => {
     const recap = segments.find((segment) => segment.type === 'recap');
     const intro = segments.find((segment) => segment.type === 'intro');
-    const candidate = recap && isFinite(time) && time < recap.end ? recap : intro;
+    const candidate = recap && Number.isFinite(time) && time < recap.end ? recap : intro;
     if (!candidate) return null;
+    // A recap followed directly by the intro: skip both at once.
     if (candidate === recap && intro && intro.start - recap.end < 5000 && intro.start >= recap.start) {
         return { from: recap.start, to: intro.end, type: 'intro' };
     }
     return { from: candidate.start, to: candidate.end, type: candidate.type };
 };
 
-// What the player offers at `time`: 'skip' (with its target), 'next' (in the
-// credits, when there is a next episode) or null.
-export const offerAt = (segments, time, hasNext, dismissed = {}) => {
+const introOutroFromSegments = (segments, time) => {
+    const intro = skipTarget(segments, time);
+    const outro = segments.find((segment) => segment.type === 'outro');
+    if (!intro && !outro) return null;
+    return { intro, outro: outro ? outro.start : null };
+};
+
+
+// When to offer a button: inside a known segment, or the next episode from
+// the credits on.
+const offerAt = (segments, time, hasNext, dismissed = {}) => {
     if (!isFinite(time)) return null;
     const target = skipTarget(segments, time);
     if (target && !dismissed[target.type] && time >= target.from - 500 && time < target.to - 1500) return { kind: 'skip', target };
@@ -97,3 +106,5 @@ export const offerAt = (segments, time, hasNext, dismissed = {}) => {
     if (hasNext && outro && !dismissed.outro && time >= outro.start) return { kind: 'next' };
     return null;
 };
+
+module.exports = { parseEpisodeId, mergeSegments, localMarks, saveLocalMark, fromSkipDb, skipDbUrl, skipTarget, introOutroFromSegments, offerAt };

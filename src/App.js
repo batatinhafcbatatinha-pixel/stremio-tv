@@ -16,11 +16,13 @@ import Player from './player/Player';
 import Dialog from './components/Dialog';
 import Sidebar from './components/Sidebar';
 import ErrorBoundary from './components/ErrorBoundary';
+import ThemeScene from './themes/ThemeScene';
 import navigation from './nav/navigation';
 import useModelState from './core/useModelState';
 import { MAIN_ROUTES, replace, useRoute } from './router';
 import { exitApp } from './common/platform';
 import { setLanguage, t } from './common/i18n';
+import { followAccountTheme } from './common/themes';
 import styles from './App.less';
 
 const MainScreen = ({ route, active, ctx, user }) => {
@@ -52,6 +54,13 @@ const App = () => {
     const language = ctx?.profile?.settings?.interfaceLanguage;
     useEffect(() => setLanguage(language), [language]);
 
+    // The theme follows the account (chosen here, on a phone or on a PC).
+    const settingsLoaded = Boolean(ctx && ctx.profile && ctx.profile.settings);
+    const accountTheme = settingsLoaded ? ctx.profile.settings.interfaceTheme : undefined;
+    useEffect(() => {
+        if (settingsLoaded) followAccountTheme(accountTheme);
+    }, [settingsLoaded, accountTheme]);
+
     const routeRef = useRef(route);
     routeRef.current = route;
     useEffect(() => {
@@ -72,7 +81,12 @@ const App = () => {
     const detailParams = route.name === 'detail' ? route.params : (route.name === 'player' ? lastDetail : null);
     return (
         <div className={classNames(styles.app, { [styles.withSidebar]: isMain })}>
-            <ErrorBoundary resetKey={route.path}><Home active={route.name === 'home'} /></ErrorBoundary>
+            <ThemeScene hidden={route.name === 'player'} className={styles.scene} />
+            {/* Home stays mounted, hidden under the others: the screens are
+                see-through, so the theme's background and scene show. */}
+            <div className={styles.home} hidden={route.name !== 'home'}>
+                <ErrorBoundary resetKey={route.path}><Home active={route.name === 'home'} /></ErrorBoundary>
+            </div>
             {
                 base ?
                     <div key={base.name} className={styles.screen} hidden={route.name !== base.name}>

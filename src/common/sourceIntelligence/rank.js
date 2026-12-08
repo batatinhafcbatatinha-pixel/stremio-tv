@@ -3,7 +3,7 @@
 const { analyzeStream } = require('./analyze');
 const { compatibilityIssues } = require('./capabilities');
 
-const SORTS = ['addon', 'recommended', 'quality', 'compatibility', 'size', 'audio'];
+const SORTS = ['addon', 'recommended', 'quality', 'compatibility', 'seeders', 'size', 'audio'];
 
 const SOURCE_SCORE = { remux: 6, bluray: 5, 'web-dl': 4, webrip: 3, hdtv: 2, dvd: 1, cam: -10 };
 const AUDIO_SCORE = { atmos: 9, truehd: 8, 'dts-hd': 7, eac3: 5, dts: 4, flac: 4, ac3: 3, opus: 2, aac: 2, mp3: 1 };
@@ -56,6 +56,11 @@ const analyzeAll = (streams, caps, preferredLanguages = []) => streams.map((stre
 const sortAnalyzed = (analyzed, sort) => {
     if (sort === 'addon' || !SORTS.includes(sort)) return analyzed.slice();
     return analyzed.slice().sort((a, b) => {
+        if (sort === 'seeders') {
+            // Most seeders first; sources without a count (debrid links, HTTP) after them.
+            const seeders = (item) => (typeof item.facts.seeders === 'number' ? item.facts.seeders : -1);
+            return seeders(b) - seeders(a) || a.index - b.index;
+        }
         if (sort === 'size') {
             // Smallest first among watchable (720p+) streams; unknown sizes last.
             const watchable = (item) => (item.facts.resolution === null || item.facts.resolution >= 720 ? 0 : 1);

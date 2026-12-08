@@ -39,6 +39,10 @@ describe('source intelligence', () => {
         expect(order('compatibility').slice(-1)[0]).toBe(4);
         expect(order('recommended').slice(-1)[0]).toBe(5);
         expect(order('size')[0]).toBe(2);
+        const seeders = sortAnalyzed(analyzed, 'seeders').map((item) => item.facts.seeders);
+        const counted = seeders.filter((n) => typeof n === 'number');
+        expect(counted).toEqual([...counted].sort((a, b) => b - a));
+        expect(seeders.slice(0, counted.length)).toEqual(counted);
         expect(order('recommended')[0]).not.toBe(5);
     });
 

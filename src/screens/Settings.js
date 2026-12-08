@@ -1,6 +1,6 @@
 // Settings: one list, grouped. A row with choices opens a Picker; a switch
 // flips on OK. Every change goes to the account through the core.
-import React, { useCallback, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import classNames from 'classnames';
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
@@ -9,7 +9,10 @@ import Icon from '../components/Icon';
 import { go } from '../router';
 import { t } from '../common/i18n';
 import { readItems, computeStats, formatHours } from '../common/watchStats';
-import { THEMES, savedTheme, setTheme } from '../common/themes';
+import { THEMES, currentTheme, setTheme, themeMotion, setThemeMotion, onThemeChange } from '../common/themes';
+import { isUrlTheme } from '../themes/themeSpec';
+import TextPrompt from '../components/TextPrompt';
+import { companionServiceUrl } from '../common/companion';
 import page from './Page.less';
 import styles from './Settings.less';
 
@@ -62,7 +65,21 @@ const Settings = ({ active, ctx }) => {
     const server = useModelState({ model: 'streaming_server' });
     const [picker, setPicker] = useState(null);
     const closePicker = useCallback(() => setPicker(null), []);
-    const [theme, setThemeState] = useState(savedTheme);
+    const [theme, setThemeState] = useState(currentTheme);
+    const [motion, setMotion] = useState(themeMotion);
+    useEffect(() => onThemeChange((value) => {
+        setThemeState(value);
+        setMotion(themeMotion());
+    }), []);
+    // Text asked for: { key, title, hint, initial } and its last error.
+    const [prompt, setPrompt] = useState(null);
+    const [promptError, setPromptError] = useState(null);
+    const [promptBusy, setPromptBusy] = useState(false);
+    const closePrompt = useCallback(() => {
+        setPrompt(null);
+        setPromptError(null);
+        setPromptBusy(false);
+    }, []);
     // Hours watched, read again each time the screen is shown.
     const watched = useMemo(() => (active ? formatHours(computeStats(readItems()).hours) : ''), [active]);
 
@@ -76,13 +93,31 @@ const Settings = ({ active, ctx }) => {
     const onPick = (value) => {
         if (picker.key === 'theme') {
             setTheme(value);
-            setThemeState(savedTheme());
         } else {
             update({ [picker.key]: value });
         }
     };
 
     const serverReady = server?.settings?.type === 'Ready';
+    const onPromptSubmit = (value) => {
+        if (prompt.key === 'server') {
+            if (!/^https?:\/\/[^/\s]+/i.test(value)) {
+                setPromptError(t('ADDRESS_INVALID'));
+                return;
+            }
+            update({ streamingServerUrl: value.replace(/\/*$/, '/') });
+            closePrompt();
+        } else if (prompt.key === 'companion') {
+            try {
+                if (value) window.localStorage.setItem('subgen.url', value.replace(/\/+$/, ''));
+                else window.localStorage.removeItem('subgen.url');
+            } catch (error) {
+                // storage unavailable
+            }
+            closePrompt();
+        }
+    };
+    const companion = companionServiceUrl(settings.streamingServerUrl);
     const subtitlesOptions = [{ value: null, label: t('OFF') }, ...MEDIA_LANGUAGES];
 
     return (
@@ -102,7 +137,11 @@ const Settings = ({ active, ctx }) => {
                         <Row navKey={'stats'} label={t('STATS')} value={watched} onClick={() => go('/stats')} />
                     </Section>
                     <Section id={'settings-interface'} title={t('INTERFACE')}>
-                        <Row navKey={'theme'} label={t('THEME')} value={theme.name} onClick={() => setPicker({ key: 'theme', title: t('THEME'), options: THEMES.map((item) => ({ value: item.id, label: item.name })), selected: theme.id })} />
+                        <Row navKey={'theme'} label={t('THEME')} value={theme.name} onClick={() => setPicker({ key: 'theme', title: t('THEME'), options: (isUrlTheme(theme.id) ? THEMES.concat([theme]) : THEMES).map((item) => ({ value: item.id, label: item.name })), selected: theme.id })} />
+                        <Row navKey={'theme-motion'} label={t('THEME_MOTION')} toggle={motion} onClick={() => setThemeMotion(!motion)} />
+                        {/* Typing a link on a remote is no way to pick a theme: it is
+                            chosen on a phone or PC and the TV follows the account. */}
+                        <Row navKey={'theme-link'} label={t('THEME_LINK')} value={isUrlTheme(theme.id) ? theme.name : t('THEME_LINK_ELSEWHERE')} dim={true} />
                         <Row navKey={'language'} label={t('LANGUAGE')} value={labelOf(INTERFACE_LANGUAGES, settings.interfaceLanguage)} onClick={choose('interfaceLanguage', t('LANGUAGE'), INTERFACE_LANGUAGES)} />
                     </Section>
                     <Section id={'settings-playback'} title={t('PLAYBACK')}>
@@ -118,12 +157,15 @@ const Settings = ({ active, ctx }) => {
                             value={`${serverReady ? t('SERVER_ONLINE') : t('SERVER_OFFLINE')} · ${t('RELOAD')}`}
                             onClick={() => core.dispatch({ action: 'StreamingServer', args: { action: 'Reload' } })}
                         />
+                        <Row navKey={'server-address'} label={t('SERVER_ADDRESS')} value={t('CHANGE')} onClick={() => setPrompt({ key: 'server', title: t('SERVER_ADDRESS'), hint: t('SERVER_ADDRESS_HINT'), initial: settings.streamingServerUrl })} />
+                        <Row navKey={'companion'} label={t('COMPANION')} value={companion || t('COMPANION_NONE')} onClick={() => setPrompt({ key: 'companion', title: t('COMPANION'), hint: t('COMPANION_HINT'), initial: companion || 'http://' })} />
                     </Section>
                     <Section id={'settings-about'} title={t('ABOUT')}>
                         <Row navKey={'version'} label={t('VERSION')} value={process.env.VERSION} dim={true} />
                     </Section>
                 </div>
             </div>
+            <TextPrompt open={active && prompt !== null} title={prompt ? prompt.title : ''} hint={prompt ? prompt.hint : null} initial={prompt ? prompt.initial : ''} error={promptError} busy={promptBusy} onSubmit={onPromptSubmit} onCancel={closePrompt} />
             <Picker open={active && picker !== null} title={picker ? picker.title : ''} options={picker ? picker.options : []} selected={picker ? picker.selected : null} onSelect={onPick} onClose={closePicker} />
         </div>
     );

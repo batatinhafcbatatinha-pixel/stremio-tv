@@ -4,6 +4,13 @@
     left: 0;
     right: 0;
     bottom: 0;
+    // Its own stacking, so the theme scene (z-index -1) sits on this background.
+    z-index: 0;
+    // The theme's background lives here, not on <html>: Chrome 68 (LG webOS 5)
+    // does not repaint the root background when a variable changes.
+    background-color: var(--bg);
+    background-image: var(--app-background-image), var(--bg-gradient, none);
+    background-size: cover;
 }
 
 .screen {
@@ -12,8 +19,26 @@
     right: 0;
     bottom: 0;
     left: var(--content-left, 0);
-    z-index: 0; // its own stacking: the backdrop (z-index -1) stays above this background
-    background-color: var(--bg);
+    z-index: 0; // its own stacking: the backdrop (z-index -1) stays above the scene
+}
+
+// The theme's background is the page itself (html): the screens are
+// see-through over it and over the scene.
+.home {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 0;
+}
+
+.scene {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
 }
 
 // The side bar screens start past the bar (so the remote finds the bar to

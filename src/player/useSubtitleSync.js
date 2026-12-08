@@ -8,25 +8,12 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { parseSubtitles, toVtt } from './subtitleSync/cues';
 import { referenceFromCues, referenceFromSpeech, alignCues, applyAlignment, constantDelay } from './subtitleSync/align';
 import { sampleSpeech } from './subtitleSync/audioReference';
+import { isHttpUrl, streamMediaUrl } from '../common/streamMediaUrl';
 
 export const AUDIO = 'audio';
 const MIN_CUES = 10;
 const MIN_CONFIDENCE = 0.25;
 const MIN_MATCH = 0.5;
-
-const isHttpUrl = (value) => typeof value === 'string' && /^https?:\/\//i.test(value);
-
-// The address the server's ffmpeg can read the media from.
-export const streamMediaUrl = (stream, serverUrl) => {
-    if (!stream || (stream.behaviorHints && stream.behaviorHints.proxyHeaders)) return null;
-    const streaming = stream.deepLinks && stream.deepLinks.externalPlayer ? stream.deepLinks.externalPlayer.streaming : null;
-    if (isHttpUrl(streaming)) return streaming;
-    if (isHttpUrl(serverUrl) && typeof stream.infoHash === 'string' && /^[0-9a-f]{40}$/i.test(stream.infoHash)) {
-        const fileIdx = typeof stream.fileIdx === 'number' && stream.fileIdx >= 0 ? stream.fileIdx : -1;
-        return `${serverUrl.replace(/\/+$/, '')}/${stream.infoHash.toLowerCase()}/${fileIdx}`;
-    }
-    return typeof stream.ytId !== 'string' && isHttpUrl(stream.url) ? stream.url : null;
-};
 
 const loadText = (track, signal) => {
     if (typeof track.content === 'string') return Promise.resolve(track.content);

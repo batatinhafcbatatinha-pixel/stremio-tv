@@ -10,6 +10,7 @@
     --rail-width: 6.5rem;
     --overlay-rgb: 11, 11, 20;
     --bg-overlay: rgba(var(--overlay-rgb), 0.92);
+    --fg-rgb: 255, 255, 255;
     --text: #ffffff;
     --text-dim: hsla(0, 0%, 100%, 0.62);
     --text-faint: hsla(0, 0%, 100%, 0.38);
@@ -21,13 +22,62 @@
     --chip: hsla(0, 0%, 100%, 0.1);
     --scroll-duration: 160ms;
     --page-x: 4.5rem;
+    --card-radius: 0.6rem;
+    --app-font: 'SamsungOne', 'LG Smart UI', Roboto, 'Segoe UI', Helvetica, Arial, sans-serif;
+    --app-background-image: none;
 }
+
+// Fonts of the fork's themes (Shinobi, Vila da Folha: Kanit; Código: Share
+// Tech Mono), bundled: a TV may have no internet font service. OFL licences
+// next to the files.
+@font-face {
+    font-family: 'Kanit';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('../assets/fonts/Kanit-400.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Kanit';
+    font-style: normal;
+    font-weight: 500;
+    font-display: swap;
+    src: url('../assets/fonts/Kanit-500.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Kanit';
+    font-style: normal;
+    font-weight: 600;
+    font-display: swap;
+    src: url('../assets/fonts/Kanit-600.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Kanit';
+    font-style: normal;
+    font-weight: 700;
+    font-display: swap;
+    src: url('../assets/fonts/Kanit-700.woff2') format('woff2');
+}
+
+@font-face {
+    font-family: 'Share Tech Mono';
+    font-style: normal;
+    font-weight: 400;
+    font-display: swap;
+    src: url('../assets/fonts/ShareTechMono-400.woff2') format('woff2');
+}
+
 
 html {
     font-size: 16px;
-    font-family: 'SamsungOne', 'LG Smart UI', Roboto, 'Segoe UI', Helvetica, Arial, sans-serif;
+    font-family: var(--app-font);
     -webkit-font-smoothing: antialiased;
-    background: var(--bg);
+    background-color: var(--bg);
+    background-image: var(--app-background-image), var(--bg-gradient, none);
+    background-size: cover;
     color: var(--text);
 }
 

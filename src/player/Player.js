@@ -184,7 +184,12 @@ const Player = ({ params }) => {
     }, [video.ended]);
 
     // Skip intro / recap, and the next episode in the credits.
-    const skip = useSkipSegments(params.videoId, state.duration);
+    const skip = useSkipSegments({
+        episodeId: params.videoId,
+        duration: state.duration,
+        stream: player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null,
+        serverUrl: server && server.selected ? server.selected.transportUrl : null,
+    });
     const sync = useSubtitleSync({
         stream: player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null,
         serverUrl: server && server.selected ? server.selected.transportUrl : null,

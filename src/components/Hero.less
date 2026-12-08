@@ -22,6 +22,8 @@
         background-size: cover;
         background-position: center top;
         animation: fade-in 400ms ease-out both;
+        -webkit-mask-image: linear-gradient(0deg, transparent 0%, #000 45%);
+        mask-image: linear-gradient(0deg, transparent 0%, #000 45%);
     }
 
     .waiting {
@@ -29,15 +31,15 @@
         animation: none;
     }
 
+    // The picture fades out (a mask, not a colour over it), so the theme's
+    // own background, gradient or scene, shows through without a seam.
+    // Two masks on nested boxes (one per direction): Chrome 68 cannot
+    // combine two on one element.
+    -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.4) 30%, #000 70%);
+    mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.4) 30%, #000 70%);
+
     .shade {
-        position: absolute;
-        top: 0;
-        left: 0;
-        right: 0;
-        bottom: 0;
-        background-image:
-            linear-gradient(90deg, var(--bg) 0%, rgba(var(--bg-rgb), 0.6) 30%, transparent 70%),
-            linear-gradient(0deg, var(--bg) 0%, transparent 45%);
+        display: none;
     }
 }
 

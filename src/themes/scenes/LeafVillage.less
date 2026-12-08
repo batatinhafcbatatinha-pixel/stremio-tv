@@ -1,0 +1,532 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+// Colors of the village by time of day. Every part of the drawing reads them.
+.day {
+    --lv-sky1: #1f6fc4;
+    --lv-sky2: #6fb3ea;
+    --lv-sky3: #d9eefa;
+    --lv-sun: #fff6d0;
+    --lv-far: #5d8fa8;
+    --lv-cloud: #ffffff;
+    --lv-cloud-shade: #c9dcec;
+    --lv-cloud-line: #e6f0f8;
+    --lv-rock: #d6a85e;
+    --lv-rock-light: #ecc684;
+    --lv-rock-shade: #ad7a3e;
+    --lv-rock-dark: #6e4a26;
+    --lv-tree: #2c6b3c;
+    --lv-tree-light: #4a9150;
+    --lv-ground: #d9bd8c;
+    --lv-ground-light: #e8d2a6;
+    --lv-wall: #efe2c6;
+    --lv-wall-light: #fbf3df;
+    --lv-wall-shade: #cdb894;
+    --lv-window: #3e5f7e;
+    --lv-roof1: #e8803a;
+    --lv-roof2: #c8473b;
+    --lv-roof3: #4a8bb0;
+    --lv-roof4: #5f9e58;
+    --lv-roof-edge: #7a3d22;
+    --lv-roof-shine: rgba(255, 255, 255, 0.45);
+    --lv-tank: #a98a6a;
+    --lv-tank-top: #c4a684;
+    --lv-tank-band: #7a5c42;
+    --lv-tank-shade: #8b6c50;
+    --lv-pole: #5b4636;
+    --lv-wire: #3b2f28;
+    --lv-stand-wall: #c9b79a;
+    --lv-stand-wall-shade: #a8957a;
+    --lv-stand-window: #4d6a86;
+    --lv-stand-frame: #6d5a45;
+    --lv-tin: #7f93a8;
+    --lv-tin-line: #6a7d92;
+    --lv-tin-edge: #4f5f70;
+    --lv-inside: #e7cc8c;
+    --lv-inside-glow: #ffd98a;
+    --lv-counter: #8a5a32;
+    --lv-counter-shade: #5c3a1f;
+    --lv-stool: #3b2b22;
+    --lv-stool-leg: #2a201a;
+    --lv-paper: #f3ead6;
+    --lv-ink: #2a2220;
+    --lv-gas: #8b5a3a;
+    --lv-gas-shade: #6e452c;
+    --lv-gas-text: #e9d2b4;
+    --lv-noren: #f4ead6;
+    --lv-noren-shade: #d8c8aa;
+    --lv-noren-ink: #b8262e;
+    --lv-lantern: #d93a32;
+    --lv-lantern-rib: #a3241f;
+    --lv-lantern-ink: #2a1210;
+    --lv-lantern-glow: #ff8a4a;
+    --lv-flag: #f2e8d2;
+    --lv-flag2: #e98a3a;
+    --lv-flag-shade: #000000;
+    --lv-flag-mark: #c8342c;
+    --lv-pennant1: #e8803a;
+    --lv-pennant2: #f2e8d2;
+    --lv-bark: #5a3e28;
+    --lv-leaves: #3f8a45;
+    --lv-leaves-dark: #2a6334;
+    --lv-leaves-light: #6fb35c;
+    --lv-falling1: #7cbf4a;
+    --lv-falling2: #e0b23a;
+    --lv-falling-vein: rgba(0, 0, 0, 0.25);
+    --lv-bird: #2a3442;
+    --lv-shade-top: rgba(4, 14, 30, 0.5);
+    --lv-shade-bottom: rgba(4, 14, 30, 0.3);
+    --lv-lit: 0;
+    --lv-stars: 0;
+    --lv-sun-on: 1;
+    --lv-moon-on: 0;
+}
+
+// Like the stand at dusk in the first reference: orange sky, violet shadows.
+.sunset {
+    .day();
+    --lv-sky1: #4a3a86;
+    --lv-sky2: #e2733e;
+    --lv-sky3: #f5b24c;
+    --lv-sun: #ffd07a;
+    --lv-far: #7a5476;
+    --lv-cloud: #ffcf9c;
+    --lv-cloud-shade: #c77a6e;
+    --lv-cloud-line: #ffe3c2;
+    --lv-rock: #c58560;
+    --lv-rock-light: #dea074;
+    --lv-rock-shade: #8e5450;
+    --lv-rock-dark: #5a3040;
+    --lv-tree: #3d3a4a;
+    --lv-tree-light: #5a4a58;
+    --lv-ground: #c99a72;
+    --lv-ground-light: #dcae80;
+    --lv-wall: #c9a8a8;
+    --lv-wall-light: #e0bcb0;
+    --lv-wall-shade: #9a7a8c;
+    --lv-window: #4a3a5e;
+    --lv-roof1: #c4683e;
+    --lv-roof2: #a3404a;
+    --lv-roof3: #5c6a96;
+    --lv-roof4: #6a7a5a;
+    --lv-stand-wall: #a88a98;
+    --lv-stand-wall-shade: #8a6e82;
+    --lv-stand-window: #4c3e60;
+    --lv-tin: #8a7c9c;
+    --lv-tin-line: #74688a;
+    --lv-tin-edge: #5a4e70;
+    --lv-inside: #f3d58a;
+    --lv-falling1: #e88a3a;
+    --lv-falling2: #d65a2a;
+    --lv-leaves: #4a5a40;
+    --lv-leaves-dark: #343e30;
+    --lv-leaves-light: #6a7a4a;
+    --lv-lit: 0.6;
+    --lv-sun-on: 1;
+}
+
+.night {
+    .day();
+    --lv-sky1: #070d22;
+    --lv-sky2: #16264e;
+    --lv-sky3: #2c3c6c;
+    --lv-sun: #c8d4ff;
+    --lv-far: #1e2a48;
+    --lv-cloud: #3a4670;
+    --lv-cloud-shade: #262f52;
+    --lv-cloud-line: #4c5a86;
+    --lv-rock: #5e5878;
+    --lv-rock-light: #77709a;
+    --lv-rock-shade: #423c5c;
+    --lv-rock-dark: #262238;
+    --lv-tree: #152430;
+    --lv-tree-light: #1e3440;
+    --lv-ground: #3e3c52;
+    --lv-ground-light: #4a4860;
+    --lv-wall: #545472;
+    --lv-wall-light: #64648a;
+    --lv-wall-shade: #3e3e58;
+    --lv-window: #ffcf6a;
+    --lv-roof1: #8a4e3a;
+    --lv-roof2: #6e3040;
+    --lv-roof3: #34507a;
+    --lv-roof4: #3a5a48;
+    --lv-roof-shine: rgba(255, 255, 255, 0.15);
+    --lv-tank: #50485e;
+    --lv-tank-top: #5e5670;
+    --lv-stand-wall: #4c4862;
+    --lv-stand-wall-shade: #3a364e;
+    --lv-stand-window: #ffcf6a;
+    --lv-tin: #4a5670;
+    --lv-tin-line: #3c465c;
+    --lv-inside: #ffd27a;
+    --lv-noren: #d8ccb6;
+    --lv-flag: #b8b0a2;
+    --lv-flag2: #a8603a;
+    --lv-pennant2: #b8b0a2;
+    --lv-falling1: #5a7a4a;
+    --lv-falling2: #8a7a3a;
+    --lv-leaves: #1e3a2c;
+    --lv-leaves-dark: #142a20;
+    --lv-leaves-light: #2c4e38;
+    --lv-bird: #0a0e1a;
+    --lv-shade-top: rgba(2, 6, 18, 0.45);
+    --lv-shade-bottom: rgba(2, 6, 18, 0.2);
+    --lv-lit: 1;
+    --lv-stars: 1;
+    --lv-sun-on: 0;
+    --lv-moon-on: 1;
+}
+
+.scene {
+    position: fixed;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: -1;
+    overflow: hidden;
+    pointer-events: none;
+    --px: 0;
+    --py: 0;
+}
+
+// The 16:9 frame, covering the screen and kept on the ground.
+.stage {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    // Chrome 68 (LG webOS 5) has no max(): the full screen first, which is
+    // the same thing on a 16:9 TV; newer browsers take the line after.
+    width: 100vw;
+    height: 100vh;
+    width: ~"max(100vw, 177.78vh)";
+    height: ~"max(100vh, 56.25vw)";
+    transform: translateX(-50%);
+}
+
+// One plane of the picture; nearer planes move more with the pointer.
+.depth {
+    position: absolute;
+    top: -2%;
+    left: -2%;
+    width: 104%;
+    height: 104%;
+    transform: translate3d(calc(var(--px) * var(--d) * -1px), calc(var(--py) * var(--d) * -0.5px), 0);
+    transition: transform 0.6s ease-out;
+}
+
+.layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+}
+
+.piece {
+    position: absolute;
+}
+
+.fit {
+    display: block;
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+}
+
+.stars {
+    opacity: var(--lv-stars);
+}
+
+.sun {
+    opacity: var(--lv-sun-on);
+}
+
+.moon {
+    opacity: var(--lv-moon-on);
+}
+
+.lit {
+    opacity: calc(var(--lv-lit) * 0.55);
+}
+
+.cloud {
+    animation: lv-drift 46s ease-in-out infinite alternate;
+
+    &.slow {
+        animation-duration: 70s;
+        animation-direction: alternate-reverse;
+    }
+}
+
+.birds {
+    animation: lv-birds 38s linear infinite;
+    animation-delay: 6s;
+    opacity: 0;
+}
+
+// Cloth waves from the pole side.
+.flag {
+    transform-origin: 0 50%;
+    animation: lv-wave 2.6s ease-in-out infinite;
+
+    &.late {
+        animation-delay: -1.1s;
+        animation-duration: 3.1s;
+    }
+}
+
+.pole {
+    background: var(--lv-pole);
+    border-radius: 3px;
+}
+
+.pennants {
+    transform-origin: 50% 0;
+    animation: lv-sway 4.5s ease-in-out infinite;
+}
+
+.noren {
+    transform-origin: 50% 0;
+    animation: lv-noren 3.8s ease-in-out infinite;
+    animation-delay: calc(var(--n) * -0.35s);
+}
+
+.lantern {
+    transform-origin: 50% 0;
+    animation: lv-sway 5s ease-in-out infinite;
+}
+
+// Steam from the kitchen chimney.
+.steam {
+    &::before,
+    &::after {
+        content: '';
+        position: absolute;
+        left: 20%;
+        bottom: 0;
+        width: 60%;
+        height: 50%;
+        border-radius: 50%;
+        background: radial-gradient(circle, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0) 70%);
+        animation: lv-steam 4.2s ease-out infinite;
+    }
+
+    &::after {
+        animation-delay: -2.1s;
+    }
+
+    &.late::before {
+        animation-delay: -1s;
+    }
+
+    &.late::after {
+        animation-delay: -3.1s;
+    }
+}
+
+.branch {
+    transform-origin: 0 0;
+    animation: lv-branch 7s ease-in-out infinite;
+}
+
+.leaves {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    --gust: 1;
+
+    &.gust {
+        animation: lv-gust 1.8s ease-out;
+    }
+}
+
+.leaf {
+    position: absolute;
+    top: -40px;
+    width: var(--size);
+    height: var(--size);
+    animation: lv-fall var(--fall) linear infinite;
+    animation-delay: var(--delay);
+
+    .leaf-shape {
+        display: block;
+        width: 100%;
+        height: 100%;
+        animation: lv-swing var(--swing) ease-in-out infinite alternate;
+    }
+}
+
+// Darker where the menus and text sit, so the page stays readable.
+.shade {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    background: linear-gradient(180deg, var(--lv-shade-top) 0%, var(--lv-shade-bottom) 45%, var(--lv-shade-bottom) 70%, var(--lv-shade-top) 100%);
+}
+
+// TVs: no pointer depth. Motion is an option there (off by default: each
+// animation repainted the drawing behind the rows on every frame, see .still).
+.tv .depth {
+    transition: none;
+    transform: none;
+}
+
+.tv .steam {
+    display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .scene * {
+        animation: none !important;
+    }
+
+    .leaves {
+        display: none;
+    }
+}
+
+@keyframes lv-drift {
+    from {
+        transform: translate3d(-30px, 0, 0);
+    }
+
+    to {
+        transform: translate3d(50px, 6px, 0);
+    }
+}
+
+@keyframes lv-birds {
+    0% {
+        transform: translate3d(-10vw, 0, 0);
+        opacity: 0;
+    }
+
+    5% {
+        opacity: 1;
+    }
+
+    60% {
+        transform: translate3d(110vw, -60px, 0);
+        opacity: 1;
+    }
+
+    61%,
+    100% {
+        transform: translate3d(110vw, -60px, 0);
+        opacity: 0;
+    }
+}
+
+@keyframes lv-wave {
+    0%,
+    100% {
+        transform: skewY(0deg) scaleX(1);
+    }
+
+    25% {
+        transform: skewY(4deg) scaleX(0.94);
+    }
+
+    50% {
+        transform: skewY(-2deg) scaleX(0.98);
+    }
+
+    75% {
+        transform: skewY(3deg) scaleX(0.92);
+    }
+}
+
+@keyframes lv-sway {
+    0%,
+    100% {
+        transform: rotate(-2.5deg);
+    }
+
+    50% {
+        transform: rotate(2.5deg);
+    }
+}
+
+@keyframes lv-noren {
+    0%,
+    100% {
+        transform: skewX(0deg);
+    }
+
+    50% {
+        transform: skewX(3deg);
+    }
+}
+
+@keyframes lv-steam {
+    0% {
+        transform: translate3d(0, 0, 0) scale(0.6);
+        opacity: 0;
+    }
+
+    20% {
+        opacity: 1;
+    }
+
+    100% {
+        transform: translate3d(12px, -110%, 0) scale(1.6);
+        opacity: 0;
+    }
+}
+
+@keyframes lv-branch {
+    0%,
+    100% {
+        transform: rotate(0deg);
+    }
+
+    50% {
+        transform: rotate(1.4deg);
+    }
+}
+
+@keyframes lv-fall {
+    from {
+        transform: translate3d(0, 0, 0) rotate(0deg);
+    }
+
+    to {
+        transform: translate3d(var(--drift), 110vh, 0) rotate(var(--spin));
+    }
+}
+
+@keyframes lv-swing {
+    from {
+        transform: translate3d(-22px, 0, 0) rotate(-25deg);
+    }
+
+    to {
+        transform: translate3d(22px, 0, 0) rotate(25deg);
+    }
+}
+
+@keyframes lv-gust {
+    0% {
+        transform: translate3d(0, 0, 0);
+    }
+
+    35% {
+        transform: translate3d(calc(var(--gust) * 160px), -30px, 0);
+    }
+
+    100% {
+        transform: translate3d(0, 0, 0);
+    }
+}
+
+// Animations off (TV option): everything stands still.
+.still,
+.still * {
+    animation: none !important;
+    transition: none !important;
+}
