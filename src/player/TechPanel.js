@@ -42,7 +42,7 @@ const useTick = (open) => {
     }, [open]);
 };
 
-const useTorrentStats = (open, stream, serverUrl) => {
+export const useTorrentStats = (open, stream, serverUrl) => {
     const [stats, setStats] = useState(null);
     const torrent = stream && typeof stream.infoHash === 'string' ? `${stream.infoHash.toLowerCase()}/${typeof stream.fileIdx === 'number' ? stream.fileIdx : -1}` : null;
     useEffect(() => {

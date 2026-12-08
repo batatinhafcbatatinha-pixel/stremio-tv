@@ -251,6 +251,9 @@ const STRINGS = {
         SUBTITLES_AI_DONE: 'Adicionadas à lista',
         SUBTITLES_AI_ERROR_SERVICE: 'Serviço local inacessível',
         SUBTITLES_AI_ERROR_FAILED: 'Falhou; tente de novo',
+        BUFFERING_CONNECTING: 'Conectando à fonte…',
+        BUFFERING_PEERS: '{peers} pares · {speed} MB/s',
+        BUFFERING_NO_PEERS: 'Ninguém está compartilhando esta fonte agora: pode demorar ou falhar.',
     },
     'en': {
         CONTINUE_WATCHING: 'Continue watching',
@@ -503,6 +506,9 @@ const STRINGS = {
         SUBTITLES_AI_DONE: 'Added to the list',
         SUBTITLES_AI_ERROR_SERVICE: 'Local service not reachable',
         SUBTITLES_AI_ERROR_FAILED: 'Failed; try again',
+        BUFFERING_CONNECTING: 'Connecting to the source…',
+        BUFFERING_PEERS: '{peers} peers · {speed} MB/s',
+        BUFFERING_NO_PEERS: 'Nobody is sharing this source right now: it may take long or fail.',
     },
 };
 

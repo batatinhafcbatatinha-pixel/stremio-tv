@@ -40,6 +40,7 @@ import { companionServiceUrl } from '../common/companion';
 import { streamMediaUrl } from '../common/streamMediaUrl';
 import useHumanSubtitles from './useHumanSubtitles';
 import useSubtitleGeneration from './useSubtitleGeneration';
+import BufferingStatus from './BufferingStatus';
 import styles from './Player.less';
 
 // Sala de cinema (Xbox 360 party style): an option of the party, off
@@ -768,6 +769,10 @@ const Player = ({ params }) => {
                     null
             }
             {state.buffering || state.stream === null ? <div className={styles.buffering} /> : null}
+            {(state.buffering || state.stream === null) && !video.error ?
+                <BufferingStatus stream={player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null} serverUrl={server && server.selected ? server.selected.transportUrl : null} />
+                :
+                null}
             {
                 error ?
                     <div className={styles.error} data-nav-scope={''}>
