@@ -36,6 +36,7 @@ import PartyInvite from './party/PartyInvite';
 import TextPrompt from '../components/TextPrompt';
 import useXray from './xray/useXray';
 import XrayPanel from './xray/XrayPanel';
+import { isDubbedAudio } from './xray/useXray';
 import { companionServiceUrl } from '../common/companion';
 import { streamMediaUrl } from '../common/streamMediaUrl';
 import useHumanSubtitles from './useHumanSubtitles';
@@ -722,13 +723,20 @@ const Player = ({ params }) => {
     // companion service next to the streaming server).
     const xrayServer = server && server.selected ? server.selected.transportUrl : null;
     const xrayActive = state.paused === true && visible && !scrubbing && menu === null && !video.error && stream !== false && !theaterActive;
-    const xrayScene = useXray({
+    // Animation: the selected subtitle names the characters; a Portuguese
+    // audio shows the Brazilian voices.
+    const xraySubtitle = state.extraSubtitlesTracks.find((track) => track.id === state.selectedExtraSubtitlesTrackId);
+    const xrayAudio = state.audioTracks.find((track) => track.id === state.selectedAudioTrackId);
+    const xrayStream = player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null;
+    const xray = useXray({
         active: xrayActive,
         meta,
         videoId: params.videoId,
         mediaUrl: player && player.stream && player.stream.type === 'Ready' ? streamMediaUrl(player.stream.content, xrayServer) : null,
         timeMs: state.time,
         companionUrl: companionServiceUrl(xrayServer),
+        subtitlesUrl: xraySubtitle && typeof xraySubtitle.url === 'string' ? xraySubtitle.url : null,
+        dubbed: isDubbedAudio(xrayAudio ? xrayAudio.lang : null, xrayStream ? `${xrayStream.name || ''} ${xrayStream.title || xrayStream.description || ''}` : null),
     });
     const partyMeta = meta ? { type: meta.type, id: meta.id, videoId: params.videoId && params.videoId !== meta.id ? params.videoId : undefined } : null;
     const speedOptions = SPEEDS.map((speed) => ({ id: String(speed), label: `${speed}x`, selected: (state.playbackSpeed ?? 1) === speed }));
@@ -799,7 +807,7 @@ const Player = ({ params }) => {
                     :
                     null
             }
-            <XrayPanel scene={xrayScene} visible={xrayActive} />
+            <XrayPanel scene={xray.scene} visible={xrayActive} voices={xray.voices} dubbed={xray.dubbed} />
             <div className={classNames(styles.controls, { [styles.hidden]: !visible || error })}>
                 <div className={classNames(styles.titles, { [styles.titles_hidden]: stripTime !== null && frames.available })}>
                     <div className={styles.title}>{title}</div>

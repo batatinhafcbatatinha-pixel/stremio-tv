@@ -2,8 +2,38 @@
 // companion service (stremio-subgen, POST /xray/faces) looks at the paused
 // frame and compares the faces with the cast photos; the TV only draws the
 // result. Nothing is fetched for people who never pause.
+// Animation has no faces to compare: as in the web fork, the characters
+// named in the last minutes of the subtitle, with who voices them (the
+// Brazilian dub's voices while the dub is playing).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadCast } from './cast';
+import { loadDubbing, withDubbing } from './dubbing';
+import { namedInScene, parseCues } from './scene';
+
+export const isAnimation = (genres) => Array.isArray(genres) && genres.some((genre) => /^(animation|anima[cç][aã]o)$/i.test(String(genre)));
+
+// The audio heard is Portuguese (a Brazilian dub): the selected audio
+// track's language or, without tracks, the stream's name.
+const PORTUGUESE = /^(pt|por|pob|pt[-_]?br|portugu[eê]s|portuguese|brazilian)/i;
+export const isDubbedAudio = (trackLang, streamText) => {
+    if (typeof trackLang === 'string' && trackLang.trim().length > 0 && !/^(und|unknown|default)$/i.test(trackLang.trim())) {
+        return PORTUGUESE.test(trackLang.trim());
+    }
+    return typeof streamText === 'string' && /\bdublad[oa]\b|\bpt[-_. ]?br\b|portugu[eê]s|🇧🇷/i.test(streamText) && !/\blegendad[oa]\b/i.test(streamText);
+};
+
+const MAX_SUBTITLE = 2 * 1024 * 1024;
+const subtitleCache = new Map();
+const loadCues = (url) => {
+    if (subtitleCache.has(url)) return subtitleCache.get(url);
+    const request = fetch(url)
+        .then((response) => (response.ok ? response.text() : ''))
+        .then((text) => (text.length > MAX_SUBTITLE ? [] : parseCues(text)))
+        .catch(() => []);
+    subtitleCache.set(url, request);
+    if (subtitleCache.size > 4) subtitleCache.delete(subtitleCache.keys().next().value);
+    return request;
+};
 
 export const MAX_SCENE = 4;
 // The frame after a seek while paused, and no request for a pause that is
@@ -23,14 +53,48 @@ export const sceneFrom = (answer, cast) => {
         .slice(0, MAX_SCENE);
 };
 
-const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl }) => {
+const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtitlesUrl = null, dubbed = false }) => {
     const [cast, setCast] = useState(null);
     const [scene, setScene] = useState([]);
     const answers = useRef(new Map());
     const imdbId = meta ? meta.id : '';
     const type = meta ? meta.type : '';
     const billing = useMemo(() => ((meta && meta.links) || []).filter((link) => link.category === 'Cast').map((link) => decodeEntities(link.name)), [meta]);
-    const usable = active && companionUrl !== null && mediaUrl !== null;
+    const genres = useMemo(() => (meta && Array.isArray(meta.genres) ? meta.genres : ((meta && meta.links) || []).filter((link) => link.category === 'Genres').map((link) => link.name)), [meta]);
+    const animation = isAnimation(genres);
+    const name = meta ? meta.name || '' : '';
+    const usable = active && !animation && companionUrl !== null && mediaUrl !== null;
+    const [voices, setVoices] = useState(null);
+    const [cues, setCues] = useState([]);
+
+    // Animation: the cast with its voices, and the subtitle's lines.
+    useEffect(() => {
+        setVoices(null);
+    }, [imdbId, videoId, dubbed]);
+    useEffect(() => {
+        if (!active || !animation || voices !== null || (type !== 'series' && type !== 'movie')) return undefined;
+        let cancelled = false;
+        const castRequest = loadCast(type, imdbId, videoId, billing, dubbed).catch(() => []);
+        const dubRequest = dubbed ? loadDubbing(imdbId, name, type).catch(() => []) : Promise.resolve([]);
+        Promise.all([castRequest, dubRequest]).then(([loaded, roles]) => {
+            if (!cancelled) setVoices(roles.length > 0 ? withDubbing(loaded, roles) : loaded);
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [active, animation, voices, type, imdbId, videoId, billing, name, dubbed]);
+    useEffect(() => {
+        if (!animation || !subtitlesUrl) {
+            setCues([]);
+            return undefined;
+        }
+        if (!active) return undefined;
+        let cancelled = false;
+        loadCues(subtitlesUrl).then((loaded) => !cancelled && setCues(loaded));
+        return () => {
+            cancelled = true;
+        };
+    }, [active, animation, subtitlesUrl]);
 
     useEffect(() => {
         setCast(null);
@@ -83,7 +147,13 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl }) => {
         };
     }, [usable, second, cast, companionUrl, mediaUrl]);
 
-    return scene;
+    const voiceScene = useMemo(() => {
+        if (!animation || !voices || voices.length === 0 || typeof timeMs !== 'number') return [];
+        const named = namedInScene(cues, timeMs / 1000, voices.map((member) => member.character));
+        return named.map((index) => voices[index]).slice(0, MAX_SCENE);
+    }, [animation, voices, cues, timeMs]);
+
+    return animation ? { scene: voiceScene, voices: true, dubbed } : { scene, voices: false, dubbed: false };
 };
 
 export default useXray;

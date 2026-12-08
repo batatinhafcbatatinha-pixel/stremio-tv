@@ -262,6 +262,8 @@ const STRINGS = {
         TV_SERVER_SET_ADDRESS: 'Informar o endereço',
         ON_AIR: 'No ar',
         MINUTES_LEFT: 'faltam {minutes} min',
+        XRAY_VOICES: 'Vozes',
+        XRAY_DUB: 'Dublagem',
     },
     'en': {
         CONTINUE_WATCHING: 'Continue watching',
@@ -525,6 +527,8 @@ const STRINGS = {
         TV_SERVER_SET_ADDRESS: 'Enter the address',
         ON_AIR: 'On air',
         MINUTES_LEFT: '{minutes} min left',
+        XRAY_VOICES: 'Voices',
+        XRAY_DUB: 'Brazilian dub',
     },
 };
 

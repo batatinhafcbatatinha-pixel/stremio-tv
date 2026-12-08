@@ -6,7 +6,7 @@ Um app do Stremio feito só para TV (Samsung Tizen e LG webOS), para o controle 
 
 ![X-Ray na TV: ao pausar, quem está na cena](docs/img/xray-tv.jpg)
 
-Ao pausar, mostra quem está na tela, com foto e personagem. A TV não roda modelo de rosto: o serviço local ([stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen), no PC do servidor de streaming) tira aquele quadro, acha os rostos e compara com as fotos do elenco (TVmaze nas séries, Wikidata nos filmes). Só dá nome quando tem certeza; rosto de perfil ou de quem não tem foto fica de fora. Nada roda enquanto o vídeo toca.
+Ao pausar, mostra quem está na tela, com foto e personagem. A TV não roda modelo de rosto: o serviço local ([stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen), no PC do servidor de streaming) tira aquele quadro, acha os rostos e compara com as fotos do elenco (TVmaze nas séries, Wikidata nos filmes). Só dá nome quando tem certeza; rosto de perfil ou de quem não tem foto fica de fora. Em animação, onde não há rosto, mostra os personagens citados na legenda dos últimos minutos com quem dá a voz (e a dublagem brasileira, da Dublagem Wiki, quando o áudio é dublado). Nada roda enquanto o vídeo toca.
 
 ## O que tem
 
