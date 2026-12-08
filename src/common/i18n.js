@@ -238,6 +238,8 @@ const STRINGS = {
         LISTS_FAVORITES: 'Favoritos',
         LISTS_REWATCH: 'Assistir novamente',
         LISTS_ABANDONED: 'Abandonei',
+        STATS_GENRES: 'Gêneros favoritos',
+        STATS_PEOPLE: 'Diretores e elenco',
     },
     'en': {
         CONTINUE_WATCHING: 'Continue watching',
@@ -477,6 +479,8 @@ const STRINGS = {
         LISTS_FAVORITES: 'Favourites',
         LISTS_REWATCH: 'Watch again',
         LISTS_ABANDONED: 'Abandoned',
+        STATS_GENRES: 'Favourite genres',
+        STATS_PEOPLE: 'Directors and cast',
     },
 };
 

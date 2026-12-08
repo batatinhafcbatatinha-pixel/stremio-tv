@@ -1,11 +1,12 @@
 // Statistics: how much was watched on this account (the library the core
 // keeps on this TV): totals, the last 12 months, by type, most watched.
-import React, { useMemo } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import classNames from 'classnames';
 import Poster from '../components/Poster';
 import { t } from '../common/i18n';
 import { typeName } from '../common/types';
 import { readItems, computeStats, formatHours } from '../common/watchStats';
+import { tasteFromCache, fetchSeedMetas, seedsFrom } from '../common/tasteProfile';
 import page from './Page.less';
 import styles from './Stats.less';
 
@@ -13,7 +14,20 @@ const TYPES = ['movie', 'series', 'tv', 'other'];
 
 const Stats = () => {
     // Read once per visit: the library changes while watching, not here.
-    const stats = useMemo(() => computeStats(readItems()), []);
+    const items = useMemo(() => readItems(), []);
+    const stats = useMemo(() => computeStats(items), [items]);
+    // Favourite genres and people: Cinemeta's meta of the watched titles
+    // (cached; the missing ones are fetched once), as in the web.
+    const [taste, setTaste] = useState(() => tasteFromCache(items));
+    useEffect(() => {
+        let cancelled = false;
+        fetchSeedMetas(seedsFrom(items)).then(() => {
+            if (!cancelled) setTaste(tasteFromCache(items));
+        }).catch(() => null);
+        return () => {
+            cancelled = true;
+        };
+    }, [items]);
     const months = t('MONTHS_SHORT').split(',');
     const tallest = Math.max(1, ...stats.months.map((month) => month.hours));
     const types = TYPES.filter((type) => stats.byType[type] && (type !== 'other' || stats.byType[type].hours >= 1 / 60));
@@ -62,6 +76,22 @@ const Stats = () => {
                                     ))}
                                 </div>
                             </div>
+                            {taste !== null && taste.genres.length > 0 ?
+                                <div className={styles.taste}>
+                                    <div className={styles.tasteGroup}>
+                                        <div className={styles.heading}>{t('STATS_GENRES')}</div>
+                                        <div className={styles.chips}>{taste.genres.slice(0, 6).map(({ name }) => <span key={name} className={styles.chip}>{name}</span>)}</div>
+                                    </div>
+                                    {taste.people.length > 0 ?
+                                        <div className={styles.tasteGroup}>
+                                            <div className={styles.heading}>{t('STATS_PEOPLE')}</div>
+                                            <div className={styles.chips}>{taste.people.slice(0, 6).map(({ name }) => <span key={name} className={styles.chip}>{name}</span>)}</div>
+                                        </div>
+                                        :
+                                        null}
+                                </div>
+                                :
+                                null}
                             <div className={styles.heading}>{t('STATS_TOP')}</div>
                             <div className={styles.topViewport} data-nav={'stats-top'} data-nav-autofocus={''}>
                                 <div className={styles.top} data-nav-scroll={'x'}>

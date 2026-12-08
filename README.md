@@ -21,7 +21,7 @@ Ao pausar, mostra quem está na tela, com foto e personagem. A TV não roda mode
 - **Recomendado para você** a partir do que você assiste (nunca o que já viu), **Semelhantes** e **Mais do diretor** abaixo de cada título (↓).
 - **Listas** Favoritos, Assistir novamente e Abandonei, no menu de cada pôster; o que foi abandonado sai de Continuar assistindo e das recomendações.
 - **Descobrir** com filtros de ano, duração, nota IMDb e assistidos.
-- **TV ao vivo**, busca por voz (Samsung), estatísticas e painel técnico.
+- **TV ao vivo**, busca por voz (Samsung), estatísticas (com gêneros e pessoas favoritas) e painel técnico.
 
 ## Rodar
 
