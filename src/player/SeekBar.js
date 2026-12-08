@@ -13,7 +13,7 @@ const SeekBar = ({ time, duration, seeking, strip }) => {
                     <div className={styles.done} style={{ transform: `scaleX(${ratio})` }} />
                 </div>
                 <div className={styles.thumb} style={{ left: `${ratio * 100}%` }} />
-                {strip ? <SeekStrip times={strip.times} frameAt={strip.frameAt} ratio={ratio} /> : null}
+                {strip ? <SeekStrip times={strip.times} frameAt={strip.frameAt} target={strip.target} /> : null}
             </div>
         </div>
     );

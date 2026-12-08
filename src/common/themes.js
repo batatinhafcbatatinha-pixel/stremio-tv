@@ -30,6 +30,7 @@ export const themeVariables = (theme) => ({
     '--bg-rail': `rgb(${theme.rail})`,
     '--overlay-rgb': theme.overlay,
     '--bg-overlay': `rgba(${theme.overlay}, 0.92)`,
+    '--accent-rgb': theme.accent,
     '--accent': `rgb(${theme.accent})`,
     '--accent-text': `rgb(${theme.accentText})`,
 });

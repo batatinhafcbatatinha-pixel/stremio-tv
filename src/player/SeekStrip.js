@@ -1,36 +1,42 @@
-// Scenes around the seek target while seeking with the remote: the one a step
-// before, the target (larger, with its time) and the one a step after.
-// Centred on the target, but kept inside the bar.
-import React, { useLayoutEffect, useRef, useState } from 'react';
+// Scenes around the seek target while choosing it with the remote, Netflix
+// style (same as the web fork's TV strip): one row edge to edge above the
+// bar, the target in the middle of the screen with a white frame, two before
+// and two after at the same size, darkened, the outer ones cut by the screen
+// edges. Each arrow slides the row one scene over. No times on the scenes:
+// the bar says where the jump goes.
+import React, { useEffect, useRef } from 'react';
 import classNames from 'classnames';
-import { formatTime } from './formatTime';
 import styles from './SeekStrip.less';
 
-const Frame = ({ src, time, current }) => (
-    <div className={classNames(styles.frame, { [styles.current]: current, [styles.empty]: time === null })}>
-        {src ? <img className={styles.image} src={src} alt={''} /> : null}
-        {current && time !== null ? <div className={styles.time}>{formatTime(time)}</div> : null}
-    </div>
-);
+// Scenes in screen order, as steps from the target.
+export const STRIP_OFFSETS = [-2, -1, 0, 1, 2];
+const SLIDE_TIME = 180;
 
-const SeekStrip = ({ times, frameAt, ratio }) => {
+const SeekStrip = ({ times, frameAt, target }) => {
     const ref = useRef(null);
-    const current = times[1] === null ? null : frameAt(times[1]);
-    const [left, setLeft] = useState(null);
-    useLayoutEffect(() => {
-        const strip = ref.current;
-        if (!strip || !strip.parentElement) return;
-        const width = strip.parentElement.clientWidth;
-        const half = strip.offsetWidth / 2;
-        setLeft(Math.max(half, Math.min(width - half, ratio * width)));
-    });
+    const previous = useRef(target);
+    useEffect(() => {
+        const before = previous.current;
+        previous.current = target;
+        const element = ref.current;
+        if (element === null || before === target || before === null || typeof element.animate !== 'function') return;
+        const scenes = element.children;
+        const distance = scenes.length > 3 ? scenes[3].offsetLeft - scenes[2].offsetLeft : 0;
+        const from = target > before ? distance : -distance;
+        element.animate([
+            { transform: `translateX(calc(-50% + ${from}px))` },
+            { transform: 'translateX(-50%)' },
+        ], { duration: SLIDE_TIME, easing: 'ease-out' });
+    }, [target]);
     return (
-        <div ref={ref} className={styles.strip} style={{ left: left === null ? `${ratio * 100}%` : `${left}px` }}>
+        <div ref={ref} className={styles.strip}>
             {times.map((time, index) => {
                 const src = time === null ? null : frameAt(time);
-                // A side scene with the same picture as the target says nothing.
-                const shown = index !== 1 && src !== null && src === current ? null : src;
-                return <Frame key={index} src={shown} time={time} current={index === 1} />;
+                return (
+                    <div key={index} className={classNames(styles.scene, { [styles.current]: index === 2, [styles.empty]: time === null })}>
+                        {src ? <img className={styles.image} src={src} alt={''} /> : null}
+                    </div>
+                );
             })}
         </div>
     );

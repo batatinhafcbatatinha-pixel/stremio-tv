@@ -1,55 +1,46 @@
-// Above the seek bar, centred on the target (kept inside the screen).
+// A row of five scenes centred on the screen, just above the seek bar.
 .strip {
     position: absolute;
-    bottom: 3.2rem;
+    left: 50%;
+    bottom: 2.4rem;
     display: flex;
-    align-items: flex-end;
     transform: translateX(-50%);
     pointer-events: none;
-    animation: strip-in 160ms ease-out both;
 }
 
-.frame {
+.scene {
     position: relative;
-    width: 13rem;
-    height: 7.3rem;
-    margin: 0 0.5rem;
-    border-radius: 0.5rem;
+    flex: none;
+    width: 26rem;
+    height: (26rem * 9 / 16);
+    background-color: #000;
     overflow: hidden;
-    background-color: var(--bg-raised);
-    filter: brightness(0.55);
+
+    & + & {
+        margin-left: 0.3rem;
+    }
+}
+
+.image {
+    position: absolute;
+    top: 0;
+    left: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    filter: brightness(0.45) saturate(0.7);
 }
 
 .current {
-    width: 20rem;
-    height: 11.25rem;
-    filter: none;
-    box-shadow: 0 0 0 0.2rem var(--text), 0 0.6rem 2rem hsla(0, 0%, 0%, 0.6);
+    z-index: 1;
+    outline: 0.2rem solid #fff;
+    box-shadow: 0 0 1.5rem rgba(0, 0, 0, 0.8);
+
+    .image {
+        filter: none;
+    }
 }
 
 .empty {
     visibility: hidden;
-}
-
-.image {
-    width: 100%;
-    height: 100%;
-    object-fit: cover;
-}
-
-.time {
-    position: absolute;
-    left: 0;
-    right: 0;
-    bottom: 0;
-    padding: 1.6rem 0 0.5rem;
-    font-size: 1.3rem;
-    font-weight: 700;
-    text-align: center;
-    background-image: linear-gradient(0deg, hsla(0, 0%, 0%, 0.75), transparent);
-}
-
-@keyframes strip-in {
-    from { opacity: 0; }
-    to { opacity: 1; }
 }

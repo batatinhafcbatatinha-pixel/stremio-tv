@@ -1,31 +1,76 @@
-// The sources of a movie or an episode: chips per addon, one row of
-// sources. Enter plays.
+// The sources of a movie or an episode: chips per addon, a sort, one row of
+// sources with what each one is (4K, HDR, codec, size...). Enter plays; the
+// ones after it in the list wait as fallbacks if it fails.
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import Chips from '../components/Chips';
 import Card from '../components/Card';
 import Button from '../components/Button';
+import FilterButton from '../components/FilterButton';
+import Picker from '../components/Picker';
 import { Backdrop, HeroText } from '../components/Hero';
 import { go } from '../router';
 import { t } from '../common/i18n';
+import { detectCapabilities, analyzeAll, sortAnalyzed, chipsFor } from '../common/sourceIntelligence';
+import { saveSourceQueue } from '../common/sourceIntelligence/sourceQueue';
 import styles from './Sources.less';
 
 const ALL = 'all';
+const SORT_KEY = 'tv.sourcesSort';
+const SORTS = ['recommended', 'addon', 'quality', 'compatibility', 'size', 'audio'];
 
-const lines = (stream) => (stream.description ?? stream.title ?? '').split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 3);
+const savedSort = () => {
+    try {
+        const value = window.localStorage.getItem(SORT_KEY);
+        return SORTS.indexOf(value) !== -1 ? value : 'recommended';
+    } catch (error) {
+        return 'recommended';
+    }
+};
+
+// The second line of a source is its file name; the chips already say the
+// rest, so one line is enough.
+const lines = (stream) => (stream.description ?? stream.title ?? '').split('\n').map((line) => line.trim()).filter(Boolean).slice(0, 1);
+
+const preferredLanguages = () => {
+    const language = (window.navigator.language || '').toLowerCase();
+    return language.indexOf('pt') === 0 ? ['pt-BR', 'dual'] : [];
+};
 
 const Sources = ({ meta, videoId, groups }) => {
     const [addon, setAddon] = useState(ALL);
+    const [sort, setSort] = useState(savedSort);
+    const [picking, setPicking] = useState(false);
     const ready = groups.filter((group) => group.content?.type === 'Ready' && group.content.content.length > 0);
     const loading = groups.some((group) => group.content?.type === 'Loading');
-    const streams = useMemo(() => ready
-        .filter((group) => addon === ALL || group.addon.transportUrl === addon)
-        .flatMap((group) => group.content.content.map((stream) => ({ stream, addonName: group.addon.manifest.name }))), [ready, addon]);
+    const streams = useMemo(() => {
+        const entries = ready
+            .filter((group) => addon === ALL || group.addon.transportUrl === addon)
+            .flatMap((group) => group.content.content.map((stream) => ({ stream, addonName: group.addon.manifest.name })));
+        const analyzed = analyzeAll(entries.map((entry) => entry.stream), detectCapabilities(), preferredLanguages());
+        return sortAnalyzed(analyzed, sort).map((item) => ({
+            ...entries[item.index],
+            tags: chipsFor(item).map((chip) => (chip.translate ? { ...chip, label: t(chip.label) } : chip)),
+        }));
+    }, [ready, addon, sort]);
     const streamsRef = useRef(streams);
     streamsRef.current = streams;
 
     const onOpen = useCallback((event) => {
         const entry = streamsRef.current[Number(event.currentTarget.getAttribute('data-index'))];
-        if (entry?.stream?.deepLinks?.player) go(entry.stream.deepLinks.player);
+        const href = entry?.stream?.deepLinks?.player;
+        if (!href) return;
+        saveSourceQueue(videoId || meta.id, href, streamsRef.current.map((item) => ({ href: item.stream.deepLinks?.player, name: item.addonName })));
+        go(href);
+    }, [videoId, meta.id]);
+
+    const pickSort = useCallback((value) => {
+        setSort(value);
+        setPicking(false);
+        try {
+            window.localStorage.setItem(SORT_KEY, value);
+        } catch (error) {
+            // storage unavailable
+        }
     }, []);
 
     const video = Array.isArray(meta.videos) ? meta.videos.find((candidate) => candidate.id === videoId) : null;
@@ -36,6 +81,7 @@ const Sources = ({ meta, videoId, groups }) => {
     const heroItem = { ...meta, description: video?.overview || meta.description };
     const chips = [{ value: ALL, label: t('ALL') }].concat(ready.map((group) => ({ value: group.addon.transportUrl, label: `${group.addon.manifest.name}  ${group.content.content.length}` })));
     const lastUsed = streams.findIndex((entry) => entry.stream.lastUsed === true);
+    const sortLabel = (value) => t(`SOURCES_SORT_${value.toUpperCase()}`);
 
     return (
         <div className={styles.sources}>
@@ -43,19 +89,28 @@ const Sources = ({ meta, videoId, groups }) => {
             <div className={styles.top}>
                 <HeroText item={heroItem} kicker={kicker} />
             </div>
-            {ready.length > 1 ? <Chips id={'addons'} options={chips} selected={addon} onSelect={setAddon} delay={300} /> : null}
+            <div className={styles.tools}>
+                {ready.length > 1 ? <div className={styles.chips}><Chips id={'addons'} options={chips} selected={addon} onSelect={setAddon} delay={300} /></div> : <div className={styles.chips} />}
+                {streams.length > 1 ?
+                    <div className={styles.sort} data-nav={'sources-sort'}>
+                        <FilterButton navKey={'sort'} label={t('SOURCES_SORT')} value={sortLabel(sort)} onClick={() => setPicking(true)} />
+                    </div>
+                    :
+                    null}
+            </div>
             {
                 streams.length > 0 ?
                     <div className={styles.row} data-nav={'sources'} data-nav-autofocus={''} data-nav-throttle={'160'}>
                         <div className={styles.track} data-nav-scroll={'x'}>
                             {streams.map((entry, index) => (
                                 <Card
-                                    key={`${entry.addonName}-${index}`}
+                                    key={`${entry.addonName}-${entry.stream.infoHash ?? entry.stream.url ?? ''}-${entry.stream.fileIdx ?? ''}-${index}`}
                                     index={index}
                                     navKey={`${entry.addonName}-${entry.stream.infoHash ?? entry.stream.url ?? index}-${entry.stream.fileIdx ?? ''}`}
                                     badge={entry.addonName}
                                     title={(entry.stream.name ?? '').replace(/\n/g, ' ')}
                                     lines={lines(entry.stream)}
+                                    tags={entry.tags}
                                     isDefault={index === (lastUsed === -1 ? 0 : lastUsed)}
                                     wide={true}
                                     onClick={onOpen}
@@ -73,6 +128,7 @@ const Sources = ({ meta, videoId, groups }) => {
                         </div>
             }
             {streams.length > 0 && loading ? <div className={styles.more}>{t('LOADING_SOURCES')}</div> : null}
+            <Picker open={picking} title={t('SOURCES_SORT')} options={SORTS.map((value) => ({ value, label: sortLabel(value) }))} selected={sort} onSelect={pickSort} onClose={() => setPicking(false)} />
         </div>
     );
 };

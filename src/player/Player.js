@@ -14,9 +14,14 @@ import TrackMenu from './TrackMenu';
 import TechPanel from './TechPanel';
 import useSkipSegments from './useSkipSegments';
 import useSubtitleSync, { AUDIO } from './useSubtitleSync';
+import { takeNextSource } from '../common/sourceIntelligence/sourceQueue';
 import { titlePrefs, saveTitlePref, bestTrack } from '../common/trackPrefs';
 import useSeekFrames from './useSeekFrames';
-import { stripTimes, backgroundTimes, BACKGROUND_STEP } from './seekFrames';
+import { backgroundTimes, BACKGROUND_STEP } from './seekFrames';
+import { STRIP_OFFSETS } from './SeekStrip';
+
+// Without OK, the jump happens by itself this long after the last arrow.
+const SCRUB_AUTO_CONFIRM = 2000;
 import { neighbourHref } from '../common/channels';
 import { offerAt } from './skipSegments';
 import Button from '../components/Button';
@@ -27,8 +32,6 @@ import styles from './Player.less';
 
 const HIDE_AFTER = 5000;
 const SYNC_EVERY = 5000;
-const SEEK_COMMIT = 700;
-const STRIP_FOR = HIDE_AFTER;
 
 const SPEEDS = [0.5, 0.75, 1, 1.25, 1.5, 2];
 
@@ -255,8 +258,9 @@ const Player = ({ params }) => {
     }, [state.paused]);
     useEffect(() => () => clearTimeout(hideTimer.current), []);
 
-    // Seeking: the position moves at once on screen and the player seeks
-    // when the presses stop.
+    // Seeking (Netflix style): the first left/right pauses the video and
+    // opens the scene strip, which stays while the position is chosen. OK
+    // plays from there; Back goes back to where it was.
     const [pendingTime, setPendingTime] = useState(null);
     const seekTimer = useRef(null);
     const repeats = useRef(0);
@@ -266,40 +270,73 @@ const Player = ({ params }) => {
     const durationRef = useRef(state.duration);
     durationRef.current = state.duration;
     const pendingRef = useRef(null);
-    // The scene strip stays a moment after the seek: frames take a while.
-    const [stripTime, setStripTime] = useState(null);
-    const stripTimer = useRef(null);
-    useEffect(() => () => clearTimeout(stripTimer.current), []);
+    // { origin, wasPlaying } while choosing a position.
+    const scrubRef = useRef(null);
+    const scrubDirection = useRef(1);
+    const [scrubbing, setScrubbing] = useState(false);
+    const stripTime = scrubbing ? pendingTime : null;
+    const startScrub = useCallback(() => {
+        if (scrubRef.current !== null) return;
+        scrubRef.current = { origin: timeRef.current, wasPlaying: pausedRef.current === false };
+        if (pausedRef.current === false) video.setPaused(true);
+        setScrubbing(true);
+    }, []);
+    const endScrub = useCallback(() => {
+        scrubRef.current = null;
+        setScrubbing(false);
+        pendingRef.current = null;
+        setPendingTime(null);
+        repeats.current = 0;
+    }, []);
+    const moveTo = useCallback((time) => {
+        const duration = durationRef.current ?? Infinity;
+        const next = Math.max(0, Math.min(duration - 1000, time));
+        pendingRef.current = next;
+        setPendingTime(next);
+    }, []);
+    // OK: seek there and play.
     const commitSeek = useCallback(() => {
         clearTimeout(seekTimer.current);
         if (pendingRef.current !== null) {
             video.setTime(pendingRef.current);
             core.dispatch({ action: 'Player', args: { action: 'Seek', args: { time: Math.round(pendingRef.current), duration: Math.round(durationRef.current ?? 0), device: platformName() } } }, 'player');
         }
-        pendingRef.current = null;
-        setPendingTime(null);
-        repeats.current = 0;
-    }, []);
+        const scrub = scrubRef.current;
+        endScrub();
+        if (scrub !== null) video.setPaused(false);
+    }, [endScrub]);
+    // Back: where it was, playing again if it was.
+    const cancelScrub = useCallback(() => {
+        const scrub = scrubRef.current;
+        endScrub();
+        if (scrub !== null && scrub.wasPlaying) video.setPaused(false);
+    }, [endScrub]);
     const seekBy = useCallback((direction) => {
         const now = Date.now();
         repeats.current = now - lastSeekKey.current < 400 ? repeats.current + 1 : 0;
         lastSeekKey.current = now;
-        const base = pendingRef.current ?? timeRef.current ?? 0;
-        const duration = durationRef.current ?? Infinity;
-        const next = Math.max(0, Math.min(duration - 1000, base + direction * seekStep(repeats.current)));
-        pendingRef.current = next;
-        setPendingTime(next);
-        setStripTime(next);
-        clearTimeout(stripTimer.current);
-        stripTimer.current = setTimeout(() => setStripTime(null), STRIP_FOR);
-        clearTimeout(seekTimer.current);
-        seekTimer.current = setTimeout(commitSeek, SEEK_COMMIT);
-    }, [commitSeek]);
+        scrubDirection.current = direction;
+        startScrub();
+        moveTo((pendingRef.current ?? timeRef.current ?? 0) + direction * seekStep(repeats.current));
+    }, [startScrub, moveTo]);
+    useEffect(() => {
+        if (!scrubbing || pendingTime === null) return undefined;
+        const timer = setTimeout(() => {
+            commitSeek();
+            show();
+        }, SCRUB_AUTO_CONFIRM);
+        return () => clearTimeout(timer);
+    }, [scrubbing, pendingTime]);
     useEffect(() => () => clearTimeout(seekTimer.current), []);
 
-    // Scene strip while seeking (when the streaming server can cut frames).
-    const seekStepShown = seekStep(repeats.current);
-    const strip = stripTime !== null ? stripTimes(stripTime, seekStepShown, state.duration) : [];
+    // Scene strip while choosing (when the streaming server can cut frames):
+    // the target and two scenes each side, one seek step apart (10 s at
+    // least). Loaded target first, then its neighbours, then the next step
+    // the arrows are heading to.
+    const stripGap = Math.max(10000, seekStep(repeats.current));
+    const inside = (value) => value >= 0 && (!(state.duration > 0) || value < state.duration);
+    const strip = stripTime !== null ? STRIP_OFFSETS.map((offset) => stripTime + offset * stripGap).map((value) => (inside(value) ? value : null)) : [];
+    const ahead = stripTime !== null ? [stripTime + 3 * stripGap * scrubDirection.current].filter(inside) : [];
     const minute = typeof state.time === 'number' ? Math.floor(state.time / BACKGROUND_STEP) : 0;
     // Not for torrents: every frame makes the server fetch pieces elsewhere.
     const isTorrent = Boolean(player && player.stream && player.stream.content && player.stream.content.infoHash);
@@ -307,7 +344,7 @@ const Player = ({ params }) => {
     const frames = useSeekFrames(
         player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null,
         server && server.selected ? server.selected.transportUrl : null,
-        [strip[1], strip[2], strip[0]].concat(background),
+        [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead, background),
     );
 
     const togglePaused = useCallback(() => {
@@ -322,12 +359,34 @@ const Player = ({ params }) => {
     menuRef.current = menu;
     useEffect(() => navigation.intercept((key) => {
         if (menuRef.current !== null) return false;
+        // Choosing a position: arrows move it, OK plays from it, Back undoes.
+        if (scrubRef.current !== null) {
+            if (key === 'left' || key === 'right' || key === 'rewind' || key === 'forward') {
+                seekBy(key === 'left' || key === 'rewind' ? -1 : 1);
+                return true;
+            }
+            if (key.indexOf('digit') === 0 && durationRef.current > 0) {
+                moveTo((Number(key.slice(5)) / 10) * durationRef.current);
+                return true;
+            }
+            if (key === 'enter' || key === 'play' || key === 'playPause') {
+                commitSeek();
+                show();
+                return true;
+            }
+            if (key === 'back' || key === 'stop' || key === 'pause') {
+                cancelScrub();
+                show();
+                return true;
+            }
+            return true;
+        }
         switch (key) {
             case 'play': video.setPaused(false); show(); return true;
             case 'pause': video.setPaused(true); show(); return true;
             case 'playPause': togglePaused(); show(); return true;
-            case 'rewind': seekBy(-1); show(); return true;
-            case 'forward': seekBy(1); show(); return true;
+            case 'rewind': seekBy(-1); show(); navigation.focusArea('player-seek'); return true;
+            case 'forward': seekBy(1); show(); navigation.focusArea('player-seek'); return true;
             case 'stop': window.history.back(); return true;
             case 'nextTrack':
             case 'previousTrack':
@@ -349,14 +408,10 @@ const Player = ({ params }) => {
         }
         // 0-9: jump to 0-90% of the video.
         if (key.indexOf('digit') === 0 && durationRef.current > 0) {
-            const time = (Number(key.slice(5)) / 10) * durationRef.current;
-            pendingRef.current = time;
-            setPendingTime(time);
-            setStripTime(time);
-            clearTimeout(stripTimer.current);
-            stripTimer.current = setTimeout(() => setStripTime(null), STRIP_FOR);
-            commitSeek();
+            startScrub();
+            moveTo((Number(key.slice(5)) / 10) * durationRef.current);
             show();
+            navigation.focusArea('player-seek');
             return true;
         }
         if (!visibleRef.current && offerRef.current) {
@@ -457,6 +512,18 @@ const Player = ({ params }) => {
 
     const error = video.error ?? (stream === false ? { message: 'stream' } : null);
 
+    // A source that fails hands over to the next one of the list it was
+    // picked from (the core resumes at the same point: same video id).
+    const [fallback, setFallback] = useState(null);
+    useEffect(() => {
+        if (!error) return undefined;
+        const next = takeNextSource(params.videoId);
+        if (next === null) return undefined;
+        setFallback(next);
+        const timer = setTimeout(() => window.location.replace(next.href), 2500);
+        return () => clearTimeout(timer);
+    }, [error !== null]);
+
     return (
         <div className={styles.player}>
             <div ref={video.containerRef} className={styles.video} />
@@ -465,7 +532,7 @@ const Player = ({ params }) => {
                 error ?
                     <div className={styles.error} data-nav-scope={''}>
                         <div className={styles.error_title}>{t('PLAYER_ERROR')}</div>
-                        <div className={styles.error_message}>{error.message ?? ''}</div>
+                        <div className={styles.error_message}>{fallback ? t('SOURCE_FALLBACK').replace('{name}', fallback.name || '') : error.message ?? ''}</div>
                         <div data-nav={'player-error'} data-nav-autofocus={''}>
                             <Button label={t('BACK')} isDefault={true} onClick={() => window.history.back()} />
                         </div>
@@ -493,11 +560,11 @@ const Player = ({ params }) => {
                     {subtitle ? <div className={styles.subtitle}>{subtitle}</div> : null}
                 </div>
                 <div className={styles.bar}>
-                    <div className={styles.buttons} data-nav={'player-top'} data-nav-autofocus={''}>
+                    <div className={classNames(styles.buttons, { [styles.titles_hidden]: stripTime !== null && frames.available })} data-nav={'player-top'} data-nav-autofocus={''}>
                         <Button variant={'round'} icon={state.paused === false ? 'pause' : 'play'} isDefault={true} onClick={togglePaused} navKey={'play'} />
                         {nextHref ? <Button variant={'round'} icon={'next'} onClick={() => window.location.replace(nextHref)} navKey={'next'} /> : null}
                     </div>
-                    <SeekBar time={shownTime} duration={state.duration} seeking={pendingTime !== null} strip={stripTime !== null && visible && frames.available ? { times: strip, frameAt: frames.frameAt } : null} />
+                    <SeekBar time={shownTime} duration={state.duration} seeking={pendingTime !== null} strip={stripTime !== null && frames.available ? { times: strip, frameAt: frames.frameAt, target: stripTime } : null} />
                     <div className={styles.buttons} data-nav={'player-bottom'}>
                         <Button variant={'chip'} icon={'subtitles'} label={t('SUBTITLES')} onClick={openMenu('subtitles')} navKey={'subtitles'} isDefault={true} />
                         <Button variant={'chip'} icon={'audio-tracks'} label={t('AUDIO')} onClick={openMenu('audio')} navKey={'audio'} disabled={audioOptions.length < 2} />
@@ -506,6 +573,7 @@ const Player = ({ params }) => {
                         {skip.available ? <Button variant={'chip'} icon={'clock'} label={introStart === null ? t('MARK_INTRO') : t('MARK_INTRO_END')} onClick={markIntro} navKey={'intro'} /> : null}
                         <Button variant={'chip'} icon={'more-horizontal'} label={t('DETAILS')} onClick={openMenu('tech')} navKey={'tech'} />
                         <div className={styles.spacer} />
+                        {scrubbing ? <div className={styles.hint}>{t('SCRUB_HINT')}</div> : null}
                         <div className={styles.time}>{formatTime(shownTime)} / {formatTime(state.duration)}</div>
                     </div>
                 </div>

@@ -125,3 +125,46 @@
 .dim {
     opacity: 0.55;
 }
+
+// Facts of a source (4K, HDR, size...) along the bottom.
+.tags {
+    position: absolute;
+    left: 1.1rem;
+    right: 1.1rem;
+    bottom: 0.9rem;
+    height: 1.7rem;
+    overflow: hidden;
+    white-space: nowrap;
+}
+
+.tag {
+    display: inline-block;
+    margin-right: 0.4rem;
+    padding: 0.2rem 0.5rem;
+    border-radius: 0.3rem;
+    background-color: hsla(0, 0%, 100%, 0.1);
+    font-size: 0.85rem;
+    font-weight: 600;
+    line-height: 1.3rem;
+    color: var(--text-dim);
+}
+
+.tag_resolution {
+    background-color: hsla(0, 0%, 100%, 0.88);
+    color: hsl(0, 0%, 8%);
+}
+
+.tag_hdr {
+    color: hsl(42, 90%, 66%);
+}
+
+.tag_cached,
+.tag_language {
+    color: var(--accent-text);
+    background-color: rgba(var(--accent-rgb), 0.28);
+}
+
+.tag_warning {
+    color: hsl(14, 90%, 70%);
+    background-color: hsla(14, 80%, 50%, 0.18);
+}

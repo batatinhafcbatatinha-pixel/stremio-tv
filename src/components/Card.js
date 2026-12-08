@@ -3,7 +3,7 @@ import React from 'react';
 import classNames from 'classnames';
 import styles from './Card.less';
 
-const Card = ({ index, navKey, image, badge, title, lines, progress, dim, isDefault, onClick, wide }) => (
+const Card = ({ index, navKey, image, badge, title, lines, tags, progress, dim, isDefault, onClick, wide }) => (
     <div
         className={classNames(styles.card, { [styles.dim]: dim, [styles.wide]: wide, [styles.text_only]: !image })}
         data-nav-item={''}
@@ -18,6 +18,12 @@ const Card = ({ index, navKey, image, badge, title, lines, progress, dim, isDefa
             {title ? <div className={styles.title}>{title}</div> : null}
             {(lines ?? []).filter(Boolean).map((line, i) => <div key={i} className={styles.line}>{line}</div>)}
         </div>
+        {tags && tags.length > 0 ?
+            <div className={styles.tags}>
+                {tags.map((tag, i) => <span key={i} className={classNames(styles.tag, styles[`tag_${tag.kind}`])}>{tag.label}</span>)}
+            </div>
+            :
+            null}
         {typeof progress === 'number' && progress > 0 ? <div className={styles.progress}><div style={{ width: `${Math.min(100, progress * 100)}%` }} /></div> : null}
     </div>
 );
