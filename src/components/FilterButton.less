@@ -36,6 +36,11 @@
         fill: currentColor;
     }
 
+    // A local filter that is on: a ring in the accent colour.
+    &.active:not([data-focused]) {
+        box-shadow: inset 0 0 0 0.15rem var(--accent);
+    }
+
     &[data-focused] {
         background-color: var(--focus-fill);
         color: var(--focus-text);

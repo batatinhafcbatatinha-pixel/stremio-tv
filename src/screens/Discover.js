@@ -1,7 +1,7 @@
 // Discover: one catalog at a time as a grid, chosen with the filters on top
 // (type, catalog, genre...), like Stremio's own TV app.
 import classNames from 'classnames';
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
 import Grid from '../components/Grid';
@@ -14,6 +14,7 @@ import { replace } from '../router';
 import { poster } from '../common/images';
 import { typeName } from '../common/types';
 import { t } from '../common/i18n';
+import { FILTERS, applyFilters, isActive, loadFilters, saveFilters } from '../common/discoverFilters';
 import page from './Page.less';
 import styles from './Discover.less';
 
@@ -51,7 +52,12 @@ const Discover = ({ active, params, query }) => {
 
     const selectable = discover?.selectable ?? { types: [], catalogs: [], extra: [], nextPage: false };
     const content = discover?.catalog?.content ?? null;
-    const items = useMemo(() => (content && content.type === 'Ready' ? content.content.map(fromCatalog) : []), [content]);
+    const allItems = useMemo(() => (content && content.type === 'Ready' ? content.content : []), [content]);
+    // Year, runtime, IMDb rating and watched: applied here to the loaded
+    // catalog (addons do not offer them), as in the web.
+    const [localFilters, setLocalFilters] = useState(loadFilters);
+    const filtering = isActive(localFilters);
+    const items = useMemo(() => applyFilters(allItems, localFilters).map(({ item }) => fromCatalog(item)), [allItems, localFilters]);
 
     const selectedType = selectable.types.find((option) => option.selected);
     const selectedCatalog = selectable.catalogs.find((option) => option.selected);
@@ -82,20 +88,45 @@ const Discover = ({ active, params, query }) => {
                 selected: chosen ? chosen.value : null,
             };
         }),
-    ].filter((filter) => filter.options.length > 0);
+    ].filter((filter) => filter.options.length > 0).concat(Object.keys(FILTERS).map((key) => {
+        const label = (value) => t(`DISCOVER_FILTER_${key.toUpperCase()}_${value.toUpperCase()}`);
+        return {
+            key: `local-${key}`,
+            local: key,
+            title: t(`DISCOVER_FILTER_${key.toUpperCase()}`),
+            value: localFilters[key] === 'any' ? t(`DISCOVER_FILTER_${key.toUpperCase()}`) : label(localFilters[key]),
+            options: FILTERS[key].map((value) => ({ value, label: label(value) })),
+            selected: localFilters[key],
+            active: localFilters[key] !== 'any',
+        };
+    }));
 
     const openPicker = (filter) => () => setPicker(filter);
     const closePicker = useCallback(() => setPicker(null), []);
     const pick = useCallback((value, option) => {
+        if (picker && picker.local) {
+            const next = { ...localFilters, [picker.local]: value };
+            setLocalFilters(next);
+            saveFilters(next);
+            setPicker(null);
+            return;
+        }
         pageRequested.current = 0;
         replace(option.href);
-    }, []);
+    }, [picker, localFilters]);
 
     const onEnd = useCallback(() => {
-        if (!selectable.nextPage || items.length <= pageRequested.current) return;
-        pageRequested.current = items.length;
+        if (!selectable.nextPage || allItems.length <= pageRequested.current) return;
+        pageRequested.current = allItems.length;
         core.dispatch({ action: 'CatalogWithFilters', args: { action: 'LoadNextPage' } }, 'discover');
-    }, [selectable.nextPage, items.length]);
+    }, [selectable.nextPage, allItems.length]);
+    // A filter can leave a page almost empty, with nothing to scroll to:
+    // more pages come by themselves until the grid has enough (or 8 pages).
+    const ready = content !== null && content.type === 'Ready';
+    useEffect(() => {
+        if (!filtering || !ready || items.length >= 24 || allItems.length >= 8 * 100) return;
+        onEnd();
+    }, [filtering, ready, items.length, allItems.length, onEnd]);
 
     const onFocusItem = useCallback((item) => focused.set(item), []);
     const closeMenu = useCallback(() => setMenuItem(null), []);
@@ -113,12 +144,12 @@ const Discover = ({ active, params, query }) => {
                 <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-top={''} data-nav-scroll-margin={'1'}>
                     <div className={styles.filters} data-nav={'discover-filters'}>
                         {filters.map((filter) => (
-                            <FilterButton key={filter.key} navKey={filter.key} value={filter.value} onClick={openPicker(filter)} />
+                            <FilterButton key={filter.key} navKey={filter.key} value={filter.value} active={filter.active} onClick={openPicker(filter)} />
                         ))}
                     </div>
                     {message ? <div className={page.message}>{message}</div> : null}
                     <div className={page.body}>
-                        <Grid key={`${params.transportUrl}/${params.type}/${params.catalogId}/${JSON.stringify(query)}`} id={'discover-grid'} items={items} onOpen={setMenuItem} onFocusItem={onFocusItem} onEnd={onEnd} />
+                        <Grid key={`${params.transportUrl}/${params.type}/${params.catalogId}/${JSON.stringify(query)}/${JSON.stringify(localFilters)}`} id={'discover-grid'} items={items} onOpen={setMenuItem} onFocusItem={onFocusItem} onEnd={onEnd} />
                     </div>
                 </div>
             </div>
