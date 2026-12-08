@@ -1,3 +1,66 @@
 .rows {
     padding-top: 1rem;
 }
+
+// The programme on air on the focused channel, at the bottom right.
+.onAir {
+    position: absolute;
+    right: var(--page-x);
+    bottom: 2rem;
+    max-width: 60%;
+    display: flex;
+    align-items: center;
+    padding: 0.8rem 1.2rem;
+    border-radius: 0.8rem;
+    background-color: var(--bg-overlay);
+    box-shadow: 0 0.4rem 1.6rem rgba(0, 0, 0, 0.5);
+    font-size: 1.15rem;
+
+    > * + * {
+        margin-left: 0.9rem;
+    }
+}
+
+.onAirLabel {
+    flex: none;
+    padding: 0.2rem 0.6rem;
+    border-radius: 0.4rem;
+    background-color: var(--accent);
+    color: var(--accent-text, #000);
+    font-size: 0.85rem;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+}
+
+.onAirTitle {
+    min-width: 0;
+    max-width: 30rem;
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    font-weight: 600;
+}
+
+.onAirBar {
+    flex: none;
+    position: relative;
+    width: 8rem;
+    height: 0.3rem;
+    border-radius: 0.15rem;
+    background-color: rgba(var(--fg-rgb), 0.2);
+    overflow: hidden;
+}
+
+.onAirFill {
+    position: absolute;
+    top: 0;
+    left: 0;
+    bottom: 0;
+    background-color: var(--accent);
+}
+
+.onAirLeft {
+    flex: none;
+    color: var(--text-dim);
+}

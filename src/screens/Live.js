@@ -8,6 +8,7 @@ import Row from '../components/Row';
 import { poster } from '../common/images';
 import { setLineup, tuneHref } from '../common/channels';
 import { t } from '../common/i18n';
+import { loadGuide, programmeAt } from '../common/onAir';
 import page from './Page.less';
 import styles from './Live.less';
 
@@ -51,9 +52,35 @@ const Live = () => {
         core.dispatch({ action: 'CatalogsWithExtra', args: { action: 'LoadRange', args: { start: 0, end } } }, 'search');
     }, [catalogs.length]);
 
-    const onFocusItem = useCallback((item, index, rowIndex) => setFocusedRow(rowIndex), []);
     const rowsRef = useRef(rows);
     rowsRef.current = rows;
+    // What is on air on the focused channel: asked once the focus rests on
+    // it (not on every channel passed by), from its addon's guide.
+    const [focused, setFocused] = useState(null);
+    const [onAir, setOnAir] = useState(null);
+    const onFocusItem = useCallback((item, index, rowIndex) => {
+        setFocusedRow(rowIndex);
+        setFocused({ item, addonUrl: rowsRef.current[rowIndex] ? rowsRef.current[rowIndex].addonUrl : null });
+    }, []);
+    useEffect(() => {
+        setOnAir(null);
+        if (focused === null || !focused.addonUrl) return undefined;
+        let cancelled = false;
+        let tick = null;
+        const timer = setTimeout(() => {
+            loadGuide(focused.addonUrl, focused.item.type, focused.item.id).then((videos) => {
+                if (cancelled || videos === null) return;
+                const update = () => setOnAir(programmeAt(videos) ? { channel: focused.item.name, ...programmeAt(videos) } : null);
+                update();
+                tick = setInterval(update, 30000);
+            });
+        }, 500);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+            clearInterval(tick);
+        };
+    }, [focused]);
     const tune = useCallback((item) => {
         const row = rowsRef.current.find((candidate) => candidate.items.some((other) => other.id === item.id));
         setLineup(row ? row.items : [item], row ? row.addonUrl : null);
@@ -81,6 +108,16 @@ const Live = () => {
                     ))}
                 </div>
             </div>
+            {/* Fixed at the bottom: the rows scroll under the page title. */}
+            {onAir ?
+                <div className={styles.onAir}>
+                    <span className={styles.onAirLabel}>{t('ON_AIR')}</span>
+                    <span className={styles.onAirTitle}>{onAir.title}</span>
+                    <span className={styles.onAirBar}><span className={styles.onAirFill} style={{ width: `${Math.round(onAir.progress * 100)}%` }} /></span>
+                    <span className={styles.onAirLeft}>{t('MINUTES_LEFT', { minutes: onAir.minutesLeft })}</span>
+                </div>
+                :
+                null}
         </div>
     );
 };

@@ -260,6 +260,8 @@ const STRINGS = {
         COMPAT_STATUS_TONEMAP: 'Exibido como SDR',
         TV_SERVER_UNAVAILABLE: 'Sem servidor de streaming: informe o endereço do PC (ex.: http://192.168.0.10:11470) para tocar torrents.',
         TV_SERVER_SET_ADDRESS: 'Informar o endereço',
+        ON_AIR: 'No ar',
+        MINUTES_LEFT: 'faltam {minutes} min',
     },
     'en': {
         CONTINUE_WATCHING: 'Continue watching',
@@ -521,6 +523,8 @@ const STRINGS = {
         COMPAT_STATUS_TONEMAP: 'Shown as SDR',
         TV_SERVER_UNAVAILABLE: 'No streaming server: enter the address of your PC (e.g. http://192.168.0.10:11470) to play torrents.',
         TV_SERVER_SET_ADDRESS: 'Enter the address',
+        ON_AIR: 'On air',
+        MINUTES_LEFT: '{minutes} min left',
     },
 };
 
