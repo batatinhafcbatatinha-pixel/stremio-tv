@@ -28,7 +28,24 @@ import Button from '../components/Button';
 import { go } from '../router';
 import { t } from '../common/i18n';
 import { platformName, videoPlatform } from '../common/platform';
+import useWatchParty from './party/useWatchParty';
+import { roomCode, validRoom, partyFromHash, hashWithParty, serverFromHash, takePendingParty, clearPendingParty } from './party/watchParty';
+import { savedAvatar, saveAvatar } from './party/avatarModel';
+import PartyTheater from './party/PartyTheater';
+import PartyInvite from './party/PartyInvite';
+import TextPrompt from '../components/TextPrompt';
 import styles from './Player.less';
+
+// Sala de cinema (Xbox 360 party style): an option of the party, off
+// until chosen, as in the web; without it the party looks as before.
+const PARTY_THEATER_KEY = 'party.theater';
+const readTheater = () => {
+    try {
+        return window.localStorage.getItem(PARTY_THEATER_KEY) === '1';
+    } catch (error) {
+        return false;
+    }
+};
 
 const HIDE_AFTER = 5000;
 const SYNC_EVERY = 5000;
@@ -85,6 +102,93 @@ const Player = ({ params }) => {
     };
     const video = useVideo();
     const state = video.state;
+
+    // Watch party: `?party=CODE` in the player link joins a room; so does an
+    // invite opened on the title page before this video started.
+    const [partyJoin] = useState(() => {
+        const room = partyFromHash(window.location.hash);
+        if (room !== null) return { room, server: serverFromHash(window.location.hash), invited: false };
+        let pending = null;
+        try {
+            pending = takePendingParty(window.sessionStorage);
+        } catch (error) {
+            pending = null;
+        }
+        return pending !== null ? { ...pending, invited: true } : { room: null, server: null, invited: false };
+    });
+    const [partyRoom, setPartyRoom] = useState(partyJoin.room);
+    const partyServer = partyRoom !== null && partyRoom === partyJoin.room ? partyJoin.server : null;
+    useEffect(() => {
+        try {
+            clearPendingParty(window.sessionStorage);
+        } catch (error) {
+            // sessionStorage unavailable
+        }
+        if (partyJoin.invited) window.history.replaceState(window.history.state, '', hashWithParty(window.location.hash, partyJoin.room, partyJoin.server));
+    }, []);
+    const [partyInviteOpen, setPartyInviteOpen] = useState(false);
+    const [partyTheater, setPartyTheater] = useState(readTheater);
+    const [emoteWheelOpen, setEmoteWheelOpen] = useState(false);
+    const [avatarEditorOpen, setAvatarEditorOpen] = useState(false);
+    const [partyAvatar, setPartyAvatar] = useState(savedAvatar);
+    const [joinPromptOpen, setJoinPromptOpen] = useState(false);
+    const [joinError, setJoinError] = useState(null);
+    const user = ctx?.profile?.auth?.user ?? null;
+    const partyName = (user && (user.fullname || (user.email || '').split('@')[0])) || t('WATCH_PARTY_GUEST');
+    const watchParty = useWatchParty({
+        room: partyRoom,
+        name: partyName,
+        avatar: partyAvatar,
+        server: partyServer,
+        media: window.location.hash.split('?')[0],
+        streamingServerUrl: server && server.selected ? server.selected.transportUrl : null,
+        paused: state.paused,
+        time: state.time,
+        setPaused: video.setPaused,
+        setTime: video.setTime,
+    });
+    const setRoom = useCallback((room) => {
+        setPartyRoom(room);
+        window.history.replaceState(window.history.state, '', hashWithParty(window.location.hash, room));
+    }, []);
+    const onAvatarSave = useCallback((code) => {
+        saveAvatar(code);
+        setPartyAvatar(code);
+        setAvatarEditorOpen(false);
+    }, []);
+    const theaterActive = partyRoom !== null && partyTheater && watchParty.status === 'on';
+    const partyOverlayRef = useRef(false);
+    partyOverlayRef.current = partyInviteOpen || avatarEditorOpen || emoteWheelOpen || joinPromptOpen;
+    const theaterRef = useRef(theaterActive);
+    theaterRef.current = theaterActive;
+    // Samsung: AVPlay draws the film on its own plane, full screen, under
+    // the page; in the Sala de cinema its rect follows the screen by hand.
+    const videoOpen = state.stream !== null && state.duration !== null;
+    useEffect(() => {
+        const avplay = window.webapis && window.webapis.avplay;
+        if (!avplay || !videoOpen) return undefined;
+        const place = () => {
+            try {
+                const layer = video.containerRef.current;
+                if (!theaterActive || !layer) {
+                    avplay.setDisplayRect(0, 0, window.innerWidth, window.innerHeight);
+                    return;
+                }
+                const box = layer.getBoundingClientRect();
+                avplay.setDisplayRect(Math.round(box.left), Math.round(box.top), Math.round(box.width), Math.round(box.height));
+            } catch (error) {
+                // Not open yet: the player sets the full screen when it opens.
+            }
+        };
+        const frame = requestAnimationFrame(place);
+        return () => cancelAnimationFrame(frame);
+    }, [theaterActive, videoOpen, state.stream]);
+    useEffect(() => {
+        if (!theaterActive) {
+            setEmoteWheelOpen(false);
+            setAvatarEditorOpen(false);
+        }
+    }, [theaterActive]);
 
     // Load the video once the core has the stream and the server is known.
     const loadedFor = useRef(null);
@@ -364,6 +468,7 @@ const Player = ({ params }) => {
     menuRef.current = menu;
     useEffect(() => navigation.intercept((key) => {
         if (menuRef.current !== null) return false;
+        if (partyOverlayRef.current) return true;
         // Choosing a position: arrows move it, OK plays from it, Back undoes.
         if (scrubRef.current !== null) {
             if (key === 'left' || key === 'right' || key === 'rewind' || key === 'forward') {
@@ -408,6 +513,13 @@ const Player = ({ params }) => {
             case 'green': setMenu('audio'); return true;
             case 'blue': setMenu('tech'); return true;
             case 'yellow':
+                // Sala de cinema: the yellow key opens the reactions.
+                if (theaterRef.current) {
+                    setEmoteWheelOpen(true);
+                    return true;
+                }
+                show();
+                return true;
             case 'info': show(); return true;
             default: break;
         }
@@ -513,6 +625,60 @@ const Player = ({ params }) => {
         { id: 'delay', label: t('SUBTITLES_DELAY'), value: formatDelay(delay), onClick: () => video.setSubtitlesDelay(0), onStep: (step) => video.setSubtitlesDelay(delay + step * 100) },
     ].filter(Boolean);
     const audioOptions = state.audioTracks.map((track) => ({ id: track.id, label: track.label || track.lang, detail: track.lang, selected: track.id === state.selectedAudioTrackId }));
+    // Assistir juntos: start, join by code, invite, Sala de cinema, leave.
+    const partyAvailable = watchParty.companionUrl !== null;
+    const partyStatus = watchParty.status === 'on' ? t('PARTY_PEOPLE', { count: watchParty.members.length })
+        : watchParty.status === 'error' ? t('WATCH_PARTY_UNAVAILABLE')
+        : t('PARTY_CONNECTING');
+    const partyOptions = partyRoom === null ?
+        (partyAvailable ? [
+            { id: 'start', label: t('QUICK_MENU_WATCH_PARTY_START') },
+            { id: 'join', label: t('PARTY_JOIN') },
+        ] : [{ id: 'none', label: t('WATCH_PARTY_NEEDS_COMPANION') }])
+        : [
+            { id: 'room', label: `${t('PARTY_INVITE_CODE')}: ${partyRoom}`, detail: partyStatus },
+            { id: 'invite', label: t('PARTY_INVITE') },
+            { id: 'theater', label: t('QUICK_MENU_PARTY_THEATER'), detail: partyTheater ? t('ON') : t('OFF') },
+            theaterActive ? { id: 'emotes', label: t('PARTY_EMOTES') } : null,
+            theaterActive ? { id: 'avatar', label: t('PARTY_AVATAR') } : null,
+            { id: 'leave', label: t('PARTY_LEAVE') },
+        ].filter(Boolean);
+    const onPartyOption = (id) => {
+        setMenu(null);
+        if (id === 'start') {
+            setRoom(roomCode());
+            setPartyInviteOpen(true);
+        } else if (id === 'join') {
+            setJoinError(null);
+            setJoinPromptOpen(true);
+        } else if (id === 'room' || id === 'invite') {
+            setPartyInviteOpen(true);
+        } else if (id === 'theater') {
+            const next = !partyTheater;
+            setPartyTheater(next);
+            try {
+                window.localStorage.setItem(PARTY_THEATER_KEY, next ? '1' : '0');
+            } catch (error) {
+                // storage unavailable
+            }
+        } else if (id === 'emotes') {
+            setEmoteWheelOpen(true);
+        } else if (id === 'avatar') {
+            setAvatarEditorOpen(true);
+        } else if (id === 'leave') {
+            setRoom(null);
+        }
+    };
+    const onJoinCode = (code) => {
+        const room = code.replace(/\s+/g, '').toUpperCase();
+        if (!validRoom(room)) {
+            setJoinError(t('PARTY_JOIN_INVALID'));
+            return;
+        }
+        setJoinPromptOpen(false);
+        setRoom(room);
+    };
+    const partyMeta = meta ? { type: meta.type, id: meta.id, videoId: params.videoId && params.videoId !== meta.id ? params.videoId : undefined } : null;
     const speedOptions = SPEEDS.map((speed) => ({ id: String(speed), label: `${speed}x`, selected: (state.playbackSpeed ?? 1) === speed }));
 
     const error = video.error ?? (stream === false ? { message: 'stream' } : null);
@@ -530,8 +696,26 @@ const Player = ({ params }) => {
     }, [error !== null]);
 
     return (
-        <div className={styles.player}>
+        <div className={classNames(styles.player, { [styles.theater]: theaterActive })}>
             <div ref={video.containerRef} className={styles.video} />
+            {
+                theaterActive ?
+                    <PartyTheater
+                        className={styles.theater_layer}
+                        people={watchParty.people}
+                        selfId={watchParty.selfId}
+                        emotes={watchParty.emotes}
+                        wheelOpen={emoteWheelOpen}
+                        onWheelToggle={setEmoteWheelOpen}
+                        onEmote={watchParty.sendEmote}
+                        avatar={partyAvatar}
+                        editorOpen={avatarEditorOpen}
+                        onEditorToggle={setAvatarEditorOpen}
+                        onAvatarSave={onAvatarSave}
+                    />
+                    :
+                    null
+            }
             {state.buffering || state.stream === null ? <div className={styles.buffering} /> : null}
             {
                 error ?
@@ -576,6 +760,7 @@ const Player = ({ params }) => {
                         <Button variant={'chip'} icon={'speed'} label={t('SPEED')} onClick={openMenu('speed')} navKey={'speed'} />
                         {meta && meta.type === 'series' && meta.deepLinks?.metaDetailsVideos ? <Button variant={'chip'} icon={'episodes'} label={t('EPISODES')} onClick={() => go(meta.deepLinks.metaDetailsVideos)} navKey={'episodes'} /> : null}
                         {skip.available ? <Button variant={'chip'} icon={'clock'} label={introStart === null ? t('MARK_INTRO') : t('MARK_INTRO_END')} onClick={markIntro} navKey={'intro'} /> : null}
+                        <Button variant={'chip'} icon={'person'} label={partyRoom === null ? t('QUICK_MENU_WATCH_PARTY') : `${partyRoom} · ${watchParty.status === 'on' ? watchParty.members.length : '…'}`} onClick={openMenu('party')} navKey={'party'} />
                         <Button variant={'chip'} icon={'more-horizontal'} label={t('DETAILS')} onClick={openMenu('tech')} navKey={'tech'} />
                         <div className={styles.spacer} />
                         {scrubbing ? <div className={styles.hint}>{t('SCRUB_HINT')}</div> : null}
@@ -600,6 +785,14 @@ const Player = ({ params }) => {
                 state={state}
                 addonName={player && player.selected && player.selected.streamRequest ? addonNameFor(player.selected.streamRequest.base) : null}
             />
+            <TrackMenu open={menu === 'party'} title={t('QUICK_MENU_WATCH_PARTY')} options={partyOptions} onSelect={onPartyOption} onClose={closeMenu} />
+            {
+                partyRoom !== null && partyInviteOpen ?
+                    <PartyInvite className={styles.party_invite} room={partyRoom} serviceUrl={watchParty.companionUrl ?? undefined} meta={partyMeta} onClose={() => setPartyInviteOpen(false)} />
+                    :
+                    null
+            }
+            <TextPrompt open={joinPromptOpen} title={t('PARTY_JOIN')} hint={t('PARTY_JOIN_HINT')} initial={''} error={joinError} onSubmit={onJoinCode} onCancel={() => setJoinPromptOpen(false)} />
             <TrackMenu open={menu === 'speed'} title={t('SPEED')} options={speedOptions} onSelect={(id) => { video.setPlaybackSpeed(Number(id)); setMenu(null); }} onClose={closeMenu} />
         </div>
     );

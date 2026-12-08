@@ -167,3 +167,32 @@
     font-size: 1.05rem;
     color: var(--text-dim);
 }
+
+// Sala de cinema (watch party): the film shrinks to a screen above the
+// seats; PartyTheater draws curtains and seats around it.
+.player.theater {
+    background-color: var(--theater-stage, #070304);
+
+    .video {
+        top: 7%;
+        bottom: 31%;
+        left: 15.5%;
+        right: 15.5%;
+        width: auto;
+        height: auto;
+        background-color: #000;
+        box-shadow: 0 0 0 0.6vw #050505, 0 0 0 0.7vw rgba(255, 255, 255, 0.05), 0 0 6vw rgba(160, 180, 255, 0.07), 0 2vw 5vw rgba(0, 0, 0, 0.9);
+    }
+}
+
+.theater_layer {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.party_invite {
+    z-index: 20;
+}

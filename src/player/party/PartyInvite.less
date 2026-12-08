@@ -1,0 +1,149 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+.backdrop {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    z-index: 7;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    pointer-events: auto;
+    background-color: rgba(0, 0, 0, 0.6);
+}
+
+.card {
+    display: flex;
+    // Chrome 68 has no flex gap.
+    > * + * {
+        margin-left: 2rem;
+    }
+    align-items: center;
+    max-width: 94vw;
+    padding: 1.75rem;
+    border-radius: 1.25rem;
+    color: #fff;
+    background: var(--modal-background-color, #1d1f23);
+    box-shadow: 0 1.5rem 4rem rgba(0, 0, 0, 0.8), inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+
+    .qr {
+        flex: none;
+        width: 16rem;
+        height: 16rem;
+        border-radius: 0.75rem;
+        overflow: hidden;
+        background: #fff;
+
+        svg {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+
+        .qr-empty {
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            height: 100%;
+            padding: 1rem;
+            text-align: center;
+            color: #333;
+        }
+    }
+
+    .side {
+        display: flex;
+        flex-direction: column;
+        // Chrome 68 has no flex gap.
+        > * + * {
+            margin-top: 0.5rem;
+        }
+        width: 24rem;
+        min-width: 0;
+
+        .title {
+            font-size: 1.6rem;
+            font-weight: 700;
+        }
+
+        .label {
+            font-size: 0.9rem;
+            color: rgba(255, 255, 255, 0.6);
+        }
+
+        .code {
+            font-size: 2.4rem;
+            font-weight: 700;
+            letter-spacing: 0.3rem;
+            color: var(--accent-background-color, #7b5bf5);
+        }
+
+        .help {
+            font-size: 1rem;
+            line-height: 1.4;
+            color: rgba(255, 255, 255, 0.8);
+        }
+
+        .link {
+            padding: 0.5rem 0.75rem;
+            border-radius: 0.5rem;
+            font-size: 0.8rem;
+            color: rgba(255, 255, 255, 0.6);
+            background: rgba(255, 255, 255, 0.06);
+            word-break: break-all;
+            user-select: text;
+        }
+
+        .warning {
+            font-size: 0.9rem;
+            color: var(--warning-color, #f5b400);
+        }
+
+        .buttons {
+            display: flex;
+            // Chrome 68 has no flex gap.
+            > * + * {
+                margin-left: 0.6rem;
+            }
+            margin-top: 0.5rem;
+
+            .button {
+                flex: 1;
+                height: 2.75rem;
+                border-radius: 0.75rem;
+                font-weight: 600;
+                color: #fff;
+                background: rgba(255, 255, 255, 0.1);
+                cursor: pointer;
+
+                &.primary {
+                    color: var(--accent-foreground-color, #fff);
+                    background: var(--accent-background-color, #7b5bf5);
+                }
+
+                &:disabled {
+                    opacity: 0.5;
+                }
+            }
+        }
+    }
+}
+
+@media (orientation: portrait) {
+    .card {
+        flex-direction: column;
+        gap: 1rem;
+        padding: 1.25rem;
+
+        .qr {
+            width: 60vw;
+            height: 60vw;
+        }
+
+        .side {
+            width: auto;
+        }
+    }
+}

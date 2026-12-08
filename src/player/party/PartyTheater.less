@@ -1,0 +1,607 @@
+// Copyright (C) 2017-2026 Smart code 203358507
+
+// Theater view of a watch party. Colors come from the theme
+// (--theater-*-color, docs/temas.md); light and shade are black and white
+// overlays, so any color works. Animations use only transform and opacity,
+// which the TV GPUs handle well.
+
+@curtain: var(--theater-curtain, #8e0b1d);
+@seat: var(--theater-seat, #a5122a);
+@stage: var(--theater-stage, #070304);
+@select: #6cbb2a;
+
+.theater {
+    // One seat's width: every size in the row follows it.
+    // min(8.6vw, 15.5vh) in the web; Chrome 68 (LG webOS 5) has no min(),
+    // and a custom property would keep it as is: 8.6vw, the same on 16:9.
+    --u: 8.6vw;
+    pointer-events: none;
+    overflow: hidden;
+
+    // The app hides overflow everywhere; raised arms and reactions stick out.
+    .row, .place, .avatar, .figure, .seat, .pop {
+        overflow: visible;
+    }
+
+    .defs {
+        position: absolute;
+        width: 0;
+        height: 0;
+    }
+
+    .valance {
+        position: absolute;
+        top: 0;
+        left: 0;
+        right: 0;
+        height: 4.5%;
+        z-index: 2;
+        background-color: @curtain;
+        background-image:
+            linear-gradient(to bottom, rgba(0, 0, 0, 0.75), rgba(0, 0, 0, 0.35) 70%, rgba(0, 0, 0, 0.85)),
+            repeating-linear-gradient(90deg, rgba(0, 0, 0, 0.35) 0, rgba(255, 255, 255, 0.08) 1.2vw, rgba(0, 0, 0, 0.35) 2.4vw);
+        box-shadow: 0 0.6vw 1.6vw rgba(0, 0, 0, 0.8);
+    }
+
+    .curtain {
+        position: absolute;
+        top: 0;
+        bottom: 0;
+        width: 15%;
+        z-index: 1;
+        background-color: @curtain;
+        background-image:
+            linear-gradient(to bottom, rgba(0, 0, 0, 0.6), rgba(0, 0, 0, 0) 22%, rgba(0, 0, 0, 0) 62%, rgba(0, 0, 0, 0.8)),
+            repeating-linear-gradient(90deg,
+                rgba(0, 0, 0, 0.62) 0,
+                rgba(0, 0, 0, 0.18) 0.8vw,
+                rgba(255, 255, 255, 0.16) 1.45vw,
+                rgba(255, 255, 255, 0.04) 1.9vw,
+                rgba(0, 0, 0, 0.3) 2.5vw,
+                rgba(0, 0, 0, 0.62) 3.1vw);
+
+        &.left {
+            left: 0;
+            box-shadow: 1vw 0 2.5vw rgba(0, 0, 0, 0.85);
+        }
+
+        &.right {
+            right: 0;
+            box-shadow: -1vw 0 2.5vw rgba(0, 0, 0, 0.85);
+        }
+    }
+
+    // Light from the screen falling on the audience.
+    .spill {
+        position: absolute;
+        top: 50%;
+        left: 10%;
+        right: 10%;
+        bottom: 0;
+        background: radial-gradient(ellipse 48% 45% at 50% 55%, rgba(190, 205, 255, 0.1), rgba(190, 205, 255, 0) 100%);
+    }
+
+    // Little red floor lights along the aisles.
+    .aisle {
+        position: absolute;
+        bottom: 2.5%;
+        width: 13%;
+        height: 0.9vw;
+        z-index: 3;
+        opacity: 0.85;
+        background: radial-gradient(circle, #ff3b30 0, #ff3b30 22%, rgba(255, 40, 30, 0.35) 38%, rgba(255, 40, 30, 0) 62%) 0 0 / 1.5vw 0.9vw repeat-x;
+
+        &.left {
+            left: 1.5%;
+            transform: rotate(-13deg);
+            transform-origin: left center;
+        }
+
+        &.right {
+            right: 1.5%;
+            transform: rotate(13deg);
+            transform-origin: right center;
+        }
+    }
+
+    .row {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 40%;
+        z-index: 2;
+    }
+
+    .place {
+        position: absolute;
+        left: calc(50% + (var(--i) - 3.5) * var(--u) * 1.02);
+        width: calc(var(--u) * 1.2);
+        height: calc(var(--u) * 1.7);
+        transform-origin: 50% 100%;
+
+        &.front {
+            bottom: calc(var(--u) * -0.32);
+            z-index: 2;
+            transform: translateX(-50%);
+        }
+
+        &.back {
+            bottom: calc(var(--u) * 0.3);
+            z-index: 1;
+            transform: translateX(-50%) scale(0.86);
+
+            .figure, .seat {
+                filter: brightness(0.72);
+            }
+        }
+    }
+
+    .seat {
+        position: absolute;
+        left: 0;
+        bottom: 0;
+        width: 100%;
+        height: 55%;
+
+        .velvet {
+            fill: @seat;
+        }
+
+        .tuft {
+            fill: none;
+            stroke: rgba(0, 0, 0, 0.22);
+            stroke-width: 1.4;
+        }
+
+        .piping {
+            fill: none;
+            stroke: rgba(255, 255, 255, 0.22);
+            stroke-width: 1.6;
+            stroke-linecap: round;
+        }
+
+        .armrest {
+            fill: #d9cfbf;
+            stroke: rgba(0, 0, 0, 0.35);
+            stroke-width: 0.8;
+        }
+
+        .self-mark {
+            fill: rgba(255, 255, 255, 0.78);
+        }
+    }
+
+    .avatar {
+        position: absolute;
+        left: 11%;
+        bottom: 45%;
+        width: 78%;
+        transform-origin: 50% 100%;
+
+        .figure {
+            display: block;
+            width: 100%;
+            height: auto;
+        }
+
+        .head {
+            transform-origin: 100px 168px;
+            transition: transform 0.3s ease-out;
+        }
+
+        .arm {
+            transition: transform 0.3s ease-out;
+
+            &.left {
+                --a: 0deg;
+                --w: 14deg;
+                transform-origin: 38px 196px;
+                transform: rotate(var(--a));
+            }
+
+            &.right {
+                --a: 0deg;
+                --w: -14deg;
+                transform-origin: 162px 196px;
+                transform: rotate(var(--a));
+            }
+        }
+
+
+        &.emote-funny {
+            animation: bounce 0.5s ease-in-out 6;
+
+            .arm.left { --a: 150deg; animation: wave 0.25s ease-in-out infinite alternate; }
+            .arm.right { --a: -150deg; animation: wave 0.25s ease-in-out infinite alternate; }
+        }
+
+        &.emote-love {
+            animation: sway 0.9s ease-in-out 3;
+
+            .arm.left { --a: 118deg; }
+            .arm.right { --a: -118deg; }
+            .head { transform: rotate(-6deg); }
+        }
+
+        &.emote-wow {
+            animation: hop 0.6s ease-out 2;
+
+            .arm.left { --a: 168deg; }
+            .arm.right { --a: -168deg; }
+        }
+
+        &.emote-scared {
+            animation: shake 0.12s linear 14;
+
+            .arm.left { --a: 148deg; }
+            .arm.right { --a: -148deg; }
+        }
+
+        &.emote-sad {
+            transform: translateY(4%);
+
+            .head { transform: rotate(7deg) translateY(8px); }
+        }
+
+        &.emote-angry {
+            animation: shake 0.18s linear 8;
+
+            .arm.left { --a: 165deg; --w: 22deg; animation: wave 0.18s ease-in-out infinite alternate; }
+        }
+
+        &.emote-bored {
+            transform: translateY(3%);
+
+            .head { transform: rotate(-14deg); }
+        }
+
+        &.emote-clap {
+            animation: bounce 0.6s ease-in-out 4;
+
+            .arm.left { --a: 122deg; --w: -16deg; animation: wave 0.16s ease-in-out infinite alternate; }
+            .arm.right { --a: -122deg; --w: 16deg; animation: wave 0.16s ease-in-out infinite alternate; }
+        }
+    }
+
+    // Reaction rising above the head.
+    .pop {
+        position: absolute;
+        left: 50%;
+        bottom: 96%;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        transform: translateX(-50%);
+        animation: pop-rise 3.5s ease-out forwards;
+
+        .icon {
+            width: calc(var(--u) * 0.5);
+            height: calc(var(--u) * 0.5);
+            filter: drop-shadow(0 0.2rem 0.4rem rgba(0, 0, 0, 0.7));
+
+            .icon-face {
+                fill: #dfe2e5;
+            }
+        }
+
+        .who {
+            margin-top: 0.3rem;
+            font-size: 0.8rem;
+            font-weight: 600;
+            white-space: nowrap;
+            color: rgba(255, 255, 255, 0.85);
+            text-shadow: 0 1px 3px rgba(0, 0, 0, 0.9);
+        }
+    }
+
+    .more {
+        position: absolute;
+        left: calc(50% + var(--u) * 4.4);
+        bottom: calc(var(--u) * 0.9);
+        z-index: 3;
+        font-size: 1.1rem;
+        font-weight: 700;
+        color: rgba(255, 255, 255, 0.7);
+    }
+
+    .shade {
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: 0;
+        height: 14%;
+        z-index: 3;
+        background: linear-gradient(to bottom, rgba(0, 0, 0, 0), rgba(0, 0, 0, 0.6));
+    }
+
+    // "Y Reactions", quiet, in the corner.
+    .hint {
+        position: absolute;
+        left: 3%;
+        bottom: 24%;
+        z-index: 4;
+        display: flex;
+        align-items: center;
+        pointer-events: auto;
+
+        // Chrome 68 has no flex gap.
+        > * + * {
+            margin-left: 0.6rem;
+        }
+        font-size: 1.1rem;
+        color: rgba(255, 255, 255, 0.55);
+        background: none;
+
+        .key {
+            margin-right: 0.6rem;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            width: 1.6rem;
+            height: 1.6rem;
+            border-radius: 50%;
+            background: radial-gradient(circle at 40% 30%, #ffe680, #e0b400 70%);
+            color: #3a3000;
+            font-weight: 700;
+            font-size: 0.85rem;
+
+            // The yellow key on the TV remote.
+            &::before {
+                content: '';
+            }
+        }
+
+        &:hover {
+            color: rgba(255, 255, 255, 0.85);
+        }
+
+        // "My avatar" sits at the other side, like the Xbox's corner prompts.
+        &.avatar-button {
+            left: auto;
+            right: 3%;
+            padding: 0.3rem 0.9rem;
+            border-radius: 2rem;
+            box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25);
+        }
+    }
+
+    .wheel {
+        // min(15vw, 27vh) on a 16:9 screen; Chrome 68 has no min().
+        @size: 15vw;
+        position: absolute;
+        left: 17%;
+        bottom: 16%;
+        z-index: 5;
+        width: @size;
+        height: @size;
+        border-radius: 50%;
+        pointer-events: auto;
+        font-size: calc(@size / 14);
+        // Chrome 68 has no conic gradients: the plain dial first.
+        background: radial-gradient(circle at 50% 35%, #4a4e52, #2a2d30 62%, #1c1e20);
+        background:
+            repeating-conic-gradient(from 22.5deg, rgba(0, 0, 0, 0) 0 44deg, rgba(0, 0, 0, 0.5) 44deg 45deg),
+            radial-gradient(circle at 50% 35%, #4a4e52, #2a2d30 62%, #1c1e20);
+        border: 0.28em solid #575b60;
+        box-shadow: 0 0.8em 2em rgba(0, 0, 0, 0.75), inset 0 0 0 0.3em #2b2e31, inset 0 0.15em 0.2em rgba(255, 255, 255, 0.12);
+        animation: wheel-in 0.16s ease-out;
+
+        .slot {
+            position: absolute;
+            left: calc(50% + var(--x) * 37%);
+            top: calc(50% + var(--y) * 37%);
+            width: 21%;
+            height: 21%;
+            padding: 0;
+            border-radius: 50%;
+            background: none;
+            transform: translate(-50%, -50%);
+            transition: transform 0.12s;
+
+            .icon {
+                width: 100%;
+                height: 100%;
+
+                .icon-face {
+                    fill: #9da2a7;
+                }
+            }
+
+            &.selected {
+                background: radial-gradient(circle at 45% 30%, #9be35a, @select 60%, #4c8d18);
+                box-shadow: 0 0 0.7em rgba(108, 187, 42, 0.65);
+                transform: translate(-50%, -50%) scale(1.22);
+
+                .icon .icon-face {
+                    fill: #e6f6d6;
+                }
+
+                .icon {
+                    --feature: #2b5410;
+                }
+            }
+        }
+
+        .center {
+            position: absolute;
+            left: 27%;
+            top: 27%;
+            width: 46%;
+            height: 46%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            border-radius: 50%;
+            background: radial-gradient(circle at 50% 30%, #2f3236, #17191b);
+            box-shadow: inset 0 0.2em 0.5em rgba(0, 0, 0, 0.8), 0 0 0 0.12em #3e4246;
+            color: #fff;
+            font-size: 1.15em;
+            font-weight: 700;
+            text-transform: lowercase;
+            text-align: center;
+            line-height: 1.1;
+        }
+    }
+
+    // Face parts, on avatars and icons.
+    .features {
+        .stroke, .lid {
+            fill: none;
+            stroke: var(--feature, #2a1f1a);
+            stroke-width: 4;
+            stroke-linecap: round;
+            stroke-linejoin: round;
+        }
+
+        .white {
+            fill: #fff;
+        }
+
+        .pupil {
+            fill: var(--feature, #2a1f1a);
+        }
+
+        .mouth {
+            fill: #5a1d1d;
+        }
+
+        .heart {
+            fill: #e0324b;
+        }
+
+        .tear {
+            fill: #7cc7ff;
+        }
+
+        .blush {
+            fill: #ff6f7f;
+            opacity: 0.32;
+        }
+    }
+
+    // Icons are flat and grey, like the console's.
+    .icon {
+        --feature: #33363a;
+
+        .white, .mouth, .heart {
+            fill: var(--feature);
+        }
+
+        .pupil, .blush {
+            display: none;
+        }
+
+        .stroke, .lid {
+            stroke-width: 6;
+        }
+    }
+}
+
+// Phone held upright: the screen on top and the party in two rows of four.
+@media (orientation: portrait) {
+    .theater {
+        --u: 19vw;
+
+        // Labels sized to the phone's width.
+        .pop .who {
+            font-size: 2.8vw;
+        }
+
+        .hint {
+            bottom: 36%;
+            font-size: 3.4vw;
+
+            .key {
+                width: 5vw;
+                height: 5vw;
+                font-size: 2.8vw;
+            }
+        }
+
+        .curtain {
+            width: 4%;
+        }
+
+        .row {
+            height: 60%;
+        }
+
+        .place {
+            &.front {
+                left: calc(50% + (var(--c) - 1.5) * var(--u) * 1.1 + var(--u) * 0.25);
+                bottom: calc(var(--u) * 0.15);
+            }
+
+            &.back {
+                left: calc(50% + (var(--c) - 1.5) * var(--u) * 1.1 - var(--u) * 0.25);
+                bottom: calc(var(--u) * 1.55);
+            }
+        }
+
+        .more {
+            left: auto;
+            right: 4%;
+            bottom: calc(var(--u) * 3.4);
+        }
+
+        .aisle {
+            display: none;
+        }
+
+        .hint {
+            left: 5%;
+            bottom: calc(var(--u) * 3.55);
+        }
+
+        .wheel {
+            @size: ~"min(52vw, 30vh)";
+            left: 50%;
+            bottom: calc(var(--u) * 3.3);
+            width: @size;
+            height: @size;
+            margin-left: calc(@size / -2);
+            font-size: calc(@size / 14);
+        }
+    }
+}
+
+@keyframes bounce {
+    0%, 100% { transform: translateY(0); }
+    50% { transform: translateY(-7%); }
+}
+
+@keyframes hop {
+    0%, 100% { transform: translateY(0); }
+    35% { transform: translateY(-14%); }
+}
+
+@keyframes shake {
+    0%, 100% { transform: translateX(0); }
+    25% { transform: translateX(-3%); }
+    75% { transform: translateX(3%); }
+}
+
+@keyframes sway {
+    0%, 100% { transform: rotate(0); }
+    25% { transform: rotate(-5deg); }
+    75% { transform: rotate(5deg); }
+}
+
+@keyframes wave {
+    from { transform: rotate(var(--a)); }
+    to { transform: rotate(calc(var(--a) + var(--w))); }
+}
+
+@keyframes pop-rise {
+    0% { opacity: 0; transform: translateX(-50%) translateY(30%) scale(0.5); }
+    10% { opacity: 1; transform: translateX(-50%) translateY(0) scale(1.08); }
+    16% { transform: translateX(-50%) translateY(0) scale(1); }
+    80% { opacity: 1; transform: translateX(-50%) translateY(-12%) scale(1); }
+    100% { opacity: 0; transform: translateX(-50%) translateY(-28%) scale(1); }
+}
+
+@keyframes wheel-in {
+    from { opacity: 0; transform: scale(0.85); }
+    to { opacity: 1; transform: scale(1); }
+}

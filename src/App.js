@@ -23,6 +23,7 @@ import { MAIN_ROUTES, replace, useRoute } from './router';
 import { exitApp } from './common/platform';
 import { setLanguage, t } from './common/i18n';
 import { followAccountTheme } from './common/themes';
+import { savePendingParty } from './player/party/watchParty';
 import styles from './App.less';
 
 const MainScreen = ({ route, active, ctx, user }) => {
@@ -57,6 +58,20 @@ const App = () => {
     // The theme follows the account (chosen here, on a phone or on a PC).
     const settingsLoaded = Boolean(ctx && ctx.profile && ctx.profile.settings);
     const accountTheme = settingsLoaded ? ctx.profile.settings.interfaceTheme : undefined;
+    // A party invite opened on a title page waits there until a video plays.
+    useEffect(() => {
+        const keep = () => {
+            try {
+                savePendingParty(window.location.hash, window.sessionStorage);
+            } catch (error) {
+                // sessionStorage unavailable
+            }
+        };
+        keep();
+        window.addEventListener('hashchange', keep);
+        return () => window.removeEventListener('hashchange', keep);
+    }, []);
+
     useEffect(() => {
         if (settingsLoaded) followAccountTheme(accountTheme);
     }, [settingsLoaded, accountTheme]);

@@ -124,7 +124,13 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
         return best;
     };
 
-    return { available: build !== null && !failed, frameAt };
+    // Only once a frame came back: a server without ffmpeg (the one inside LG
+    // TVs) would otherwise flash an empty strip until its errors add up.
+    let any = false;
+    cache.current.forEach((src) => {
+        if (src) any = true;
+    });
+    return { available: build !== null && !failed && any, frameAt };
 };
 
 export default useSeekFrames;
