@@ -25,27 +25,41 @@ export const saveTitlePref = (metaId, kind, lang) => {
     }
 };
 
-const PT = /^(pt|por|pob|pt-br|ptbr)/;
-const BRAZIL = /^(pob|pt-br|ptbr|pt_br)$/;
+// Portuguese rules of the web (subtitleLanguage.js): addons tag Brazilian
+// Portuguese as pob, pt-BR, pt_br, bra or pb; it comes first for any
+// Portuguese unless pt-PT itself was asked for.
+const BRAZILIAN_CODES = ['pob', 'pt-br', 'pt_br', 'ptbr', 'bra', 'pb'];
+const EUROPEAN_CODES = ['pt-pt', 'pt_pt'];
+const PORTUGUESE_CODES = ['pt', 'por'].concat(BRAZILIAN_CODES, EUROPEAN_CODES);
+const BRAZILIAN_LABEL = /brazil|brasil|\bbr\b|pt-?br/i;
 
-// How well a track's language answers the wanted one: 0 no, 1 same family
-// (any Portuguese), 2 exact, 3 Brazilian when Portuguese is wanted.
-export const languageScore = (lang, wanted) => {
-    if (typeof lang !== 'string' || typeof wanted !== 'string') return 0;
-    const a = lang.toLowerCase();
-    const b = wanted.toLowerCase();
-    if (PT.test(a) && PT.test(b)) {
-        if (BRAZIL.test(a) || /brasil|brazil/i.test(lang)) return 3;
-        return a === b ? 2 : 1;
+const code = (value) => (typeof value === 'string' ? value.trim().toLowerCase() : '');
+
+export const isBrazilian = (track) => {
+    const lang = code(track.lang);
+    if (BRAZILIAN_CODES.indexOf(lang) !== -1) return true;
+    if (EUROPEAN_CODES.indexOf(lang) !== -1) return false;
+    return BRAZILIAN_LABEL.test(`${track.label || ''} ${track.origin || ''}`);
+};
+
+// How well a track answers the wanted language: 0 no, 2 same language,
+// 3 the preferred Portuguese variant.
+export const languageScore = (track, wanted) => {
+    const lang = code(track && track.lang);
+    const want = code(wanted);
+    if (!lang || !want) return 0;
+    if (PORTUGUESE_CODES.indexOf(lang) !== -1 && PORTUGUESE_CODES.indexOf(want) !== -1) {
+        const wantEuropean = EUROPEAN_CODES.indexOf(want) !== -1;
+        return isBrazilian(track) === !wantEuropean ? 3 : 2;
     }
-    return a === b ? 2 : 0;
+    return lang === want ? 2 : 0;
 };
 
 export const bestTrack = (tracks, wanted) => {
     let best = null;
     let bestScore = 0;
     tracks.forEach((track) => {
-        const score = Math.max(languageScore(track.lang, wanted), /brasil|brazil|pt-br/i.test(track.label || '') && PT.test(String(wanted).toLowerCase()) ? 3 : 0);
+        const score = languageScore(track, wanted);
         if (score > bestScore) {
             best = track;
             bestScore = score;
