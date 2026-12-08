@@ -1,6 +1,24 @@
 # Stremio TV
 
-Um app do Stremio feito só para TV (Samsung Tizen e LG webOS
+Um app do Stremio feito só para TV (Samsung Tizen e LG webOS), para o controle remoto e leve o bastante para TVs antigas (o LG webOS 5 roda Chrome 68). Usa o mesmo núcleo e a mesma conta do Stremio; o que vem do fork web ([stremio-web](https://github.com/batatinhafcbatatinha-pixel/stremio-web)) entra aqui só quando é pensado para TV e não pesa.
+
+## X-Ray
+
+![X-Ray na TV: ao pausar, quem está na cena](docs/img/xray-tv.jpg)
+
+Ao pausar, mostra quem está na tela, com foto e personagem. A TV não roda modelo de rosto: o serviço local ([stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen), no PC do servidor de streaming) tira aquele quadro, acha os rostos e compara com as fotos do elenco (TVmaze nas séries, Wikidata nos filmes). Só dá nome quando tem certeza; rosto de perfil ou de quem não tem foto fica de fora. Nada roda enquanto o vídeo toca.
+
+## O que tem
+
+- **Player para o controle**: ←/→ pausam e abrem a faixa de cenas, OK vai, Voltar desfaz; números pulam para 0–90%; CH± e as teclas de faixa trocam de episódio ou canal; teclas coloridas abrem legendas (vermelho), áudio (verde) e detalhes (azul).
+- **Faixa de cenas** com 5 quadros acima da barra (precisa de um servidor de streaming com ffmpeg, como o do Stremio no PC; o servidor que vem na LG não tem).
+- **Pular abertura, recap e créditos**, com detecção pelo serviço local e marcação à mão.
+- **Legendas**: sincronização automática, atraso, idioma lembrado por título.
+- **Fontes** com etiquetas (qualidade, dublado, tamanho), ordenação e troca automática para a próxima quando uma falha.
+- **Assistir juntos**: sala no serviço local, convite com QR e código, "Entrar com código" na TV; play, pausa e posição seguem quem mexeu.
+- **Sala de cinema** (opcional, no estilo da party do Xbox 360): o filme vira a tela entre cortinas, as pessoas aparecem nas poltronas com seus avatares, reações na tecla amarela e editor "Meu avatar".
+- **Temas do web**: os 6 oficiais, Cinema, AMOLED, Shinobi, Código e Vila da Folha (animações opcionais); o tema segue a conta, e temas por link são escolhidos no celular ou PC.
+- **TV ao vivo**, busca por voz (Samsung), estatísticas e painel técnico.
 
 ## Rodar
 
@@ -10,6 +28,8 @@ pnpm start                    # http://localhost:8090, no navegador do PC
 node scripts/build-tizen.js   # pacote .wgt da Samsung (precisa do Tizen Studio)
 node scripts/build-webos.js   # pacote .ipk da LG (precisa do webOS CLI)
 ```
+
+O serviço local (stremio-subgen) é opcional: sem ele o app funciona, só sem X-Ray, Assistir juntos e detecção de abertura. Aponte o app para ele em Configurações › Serviço local, ou use o servidor de streaming do PC (o serviço é procurado no mesmo endereço, porta 7861).
 
 ## Licença
 

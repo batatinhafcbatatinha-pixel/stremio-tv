@@ -196,3 +196,13 @@
 .party_invite {
     z-index: 20;
 }
+
+// Controls up: the subtitles go above the bar instead of under it
+// (stremio-video sets their offset inline).
+.video > div {
+    transition: bottom 0.25s ease-out;
+}
+
+.raised .video > div {
+    bottom: 24% !important;
+}

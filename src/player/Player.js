@@ -34,6 +34,10 @@ import { savedAvatar, saveAvatar } from './party/avatarModel';
 import PartyTheater from './party/PartyTheater';
 import PartyInvite from './party/PartyInvite';
 import TextPrompt from '../components/TextPrompt';
+import useXray from './xray/useXray';
+import XrayPanel from './xray/XrayPanel';
+import { companionServiceUrl } from '../common/companion';
+import { streamMediaUrl } from '../common/streamMediaUrl';
 import styles from './Player.less';
 
 // Sala de cinema (Xbox 360 party style): an option of the party, off
@@ -678,6 +682,18 @@ const Player = ({ params }) => {
         setJoinPromptOpen(false);
         setRoom(room);
     };
+    // X-Ray: on pause with the controls up, who is on screen (faces, by the
+    // companion service next to the streaming server).
+    const xrayServer = server && server.selected ? server.selected.transportUrl : null;
+    const xrayActive = state.paused === true && visible && !scrubbing && menu === null && !video.error && stream !== false && !theaterActive;
+    const xrayScene = useXray({
+        active: xrayActive,
+        meta,
+        videoId: params.videoId,
+        mediaUrl: player && player.stream && player.stream.type === 'Ready' ? streamMediaUrl(player.stream.content, xrayServer) : null,
+        timeMs: state.time,
+        companionUrl: companionServiceUrl(xrayServer),
+    });
     const partyMeta = meta ? { type: meta.type, id: meta.id, videoId: params.videoId && params.videoId !== meta.id ? params.videoId : undefined } : null;
     const speedOptions = SPEEDS.map((speed) => ({ id: String(speed), label: `${speed}x`, selected: (state.playbackSpeed ?? 1) === speed }));
 
@@ -696,7 +712,7 @@ const Player = ({ params }) => {
     }, [error !== null]);
 
     return (
-        <div className={classNames(styles.player, { [styles.theater]: theaterActive })}>
+        <div className={classNames(styles.player, { [styles.theater]: theaterActive, [styles.raised]: visible && !theaterActive })}>
             <div ref={video.containerRef} className={styles.video} />
             {
                 theaterActive ?
@@ -743,6 +759,7 @@ const Player = ({ params }) => {
                     :
                     null
             }
+            <XrayPanel scene={xrayScene} visible={xrayActive} />
             <div className={classNames(styles.controls, { [styles.hidden]: !visible || error })}>
                 <div className={classNames(styles.titles, { [styles.titles_hidden]: stripTime !== null && frames.available })}>
                     <div className={styles.title}>{title}</div>
