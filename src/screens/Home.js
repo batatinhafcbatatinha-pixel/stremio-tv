@@ -11,7 +11,49 @@ import { createStore } from '../common/store';
 import { poster } from '../common/images';
 import { t } from '../common/i18n';
 import { typeName } from '../common/types';
+import useCustomLists from '../common/useCustomLists';
+import { toBoardItem } from '../common/customLists';
+import { recommend } from '../common/tasteProfile';
 import styles from './Home.less';
+
+// "Recommended for you": from the watch history (never what was already
+// watched), refreshed every few hours. Same as the web fork.
+const RECOMMENDED_KEY = 'taste.recommendations';
+const RECOMMENDED_MS = 6 * 60 * 60 * 1000;
+const cachedRecommendations = () => {
+    try {
+        const value = JSON.parse(window.localStorage.getItem(RECOMMENDED_KEY) || 'null');
+        return value && Date.now() - value.at < RECOMMENDED_MS && Array.isArray(value.items) ? value.items : null;
+    } catch (error) {
+        return null;
+    }
+};
+const useRecommendations = () => {
+    const [items, setItems] = useState(() => cachedRecommendations() || []);
+    useEffect(() => {
+        if (cachedRecommendations() !== null) return undefined;
+        let cancelled = false;
+        // After the board: the first rows come first.
+        const timer = setTimeout(() => {
+            recommend({ limit: 20 })
+                .then((result) => {
+                    if (cancelled) return;
+                    setItems(result.items);
+                    try {
+                        window.localStorage.setItem(RECOMMENDED_KEY, JSON.stringify({ at: Date.now(), items: result.items }));
+                    } catch (error) {
+                        // storage full
+                    }
+                })
+                .catch(() => null);
+        }, 4000);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, []);
+    return items;
+};
 
 const LOAD_AHEAD = 4;
 
@@ -50,19 +92,27 @@ const Home = ({ active }) => {
     const [deepestRow, setDeepestRow] = useState(0);
     const [menuItem, setMenuItem] = useState(null);
     const requested = useRef(-1);
+    const lists = useCustomLists();
+    const recommended = useRecommendations();
 
     const catalogs = board?.catalogs ?? [];
     const rows = useMemo(() => {
         const list = [];
-        const watching = Array.isArray(continueWatching?.items) ? mapOnce(continueWatching.items, fromLibrary) : [];
+        // Abandoned titles leave "Continue watching".
+        const abandoned = new Set(lists.abandoned.map((entry) => entry.id));
+        const watching = (Array.isArray(continueWatching?.items) ? mapOnce(continueWatching.items, fromLibrary) : []).filter((item) => !abandoned.has(item.id));
         if (watching.length > 0) list.push({ id: 'continue', title: t('CONTINUE_WATCHING'), items: watching });
+        ['favorites', 'rewatch'].forEach((name) => {
+            if (lists[name].length > 0) list.push({ id: `list-${name}`, title: t(`LISTS_${name.toUpperCase()}`), items: lists[name].map((entry) => fromCatalog(toBoardItem(entry))) });
+        });
+        if (recommended.length > 0) list.push({ id: 'recommended', title: t('BOARD_RECOMMENDED'), items: mapOnce(recommended, fromCatalog) });
         catalogs.forEach((catalog, index) => {
             const content = catalog.content;
             if (!content || content.type !== 'Ready' || content.content.length === 0) return;
             list.push({ id: `catalog-${catalog.addon?.transportUrl ?? ''}-${catalog.id}-${catalog.type}`, catalogIndex: index, title: `${catalog.name} · ${typeName(catalog.type)}`, items: mapOnce(content.content, fromCatalog) });
         });
         return list;
-    }, [catalogs, continueWatching]);
+    }, [catalogs, continueWatching, lists, recommended]);
 
     // Ask the core for the catalogs a few rows past the focused one.
     useEffect(() => {

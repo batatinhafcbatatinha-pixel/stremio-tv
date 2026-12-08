@@ -4,6 +4,17 @@
     left: 0;
     right: 0;
     bottom: 0;
+    overflow: hidden;
+}
+
+.scroll {
+    transition: transform var(--scroll-duration) ease-out;
+    will-change: transform;
+}
+
+.screen {
+    position: relative;
+    height: 100vh;
 }
 
 .loading {

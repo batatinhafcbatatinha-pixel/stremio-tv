@@ -232,6 +232,12 @@ const STRINGS = {
         DISCOVER_FILTER_RATING_6: "IMDb 6+",
         DISCOVER_FILTER_RATING_7: "IMDb 7+",
         DISCOVER_FILTER_RATING_8: "IMDb 8+",
+        MORE_LIKE_THIS: 'Semelhantes',
+        MORE_FROM_DIRECTOR: 'Mais de {name}',
+        BOARD_RECOMMENDED: 'Recomendado para você',
+        LISTS_FAVORITES: 'Favoritos',
+        LISTS_REWATCH: 'Assistir novamente',
+        LISTS_ABANDONED: 'Abandonei',
     },
     'en': {
         CONTINUE_WATCHING: 'Continue watching',
@@ -465,6 +471,12 @@ const STRINGS = {
         DISCOVER_FILTER_RATING_6: "IMDb 6+",
         DISCOVER_FILTER_RATING_7: "IMDb 7+",
         DISCOVER_FILTER_RATING_8: "IMDb 8+",
+        MORE_LIKE_THIS: 'More like this',
+        MORE_FROM_DIRECTOR: 'More from {name}',
+        BOARD_RECOMMENDED: 'Recommended for you',
+        LISTS_FAVORITES: 'Favourites',
+        LISTS_REWATCH: 'Watch again',
+        LISTS_ABANDONED: 'Abandoned',
     },
 };
 

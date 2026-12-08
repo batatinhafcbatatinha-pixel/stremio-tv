@@ -8,6 +8,8 @@ import { core } from '../core/core';
 import { go } from '../router';
 import { t } from '../common/i18n';
 import { imdbRating, genres as genresOf } from '../common/images';
+import { LISTS, isInList, toggle as toggleList } from '../common/customLists';
+import useCustomLists from '../common/useCustomLists';
 import styles from './ItemMenu.less';
 
 const Info = ({ item }) => {
@@ -26,6 +28,7 @@ const Info = ({ item }) => {
 };
 
 const ItemMenu = ({ item, onClose, withInfo }) => {
+    const lists = useCustomLists();
     const open = item !== null;
     if (!open) return <Overlay open={false} onClose={onClose} />;
     const links = item.deepLinks ?? {};
@@ -49,6 +52,10 @@ const ItemMenu = ({ item, onClose, withInfo }) => {
                     {watchHref ? <Button icon={'play'} label={resume ? t('RESUME') : t('PLAY')} isDefault={true} onClick={open_(watchHref)} /> : null}
                     {isSeries ? <Button icon={'episodes'} label={t('EPISODES')} onClick={open_(links.metaDetailsVideos)} /> : null}
                     {item.type !== 'other' ? <Button icon={inLibrary ? 'remove' : 'add'} label={inLibrary ? t('REMOVE_FROM_LIBRARY') : t('ADD_TO_LIBRARY')} onClick={toggleLibrary} /> : null}
+                    {item.type === 'movie' || item.type === 'series' ? LISTS.map((name) => {
+                        const inList = isInList(lists, name, item.id);
+                        return <Button key={name} icon={inList ? 'checkmark' : 'add'} label={t(`LISTS_${name.toUpperCase()}`)} onClick={() => toggleList(name, item)} navKey={`list-${name}`} />;
+                    }) : null}
                 </div>
             </div>
         </Overlay>

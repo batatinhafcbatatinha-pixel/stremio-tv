@@ -18,6 +18,9 @@ Ao pausar, mostra quem está na tela, com foto e personagem. A TV não roda mode
 - **Assistir juntos**: sala no serviço local, convite com QR e código, "Entrar com código" na TV; play, pausa e posição seguem quem mexeu.
 - **Sala de cinema** (opcional, no estilo da party do Xbox 360): o filme vira a tela entre cortinas, as pessoas aparecem nas poltronas com seus avatares, reações na tecla amarela e editor "Meu avatar".
 - **Temas do web**: os 6 oficiais, Cinema, AMOLED, Shinobi, Código e Vila da Folha (animações opcionais); o tema segue a conta, e temas por link são escolhidos no celular ou PC.
+- **Recomendado para você** a partir do que você assiste (nunca o que já viu), **Semelhantes** e **Mais do diretor** abaixo de cada título (↓).
+- **Listas** Favoritos, Assistir novamente e Abandonei, no menu de cada pôster; o que foi abandonado sai de Continuar assistindo e das recomendações.
+- **Descobrir** com filtros de ano, duração, nota IMDb e assistidos.
 - **TV ao vivo**, busca por voz (Samsung), estatísticas e painel técnico.
 
 ## Rodar

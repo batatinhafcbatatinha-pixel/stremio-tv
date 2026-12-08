@@ -8,6 +8,7 @@ import Hero from '../components/Hero';
 import { core } from '../core/core';
 import { firstPlayable, channelAddon, directStreams, playerHref } from '../common/channels';
 import Button from '../components/Button';
+import MoreLikeThis from '../components/MoreLikeThis';
 import { t } from '../common/i18n';
 import styles from './Detail.less';
 
@@ -99,12 +100,18 @@ const Detail = ({ params, query = {} }) => {
     }
     return (
         <div className={styles.detail}>
-            {
-                videoId ?
-                    <Sources meta={meta} videoId={videoId} groups={details.streams ?? []} />
-                    :
-                    hasEpisodes ? <Episodes meta={meta} libraryItem={details.libraryItem} /> : null
-            }
+            {/* The screen fills the view; similar titles wait below it (↓). */}
+            <div className={styles.scroll} data-nav-scroll={'y'} data-nav-scroll-top={''} data-nav-scroll-clamp={''}>
+                <div className={styles.screen}>
+                    {
+                        videoId ?
+                            <Sources meta={meta} videoId={videoId} groups={details.streams ?? []} />
+                            :
+                            hasEpisodes ? <Episodes meta={meta} libraryItem={details.libraryItem} /> : null
+                    }
+                </div>
+                {meta.type === 'movie' || meta.type === 'series' ? <MoreLikeThis id={id} type={meta.type} /> : null}
+            </div>
         </div>
     );
 };
