@@ -55,11 +55,19 @@ export const languageScore = (track, wanted) => {
     return lang === want ? 2 : 0;
 };
 
+// Among tracks of the same language, the ones made by people for this very
+// file, then by people for the closest release (useHumanSubtitles).
+const priority = (track) => {
+    const id = typeof track.id === 'string' ? track.id : '';
+    return id.indexOf('HUMAN_EXACT_') === 0 ? 0.2 : id.indexOf('HUMAN_') === 0 ? 0.1 : 0;
+};
+
 export const bestTrack = (tracks, wanted) => {
     let best = null;
     let bestScore = 0;
     tracks.forEach((track) => {
-        const score = languageScore(track, wanted);
+        const language = languageScore(track, wanted);
+        const score = language > 0 ? language + priority(track) : 0;
         if (score > bestScore) {
             best = track;
             bestScore = score;

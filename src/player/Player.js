@@ -38,6 +38,8 @@ import useXray from './xray/useXray';
 import XrayPanel from './xray/XrayPanel';
 import { companionServiceUrl } from '../common/companion';
 import { streamMediaUrl } from '../common/streamMediaUrl';
+import useHumanSubtitles from './useHumanSubtitles';
+import useSubtitleGeneration from './useSubtitleGeneration';
 import styles from './Player.less';
 
 // Sala de cinema (Xbox 360 party style): an option of the party, off
@@ -299,6 +301,28 @@ const Player = ({ params }) => {
         duration: state.duration,
         stream: player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null,
         serverUrl: server && server.selected ? server.selected.transportUrl : null,
+    });
+    // Subtitles made by people, from the local service (if there is one).
+    useHumanSubtitles({
+        stremioId: params.videoId || params.id || null,
+        companionUrl: companionServiceUrl(server && server.selected ? server.selected.transportUrl : null),
+        videoParams: state.videoParams,
+        addExtraSubtitlesTracks: video.addExtraSubtitlesTracks,
+        exactLabel: t('SUBTITLES_EXACT'),
+        origin: t('SUBTITLES_HUMAN'),
+    });
+    // "Gerar legenda com IA": the local service transcribes and translates.
+    const aiSubtitles = useSubtitleGeneration({
+        stream: player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null,
+        serverUrl: server && server.selected ? server.selected.transportUrl : null,
+        stremioId: params.videoId || params.id || null,
+        subtitlesLanguage: settings.subtitlesLanguage || null,
+        interfaceLanguage: settings.interfaceLanguage || null,
+        addExtraSubtitlesTracks: video.addExtraSubtitlesTracks,
+        onTrackSelected: (track) => {
+            pickedSubtitles.current = true;
+            video.setExtraSubtitlesTrack(track.id);
+        },
     });
     const sync = useSubtitleSync({
         stream: player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null,
@@ -625,7 +649,16 @@ const Player = ({ params }) => {
         : sync.result && sync.result.kind === 'delay' ? formatDelay(sync.result.delay)
         : sync.result && sync.result.kind === 'unchanged' ? t('SYNC_UNCHANGED')
         : '';
-    const subtitleActions = state.selectedExtraSubtitlesTrackId === null ? [] : [
+    const aiWorking = aiSubtitles.status === 'queued' || aiSubtitles.status === 'running';
+    const aiStatus = aiWorking ? (aiSubtitles.status === 'queued' || aiSubtitles.stage === 'queued' ? t('SUBTITLES_AI_QUEUED') : t(`SUBTITLES_AI_STAGE_${aiSubtitles.stage}`, { progress: aiSubtitles.progress }))
+        : aiSubtitles.error ? (aiSubtitles.error.indexOf('SUBTITLES_') === 0 ? t(aiSubtitles.error) : t('SUBTITLES_AI_ERROR_FAILED'))
+        : aiSubtitles.status === 'done' && !aiSubtitles.canGenerate ? t('SUBTITLES_AI_DONE')
+        : '';
+    const aiAction = aiSubtitles.available ?
+        { id: 'ai', label: t('SUBTITLES_AI_BUTTON'), value: aiStatus, busy: aiWorking, onClick: aiSubtitles.canGenerate ? aiSubtitles.generate : undefined }
+        : null;
+    const subtitleActions = state.selectedExtraSubtitlesTrackId === null ? [aiAction].filter(Boolean) : [
+        aiAction,
         sync.available ? { id: 'sync', label: t('SYNC_AUTO'), value: syncStatus, busy: sync.status === 'running', onClick: sync.run } : null,
         sync.available ? { id: 'reference', label: t('SYNC_REFERENCE'), value: sync.reference === AUDIO ? t('SYNC_AUDIO') : sync.referenceLabel, onClick: sync.cycleReference } : null,
         { id: 'delay', label: t('SUBTITLES_DELAY'), value: formatDelay(delay), onClick: () => video.setSubtitlesDelay(0), onStep: (step) => video.setSubtitlesDelay(delay + step * 100) },
