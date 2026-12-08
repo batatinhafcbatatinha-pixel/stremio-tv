@@ -18,6 +18,8 @@ const INITIAL = {
     selectedSubtitlesTrackId: null,
     extraSubtitlesTracks: [],
     selectedExtraSubtitlesTrackId: null,
+    extraSubtitlesDelay: null,
+    videoParams: null,
 };
 
 const useVideo = () => {
@@ -88,6 +90,7 @@ const useVideo = () => {
             setProp('selectedExtraSubtitlesTrackId', id);
         },
         setMuted: (muted) => setProp('muted', muted),
+        setSubtitlesDelay: (delay) => setProp('extraSubtitlesDelay', delay),
     };
 };
 

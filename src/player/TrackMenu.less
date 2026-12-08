@@ -51,12 +51,36 @@
         background-color: var(--focus-fill);
         color: var(--focus-text);
 
-        .detail {
-            color: hsla(0, 0%, 0%, 0.5);
+        .detail,
+        .value {
+            color: hsla(0, 0%, 0%, 0.55);
         }
     }
 }
 
 .selected {
     color: var(--text);
+}
+
+// Action rows (sync, reference, delay) above the tracks.
+.action {
+    justify-content: space-between;
+    color: var(--text);
+
+    .value {
+        flex: none;
+        font-size: 1.05rem;
+        color: var(--text-dim);
+        white-space: nowrap;
+    }
+}
+
+.busy .value {
+    color: var(--accent);
+}
+
+.divider {
+    height: 0.06rem;
+    margin: 0.8rem 1.2rem 1rem;
+    background-color: hsla(0, 0%, 100%, 0.12);
 }

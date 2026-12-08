@@ -13,6 +13,8 @@ import { formatTime } from './formatTime';
 import TrackMenu from './TrackMenu';
 import TechPanel from './TechPanel';
 import useSkipSegments from './useSkipSegments';
+import useSubtitleSync, { AUDIO } from './useSubtitleSync';
+import { titlePrefs, saveTitlePref, bestTrack } from '../common/trackPrefs';
 import useSeekFrames from './useSeekFrames';
 import { stripTimes, backgroundTimes, BACKGROUND_STEP } from './seekFrames';
 import { neighbourHref } from '../common/channels';
@@ -105,6 +107,13 @@ const Player = ({ params }) => {
         });
     }, [player, server]);
 
+    // The file's hash, size and name: the core asks the subtitle addons with
+    // them (some find nothing without).
+    useEffect(() => {
+        if (state.videoParams === null || state.videoParams === undefined) return;
+        core.dispatch({ action: 'Player', args: { action: 'VideoParamsChanged', args: { videoParams: state.videoParams } } }, 'player');
+    }, [state.videoParams]);
+
     // Addon subtitles, once the video is loaded.
     const addedSubtitles = useRef(null);
     useEffect(() => {
@@ -127,10 +136,15 @@ const Player = ({ params }) => {
     const pickedSubtitles = useRef(false);
     useEffect(() => {
         if (pickedSubtitles.current || state.stream === null) return;
-        const wanted = settings.subtitlesLanguage;
+        const remembered = titlePrefs(params.id).subtitles;
+        if (remembered === 'off') {
+            pickedSubtitles.current = true;
+            return;
+        }
+        const wanted = remembered || settings.subtitlesLanguage;
         if (!wanted) return;
-        const embedded = state.subtitlesTracks.find((track) => languageMatches(track.lang, wanted));
-        const extra = state.extraSubtitlesTracks.find((track) => languageMatches(track.lang, wanted));
+        const embedded = bestTrack(state.subtitlesTracks, wanted);
+        const extra = bestTrack(state.extraSubtitlesTracks, wanted);
         if (embedded) {
             pickedSubtitles.current = true;
             video.setSubtitlesTrack(embedded.id);
@@ -168,6 +182,26 @@ const Player = ({ params }) => {
 
     // Skip intro / recap, and the next episode in the credits.
     const skip = useSkipSegments(params.videoId, state.duration);
+    const sync = useSubtitleSync({
+        stream: player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null,
+        serverUrl: server && server.selected ? server.selected.transportUrl : null,
+        durationMs: state.duration,
+        tracks: state.extraSubtitlesTracks,
+        selectedId: state.selectedExtraSubtitlesTrackId,
+        addTracks: video.addExtraSubtitlesTracks,
+        selectTrack: video.setExtraSubtitlesTrack,
+        setDelay: video.setSubtitlesDelay,
+    });
+
+    // Audio language: the one chosen for this title, else the account's.
+    const pickedAudio = useRef(false);
+    useEffect(() => {
+        if (pickedAudio.current || state.audioTracks.length < 2) return;
+        pickedAudio.current = true;
+        const wanted = titlePrefs(params.id).audio || settings.audioLanguage;
+        const best = wanted ? bestTrack(state.audioTracks, wanted) : null;
+        if (best && best.id !== state.selectedAudioTrackId) video.setAudioTrack(best.id);
+    }, [state.audioTracks]);
     const [dismissed, setDismissed] = useState({});
     const [introStart, setIntroStart] = useState(null); // marking the intro by hand
     const offer = offerAt(skip.segments, state.time, nextHref !== null, dismissed);
@@ -390,14 +424,34 @@ const Player = ({ params }) => {
         if (id === null) {
             video.setSubtitlesTrack(null);
             video.setExtraSubtitlesTrack(null);
+            saveTitlePref(params.id, 'subtitles', 'off');
         } else if (id.startsWith('e:')) {
             video.setSubtitlesTrack(id.slice(2));
+            const track = state.subtitlesTracks.find((item) => item.id === id.slice(2));
+            if (track) saveTitlePref(params.id, 'subtitles', track.lang);
         } else {
             video.setExtraSubtitlesTrack(id.slice(2));
+            const track = state.extraSubtitlesTracks.find((item) => item.id === id.slice(2));
+            if (track) saveTitlePref(params.id, 'subtitles', track.lang);
         }
         pickedSubtitles.current = true;
         setMenu(null);
     };
+    // Sync and delay rows of the subtitles menu (addon subtitles only: the
+    // player applies the delay to those).
+    const delay = typeof state.extraSubtitlesDelay === 'number' ? state.extraSubtitlesDelay : 0;
+    const formatDelay = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${(Math.abs(value) / 1000).toFixed(1).replace('.', t('DECIMAL'))} s`;
+    const syncStatus = sync.status === 'running' ? `${sync.progress}%`
+        : sync.result && sync.result.error ? t(sync.result.error === 'SYNC_UNSURE' ? 'SYNC_UNSURE' : 'SYNC_FAILED')
+        : sync.result && sync.result.kind === 'rewritten' ? t('SYNC_REWRITTEN')
+        : sync.result && sync.result.kind === 'delay' ? formatDelay(sync.result.delay)
+        : sync.result && sync.result.kind === 'unchanged' ? t('SYNC_UNCHANGED')
+        : '';
+    const subtitleActions = state.selectedExtraSubtitlesTrackId === null ? [] : [
+        sync.available ? { id: 'sync', label: t('SYNC_AUTO'), value: syncStatus, busy: sync.status === 'running', onClick: sync.run } : null,
+        sync.available ? { id: 'reference', label: t('SYNC_REFERENCE'), value: sync.reference === AUDIO ? t('SYNC_AUDIO') : sync.referenceLabel, onClick: sync.cycleReference } : null,
+        { id: 'delay', label: t('SUBTITLES_DELAY'), value: formatDelay(delay), onClick: () => video.setSubtitlesDelay(0), onStep: (step) => video.setSubtitlesDelay(delay + step * 100) },
+    ].filter(Boolean);
     const audioOptions = state.audioTracks.map((track) => ({ id: track.id, label: track.label || track.lang, detail: track.lang, selected: track.id === state.selectedAudioTrackId }));
     const speedOptions = SPEEDS.map((speed) => ({ id: String(speed), label: `${speed}x`, selected: (state.playbackSpeed ?? 1) === speed }));
 
@@ -456,8 +510,13 @@ const Player = ({ params }) => {
                     </div>
                 </div>
             </div>
-            <TrackMenu open={menu === 'subtitles'} title={t('SUBTITLES')} options={subtitleOptions} onSelect={onSubtitle} onClose={closeMenu} />
-            <TrackMenu open={menu === 'audio'} title={t('AUDIO')} options={audioOptions} onSelect={(id) => { video.setAudioTrack(id); setMenu(null); }} onClose={closeMenu} />
+            <TrackMenu open={menu === 'subtitles'} title={t('SUBTITLES')} options={subtitleOptions} onSelect={onSubtitle} onClose={closeMenu} actions={subtitleActions} />
+            <TrackMenu open={menu === 'audio'} title={t('AUDIO')} options={audioOptions} onSelect={(id) => {
+                video.setAudioTrack(id);
+                const track = state.audioTracks.find((item) => item.id === id);
+                if (track) saveTitlePref(params.id, 'audio', track.lang);
+                setMenu(null);
+            }} onClose={closeMenu} />
             <TechPanel
                 open={menu === 'tech'}
                 onClose={closeMenu}
