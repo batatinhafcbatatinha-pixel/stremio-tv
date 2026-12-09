@@ -12,7 +12,8 @@
 
     .panel {
         width: 100%;
-        padding: 0 var(--page-x) 5rem;
+        // Past the side bar, where the screen's own content starts.
+        padding: 0 var(--page-x) 5rem calc(var(--content-left, 0px) + var(--page-x));
     }
 }
 

@@ -1,7 +1,7 @@
 // The screens. Home stays mounted under the others, and so does the last
 // side bar screen under a title and the player, so going back is instant and
 // lands where focus was.
-import React, { Suspense, useCallback, useEffect, useRef, useState } from 'react';
+import React, { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import classNames from 'classnames';
 import Home from './screens/Home';
 import Search from './screens/Search';
@@ -26,7 +26,7 @@ import navigation from './nav/navigation';
 import useModelState from './core/useModelState';
 import { MAIN_ROUTES, replace, useRoute } from './router';
 import { exitApp } from './common/platform';
-import { setLanguage, t } from './common/i18n';
+import { isPortuguese, setLanguage, t } from './common/i18n';
 import { followAccountTheme } from './common/themes';
 import { savePendingParty } from './player/party/watchParty';
 import { useLiveTvAddon } from './common/liveTvAddon';
@@ -67,7 +67,20 @@ const App = () => {
     }, [route]);
 
     const language = ctx?.profile?.settings?.interfaceLanguage;
-    useEffect(() => setLanguage(language), [language]);
+    // Before the screens render, and they are mounted again when it changes
+    // (key below): memoized rows and menus would keep the old texts.
+    setLanguage(language);
+    const languageKey = isPortuguese() ? 'pt' : 'en';
+    const shownLanguage = useRef(languageKey);
+    const placeBefore = useRef(null);
+    if (shownLanguage.current !== languageKey) {
+        shownLanguage.current = languageKey;
+        placeBefore.current = navigation.place();
+    }
+    useLayoutEffect(() => {
+        if (placeBefore.current) navigation.focusPlace(placeBefore.current);
+        placeBefore.current = null;
+    }, [languageKey]);
 
     // The theme follows the account (chosen here, on a phone or on a PC).
     const settingsLoaded = Boolean(ctx && ctx.profile && ctx.profile.settings);
@@ -110,33 +123,37 @@ const App = () => {
     const detailParams = route.name === 'detail' ? route.params : (route.name === 'player' ? lastDetail : null);
     return (
         <div className={classNames(styles.app, { [styles.withSidebar]: isMain })}>
-            <ThemeScene hidden={route.name === 'player'} className={styles.scene} />
-            {/* Home stays mounted, hidden under the others: the screens are
-                see-through, so the theme's background and scene show. */}
-            <div className={styles.home} hidden={route.name !== 'home'}>
-                <ErrorBoundary resetKey={route.path}><Home active={route.name === 'home'} /></ErrorBoundary>
-            </div>
-            {
-                base ?
-                    <div key={base.name} className={styles.screen} hidden={route.name !== base.name}>
-                        <ErrorBoundary resetKey={route.path}><MainScreen route={base} active={route.name === base.name} ctx={ctx} user={user} /></ErrorBoundary>
-                    </div>
-                    :
-                    null
-            }
-            {isMain ? <Sidebar route={route.name} user={user} language={language} /> : null}
-            {
-                detailParams ?
-                    <div className={styles.screen} hidden={route.name !== 'detail'}>
-                        <ErrorBoundary resetKey={route.path}><Detail params={detailParams} query={route.name === 'detail' ? route.query : {}} /></ErrorBoundary>
-                    </div>
-                    :
-                    null
-            }
-            {route.name === 'player' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Suspense fallback={null}><Player key={route.path} params={route.params} /></Suspense></ErrorBoundary></div> : null}
-            {route.name === 'stats' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Stats /></ErrorBoundary></div> : null}
-            {route.name === 'intro' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Login onDone={loggedIn} /></ErrorBoundary></div> : null}
-            <Dialog open={askExit} title={t('EXIT_QUESTION')} confirm={t('EXIT')} cancel={t('CANCEL')} onConfirm={exitApp} onCancel={closeExit} />
+            <React.Fragment key={languageKey}>
+                <ThemeScene hidden={route.name === 'player'} className={styles.scene} />
+                {/* Home stays mounted, hidden under the others: the screens are
+                    see-through, so the theme's background and scene show. */}
+                <div className={styles.home} hidden={route.name !== 'home'}>
+                    <ErrorBoundary resetKey={route.path}><Home active={route.name === 'home'} /></ErrorBoundary>
+                </div>
+                {
+                    base ?
+                        <div key={base.name} className={styles.screen} hidden={route.name !== base.name}>
+                            <ErrorBoundary resetKey={route.path}><MainScreen route={base} active={route.name === base.name} ctx={ctx} user={user} /></ErrorBoundary>
+                        </div>
+                        :
+                        null
+                }
+                {isMain ? <Sidebar route={route.name} user={user} language={language} /> : null}
+                {
+                    detailParams ?
+                        <div className={styles.screen} hidden={route.name !== 'detail'}>
+                            <ErrorBoundary resetKey={route.path}><Detail params={detailParams} query={route.name === 'detail' ? route.query : {}} /></ErrorBoundary>
+                        </div>
+                        :
+                        null
+                }
+                {route.name === 'player' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Suspense fallback={null}><Player key={route.path} params={route.params} /></Suspense></ErrorBoundary></div> : null}
+                {route.name === 'stats' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Stats /></ErrorBoundary></div> : null}
+                {route.name === 'intro' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Login onDone={loggedIn} /></ErrorBoundary></div> : null}
+                <Dialog open={askExit} title={t('EXIT_QUESTION')} confirm={t('EXIT')} cancel={t('CANCEL')} onConfirm={exitApp} onCancel={closeExit} />
+            </React.Fragment>
+            {/* Overlays (menus, pickers, prompts) open here, over the side bar. */}
+            <div id={'overlays'} />
         </div>
     );
 };

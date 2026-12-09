@@ -346,6 +346,23 @@ const createNavigation = () => {
             const area = document.querySelector(`[data-nav="${id}"]`);
             if (area) focusArea(area);
         },
+        // Where focus is, [area id, item key], to land there again once the
+        // screen is mounted anew (the language changed).
+        place() {
+            if (!current || !current.isConnected) return null;
+            const area = areaOf(current);
+            return area ? [area.getAttribute('data-nav'), keyOf(current, area)] : null;
+        },
+        focusPlace(place) {
+            if (!place) return false;
+            const area = areas().find((candidate) => candidate.getAttribute('data-nav') === place[0]);
+            const item = area ? findByKey(area, place[1]) : null;
+            if (!item) return false;
+            // The areas that just appeared do not take focus away from it.
+            Array.prototype.forEach.call(scope().querySelectorAll('[data-nav-autofocus]'), (candidate) => seenAutofocus.add(candidate));
+            focus(item);
+            return true;
+        },
         forget(id) {
             memory.delete(id);
         },
