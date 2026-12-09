@@ -32,6 +32,21 @@ node scripts/build-tizen.js   # pacote .wgt da Samsung (precisa do Tizen Studio)
 node scripts/build-webos.js   # pacote .ipk da LG (precisa do webOS CLI)
 ```
 
+Os pacotes de TV usam `core-legacy/`, já versionado aqui: é o núcleo oficial (`@stremio/stremio-core-web` 0.68.0, sem mudança no código Rust) compilado de novo para navegadores de TV antigos. O pacote publicado usa WebAssembly reference types (`externref`), que só existem a partir do Chrome 96; a LG webOS 22-23 (Chrome 94) para em "invalid value type 'externref'", e a webOS 5 (Chrome 68) só entende WebAssembly 1.0. Para gerar e testar a TV não é preciso Rust.
+
+Só é preciso refazer o `core-legacy/` quando a versão do `@stremio/stremio-core-web` no `package.json` mudar:
+
+```
+# no checkout do stremio-core, na tag da versão instalada (stremio-core-web-v<versão>)
+cd stremio-core-web
+RUSTFLAGS="-C target-cpu=mvp -C target-feature=+mutable-globals,+nontrapping-fptoint,+bulk-memory,+multivalue,+sign-ext"   cargo build --release --target wasm32-unknown-unknown   # Rust do rust-toolchain.toml dele
+
+# aqui
+node scripts/build-core-legacy.js <caminho do stremio-core>
+```
+
+Precisa do `wasm-bindgen-cli` na mesma versão do pacote publicado e do `wasm-opt` (binaryen) no PATH ou em `WASM_OPT=<caminho>`. Sem o `wasm-opt`, o núcleo só roda do Chrome 75 em diante (não pega a webOS 5).
+
 O serviço local (stremio-subgen) é opcional: sem ele o app funciona, só sem X-Ray, Assistir juntos, legendas feitas por pessoas e por IA e detecção de abertura. Aponte o app para ele em Configurações › Serviço local, ou use o servidor de streaming do PC (o serviço é procurado no mesmo endereço, porta 7861).
 
 ## Licença
