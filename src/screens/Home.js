@@ -91,7 +91,6 @@ const Home = ({ active }) => {
     const board = useModelState({ model: 'board', action: BOARD_LOAD, deps: ['ctx'], initial: { catalogs: [] } });
     const continueWatching = useModelState({ model: 'continue_watching_preview', initial: { items: [] } });
     const [focusedRow, setFocusedRow] = useState(0);
-    const [deepestRow, setDeepestRow] = useState(0);
     const [menuItem, setMenuItem] = useState(null);
     const requested = useRef(-1);
     const lists = useCustomLists();
@@ -133,7 +132,6 @@ const Home = ({ active }) => {
     const onFocusItem = useCallback((item, index, rowIndex) => {
         focused.set(item);
         setFocusedRow(rowIndex);
-        setDeepestRow((current) => Math.max(current, rowIndex));
     }, []);
 
     const closeMenu = useCallback(() => setMenuItem(null), []);
@@ -159,7 +157,7 @@ const Home = ({ active }) => {
                             rowIndex={index}
                             title={row.title}
                             items={row.items}
-                            near={index <= Math.max(deepestRow, focusedRow) + 3}
+                            near={index >= focusedRow - 1 && index <= focusedRow + 2}
                             isDefault={index === 0}
                             onFocusItem={onFocusItem}
                             onOpen={setMenuItem}

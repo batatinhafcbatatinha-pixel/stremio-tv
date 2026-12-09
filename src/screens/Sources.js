@@ -1,7 +1,7 @@
 // The sources of a movie or an episode: chips per addon, a sort, one row of
 // sources with what each one is (4K, HDR, codec, size...). Enter plays; the
 // ones after it in the list wait as fallbacks if it fails.
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Chips from '../components/Chips';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -17,6 +17,11 @@ import styles from './Sources.less';
 const ALL = 'all';
 const SORT_KEY = 'tv.sourcesSort';
 const SORTS = ['recommended', 'addon', 'quality', 'compatibility', 'size', 'audio'];
+// A popular movie has hundreds of sources (791 for one on Torrentio): only
+// the cards up to a little past the focused one are in the page, so the
+// screen opens and moves at once on the TV.
+const INITIAL = 12;
+const AHEAD = 10;
 
 const savedSort = () => {
     try {
@@ -40,8 +45,10 @@ const Sources = ({ meta, videoId, groups }) => {
     const [addon, setAddon] = useState(ALL);
     const [sort, setSort] = useState(savedSort);
     const [picking, setPicking] = useState(false);
-    const ready = groups.filter((group) => group.content?.type === 'Ready' && group.content.content.length > 0);
+    const ready = useMemo(() => groups.filter((group) => group.content?.type === 'Ready' && group.content.content.length > 0), [groups]);
     const loading = groups.some((group) => group.content?.type === 'Loading');
+    const [count, setCount] = useState(INITIAL);
+    const rowRef = useRef(null);
     const streams = useMemo(() => {
         const entries = ready
             .filter((group) => addon === ALL || group.addon.transportUrl === addon)
@@ -81,6 +88,18 @@ const Sources = ({ meta, videoId, groups }) => {
     const heroItem = { ...meta, description: video?.overview || meta.description };
     const chips = [{ value: ALL, label: t('ALL') }].concat(ready.map((group) => ({ value: group.addon.transportUrl, label: `${group.addon.manifest.name}  ${group.content.content.length}` })));
     const lastUsed = streams.findIndex((entry) => entry.stream.lastUsed === true);
+    const shown = Math.max(count, lastUsed + AHEAD);
+    const hasStreams = streams.length > 0;
+    useLayoutEffect(() => {
+        const element = rowRef.current;
+        if (!element) return undefined;
+        const onFocus = (event) => {
+            const index = Number(event.target.getAttribute('data-index'));
+            if (!Number.isNaN(index)) setCount((current) => Math.max(current, index + AHEAD));
+        };
+        element.addEventListener('navfocus', onFocus);
+        return () => element.removeEventListener('navfocus', onFocus);
+    }, [hasStreams]);
     const sortLabel = (value) => t(`SOURCES_SORT_${value.toUpperCase()}`);
 
     return (
@@ -100,9 +119,9 @@ const Sources = ({ meta, videoId, groups }) => {
             </div>
             {
                 streams.length > 0 ?
-                    <div className={styles.row} data-nav={'sources'} data-nav-autofocus={''} data-nav-throttle={'160'}>
+                    <div ref={rowRef} className={styles.row} data-nav={'sources'} data-nav-autofocus={''} data-nav-throttle={'160'}>
                         <div className={styles.track} data-nav-scroll={'x'}>
-                            {streams.map((entry, index) => (
+                            {streams.slice(0, shown).map((entry, index) => (
                                 <Card
                                     key={`${entry.addonName}-${entry.stream.infoHash ?? entry.stream.url ?? ''}-${entry.stream.fileIdx ?? ''}-${index}`}
                                     index={index}

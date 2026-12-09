@@ -75,15 +75,19 @@ const requestBitmap = (url, width, height, anchorTop) => {
 
 // A canvas ref and the state of its picture: the canvas shows `url` covering
 // its own box once the worker is done. `failed` asks the caller for a fallback.
+// The TVs draw the interface at 1920x1080 and scale it to the panel, though
+// the LG reports a devicePixelRatio of 2: a picture at 2x would be 4 times the
+// pixels to keep and composite for nothing.
+const RATIO = 1;
+
 export const useWorkerImage = (url, { anchorTop = false } = {}) => {
     const canvas = useRef(null);
     const [state, setState] = useState({ url: null, shown: false, failed: false });
     useLayoutEffect(() => {
         const element = canvas.current;
         if (!url || !element) return undefined;
-        const ratio = window.devicePixelRatio || 1;
-        const width = Math.round(element.clientWidth * ratio);
-        const height = Math.round(element.clientHeight * ratio);
+        const width = Math.round(element.clientWidth * RATIO);
+        const height = Math.round(element.clientHeight * RATIO);
         if (width === 0 || height === 0) return undefined;
         const request = requestBitmap(url, width, height, anchorTop);
         let alive = true;

@@ -1,15 +1,22 @@
 // One horizontal row of posters. Only the posters up to a little past the
-// focused one exist in the page; the row grows as focus moves right.
+// focused one exist in the page; the row grows as focus moves right. Only
+// the ones around the focus keep their picture: each picture is a canvas,
+// and on the LG every canvas is a layer of its own that the TV composites
+// on every frame (105 of them on the home after a few rows: 0.3-1 s per key).
 import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import Poster from './Poster';
 import styles from './Row.less';
 
 const AHEAD = 10;
 const INITIAL = 12;
+// Pictures kept around the focused poster (about 8 fit on screen).
+const IMAGES_BEHIND = 2;
+const IMAGES_AHEAD = 10;
 
 const Row = ({ id, rowIndex, title, items, near, isDefault, onFocusItem, onOpen }) => {
     const ref = useRef(null);
     const [count, setCount] = useState(INITIAL);
+    const [focus, setFocus] = useState(0);
     const itemsRef = useRef(items);
     itemsRef.current = items;
 
@@ -19,6 +26,7 @@ const Row = ({ id, rowIndex, title, items, near, isDefault, onFocusItem, onOpen 
             const index = Number(event.target.getAttribute('data-index'));
             if (Number.isNaN(index)) return;
             setCount((current) => Math.max(current, index + AHEAD));
+            setFocus(index);
             if (onFocusItem) onFocusItem(itemsRef.current[index], index, rowIndex);
         };
         element.addEventListener('navfocus', onFocus);
@@ -37,7 +45,7 @@ const Row = ({ id, rowIndex, title, items, near, isDefault, onFocusItem, onOpen 
             <div className={styles.viewport}>
                 <div className={styles.track} data-nav-scroll={'x'}>
                     {items.slice(0, count).map((item, index) => (
-                        <Poster key={`${item.id}-${index}`} index={index} item={item} shape={shape} showImage={near} onClick={onClick} />
+                        <Poster key={`${item.id}-${index}`} index={index} item={item} shape={shape} showImage={near && index >= focus - IMAGES_BEHIND && index <= focus + IMAGES_AHEAD} onClick={onClick} />
                     ))}
                 </div>
             </div>

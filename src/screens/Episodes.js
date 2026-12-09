@@ -9,6 +9,9 @@ import { t } from '../common/i18n';
 import styles from './Episodes.less';
 
 const IMAGES_AHEAD = 8;
+// Only the cards up to a little past the focus are in the page (an anime can
+// have a thousand episodes in one season).
+const CARDS_AHEAD = 16;
 const seasonById = new Map();
 
 const seasonLabel = (season) => (season === 0 ? t('SPECIALS') : `${t('SEASON')} ${season}`);
@@ -33,6 +36,7 @@ const Episodes = ({ meta, libraryItem }) => {
         .filter((video) => (typeof video.season === 'number' ? video.season : 0) === season)
         .sort((a, b) => (a.episode ?? 0) - (b.episode ?? 0)), [videos, season]);
     const [focusedIndex, setFocusedIndex] = useState(0);
+    const [deepest, setDeepest] = useState(0);
     const rowRef = useRef(null);
     const episodesRef = useRef(episodes);
     episodesRef.current = episodes;
@@ -41,7 +45,9 @@ const Episodes = ({ meta, libraryItem }) => {
         const element = rowRef.current;
         const onFocus = (event) => {
             const index = Number(event.target.getAttribute('data-index'));
-            if (!Number.isNaN(index)) setFocusedIndex(index);
+            if (Number.isNaN(index)) return;
+            setFocusedIndex(index);
+            setDeepest((current) => Math.max(current, index));
         };
         element.addEventListener('navfocus', onFocus);
         return () => element.removeEventListener('navfocus', onFocus);
@@ -53,7 +59,9 @@ const Episodes = ({ meta, libraryItem }) => {
     }, []);
 
     const focusedVideo = episodes[focusedIndex] ?? episodes[0] ?? null;
-    const defaultId = episodes.some((video) => video.id === lastWatched) ? lastWatched : episodes[0]?.id;
+    const defaultIndex = Math.max(0, episodes.findIndex((video) => video.id === lastWatched));
+    const defaultId = episodes[defaultIndex]?.id;
+    const shown = Math.max(deepest, defaultIndex) + CARDS_AHEAD;
     const kicker = focusedVideo ? `${seasonLabel(season)}  ·  ${t('EPISODE_SHORT')} ${focusedVideo.episode ?? ''}${focusedVideo.title ? `  ·  ${focusedVideo.title}` : ''}` : null;
     const heroItem = { ...meta, description: focusedVideo?.overview || meta.description };
 
@@ -71,7 +79,7 @@ const Episodes = ({ meta, libraryItem }) => {
             }
             <div ref={rowRef} className={styles.row} data-nav={'episodes'} data-nav-autofocus={''} data-nav-throttle={'160'}>
                 <div className={styles.track} data-nav-scroll={'x'}>
-                    {episodes.map((video, index) => (
+                    {episodes.slice(0, shown).map((video, index) => (
                         <Card
                             key={video.id}
                             index={index}
