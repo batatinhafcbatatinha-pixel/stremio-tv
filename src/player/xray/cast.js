@@ -3,7 +3,8 @@
 // Wikidata for movies. Cinemeta only has the actors' names. Port of the web
 // fork's src/common/xray/cast.ts.
 
-const CACHE_PREFIX = 'xray.cast.';
+// v2: casts kept before the 'mul' labels lack those actors.
+const CACHE_PREFIX = 'xray.cast2.';
 const CACHE_DAYS = 7;
 const MAX_CAST = 30;
 
@@ -59,7 +60,9 @@ const seriesCast = async (imdbId, season, episode) => {
 };
 
 // Character names in the language being heard: Portuguese for the dub,
-// otherwise English.
+// otherwise English. Wikidata now keeps many people's names only as the
+// multilingual label ('mul'): without it Hugo Weaving was a bare Q42204 and
+// left out of The Matrix.
 const movieCast = async (imdbId, billing, dubbed) => {
     const query = `SELECT ?actor ?actorLabel ?roleLabel ?image WHERE {
         ?film wdt:P345 "${imdbId.replace(/[^a-z0-9]/gi, '')}" .
@@ -67,7 +70,7 @@ const movieCast = async (imdbId, billing, dubbed) => {
         UNION { ?film p:P725 ?statement . ?statement ps:P725 ?actor . }
         OPTIONAL { ?statement pq:P453 ?role . }
         OPTIONAL { ?actor wdt:P18 ?image . }
-        SERVICE wikibase:label { bd:serviceParam wikibase:language "${dubbed ? 'pt-br,pt,en' : 'en,pt'}". }
+        SERVICE wikibase:label { bd:serviceParam wikibase:language "${dubbed ? 'pt-br,pt,mul,en' : 'en,mul,pt'}". }
     }`;
     const data = await getJson(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, {
         headers: { accept: 'application/sparql-results+json' },

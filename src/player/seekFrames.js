@@ -4,7 +4,9 @@
 // Servers without ffmpeg (the one inside LG TVs) answer 500: the strip then
 // turns itself off and only the time shows.
 
-export const BUCKET_MS = 5000;
+// A frame stands for this much video: the strip shows the scene at most a
+// second off.
+export const BUCKET_MS = 2000;
 
 const isHttpUrl = (value) => typeof value === 'string' && /^https?:\/\//i.test(value);
 

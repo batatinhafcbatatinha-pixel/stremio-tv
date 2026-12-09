@@ -40,7 +40,7 @@ describe('seek frames', () => {
     });
     it('fetches ahead first in the background', () => {
         expect(backgroundTimes(130000, 300000)).toEqual([180000, 240000, 120000, 60000, 0]);
-        expect(toBucket(12345)).toBe(10000);
+        expect(toBucket(12345)).toBe(12000);
     });
 });
 

@@ -1,4 +1,4 @@
-// Loads seek strip frames one at a time (latest wanted first), downscaled
+// Loads seek strip frames two at a time (latest wanted first), downscaled
 // and cached. After a few failures in a row it stops trying.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { frameUrlFactory, toBucket, BUCKET_MS } from './seekFrames';
@@ -7,6 +7,10 @@ const WIDTH = 384;
 const MAX_CACHE = 120;
 const MAX_FAILURES = 3;
 const TIMEOUT = 20000;
+// Two at once: each takes seconds of ffmpeg on the server.
+const PARALLEL = 2;
+// While a scene's own frame loads, a frame at most this far from it stands in.
+const NEAR = 15001;
 
 const loadImage = (src) => new Promise((resolve, reject) => {
     const image = new Image();
@@ -61,17 +65,17 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
     const [failed, setFailed] = useState(false);
     const [, setVersion] = useState(0);
     const cache = useRef(new Map());
-    const busy = useRef(false);
+    const busy = useRef(new Set());
     const failures = useRef(0);
     const wantedRef = useRef([]);
     wantedRef.current = wanted.filter((time) => typeof time === 'number').map(toBucket);
 
     const pump = useRef(null);
     pump.current = () => {
-        if (build === null || failed || busy.current) return;
-        const bucket = wantedRef.current.find((value) => !cache.current.has(value));
+        if (build === null || failed || busy.current.size >= PARALLEL) return;
+        const bucket = wantedRef.current.find((value) => !cache.current.has(value) && !busy.current.has(value));
         if (bucket === undefined) return;
-        busy.current = true;
+        busy.current.add(bucket);
         fetchFrame(build(Math.round((bucket + BUCKET_MS / 2) / 1000)))
             .then((src) => {
                 failures.current = 0;
@@ -88,9 +92,10 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
                 else cache.current.set(bucket, null); // do not ask for this one again
             })
             .then(() => {
-                busy.current = false;
+                busy.current.delete(bucket);
                 pump.current();
             });
+        pump.current();
     };
 
     const key = wantedRef.current.join(',');
@@ -114,7 +119,7 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
         const bucket = toBucket(time);
         if (cache.current.get(bucket)) return cache.current.get(bucket);
         let best = null;
-        let distance = 30001; // half the background step
+        let distance = NEAR;
         cache.current.forEach((src, other) => {
             if (src && Math.abs(other - bucket) < distance) {
                 best = src;

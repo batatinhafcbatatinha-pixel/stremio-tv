@@ -20,8 +20,6 @@ import useSeekFrames from './useSeekFrames';
 import { backgroundTimes, BACKGROUND_STEP } from './seekFrames';
 import { STRIP_OFFSETS } from './SeekStrip';
 
-// Without OK, the jump happens by itself this long after the last arrow.
-const SCRUB_AUTO_CONFIRM = 2000;
 import { neighbourHref } from '../common/channels';
 import { offerAt } from './skipSegments';
 import Button from '../components/Button';
@@ -399,9 +397,9 @@ const Player = ({ params }) => {
     }, [state.paused]);
     useEffect(() => () => clearTimeout(hideTimer.current), []);
 
-    // Seeking (Netflix style): the first left/right pauses the video and
-    // opens the scene strip, which stays while the position is chosen. OK
-    // plays from there; Back goes back to where it was.
+    // Seeking (Netflix style): the first left/right, pressed or held, pauses
+    // the video and opens the scene strip, which stays until OK plays from
+    // the chosen point or Back goes back to where it was.
     const [pendingTime, setPendingTime] = useState(null);
     const seekTimer = useRef(null);
     const repeats = useRef(0);
@@ -460,14 +458,6 @@ const Player = ({ params }) => {
         startScrub();
         moveTo((pendingRef.current ?? timeRef.current ?? 0) + direction * seekStep(repeats.current, seekBase));
     }, [startScrub, moveTo, seekBase]);
-    useEffect(() => {
-        if (!scrubbing || pendingTime === null) return undefined;
-        const timer = setTimeout(() => {
-            commitSeek();
-            show();
-        }, SCRUB_AUTO_CONFIRM);
-        return () => clearTimeout(timer);
-    }, [scrubbing, pendingTime]);
     useEffect(() => () => clearTimeout(seekTimer.current), []);
 
     // Scene strip while choosing (when the streaming server can cut frames):
@@ -596,8 +586,11 @@ const Player = ({ params }) => {
             show();
             return true;
         }
+        // OK on the time bar: play from the chosen point, or play/pause (a
+        // seek by itself leaves the video paused there).
         if (key === 'enter' && current && current.hasAttribute('data-seek-bar')) {
-            commitSeek();
+            if (scrubRef.current !== null) commitSeek();
+            else togglePaused();
             return true;
         }
         if (key === 'back') {
