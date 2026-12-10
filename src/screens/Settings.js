@@ -4,6 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import classNames from 'classnames';
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
+import { readVideoWidth, saveVideoWidth, widthOptions } from '../common/videoWidth';
 import Picker from '../components/Picker';
 import { detectCapabilities } from '../common/sourceIntelligence';
 import Icon from '../components/Icon';
@@ -111,9 +112,13 @@ const Settings = ({ active, ctx }) => {
 
     const update = (changes) => core.dispatch({ action: 'Ctx', args: { action: 'UpdateSettings', args: { ...settings, ...changes } } });
     const choose = (key, title, options) => () => setPicker({ key, title, options, selected: SAME_LANGUAGE[settings[key]] && key === 'interfaceLanguage' ? SAME_LANGUAGE[settings[key]] : settings[key] });
+    const widths = widthOptions(t);
+    const width = readVideoWidth();
     const onPick = (value) => {
         if (picker.key === 'theme') {
             setTheme(value);
+        } else if (picker.key === 'videoWidth') {
+            saveVideoWidth(value);
         } else {
             update({ [picker.key]: value });
         }
@@ -166,6 +171,7 @@ const Settings = ({ active, ctx }) => {
                         <Row navKey={'language'} label={t('LANGUAGE')} value={labelOf(INTERFACE_LANGUAGES, settings.interfaceLanguage)} onClick={choose('interfaceLanguage', t('LANGUAGE'), INTERFACE_LANGUAGES)} />
                     </Section>
                     <Section id={'settings-playback'} title={t('PLAYBACK')}>
+                        <Row navKey={'videoWidth'} label={t('MAX_VIDEO_WIDTH')} value={labelOf(widths, width)} onClick={() => setPicker({ key: 'videoWidth', title: t('MAX_VIDEO_WIDTH'), options: widths, selected: width })} />
                         <Row navKey={'binge'} label={t('AUTOPLAY_NEXT')} toggle={settings.bingeWatching} onClick={() => update({ bingeWatching: !settings.bingeWatching })} />
                         <Row navKey={'seek-step'} label={t('SEEK_STEP')} value={labelOf(SEEK_STEPS, settings.seekTimeDuration)} onClick={choose('seekTimeDuration', t('SEEK_STEP'), SEEK_STEPS)} />
                         <Row navKey={'audio'} label={t('AUDIO_LANGUAGE')} value={labelOf(MEDIA_LANGUAGES, settings.audioLanguage)} onClick={choose('audioLanguage', t('AUDIO_LANGUAGE'), MEDIA_LANGUAGES)} />

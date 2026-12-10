@@ -2,6 +2,7 @@
 // top, the time bar, then subtitles, audio, speed and episodes below.
 // With the controls hidden, left/right seek at once and OK pauses; Back
 // hides the controls, then leaves.
+import { playbackWidth } from '../common/videoWidth';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import classNames from 'classnames';
 import useModelState from '../core/useModelState';
@@ -212,6 +213,7 @@ const Player = ({ params }) => {
             stream: { ...player.stream.content, subtitles: [] },
             autoplay: true,
             time: resumeAt,
+            maxWidth: playbackWidth(),
             forceTranscoding: false,
             maxAudioChannels: settings.surroundSound ? 32 : 2,
             hardwareDecoding: true,

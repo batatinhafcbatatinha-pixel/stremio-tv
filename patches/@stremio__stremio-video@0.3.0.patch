@@ -39,7 +39,7 @@ index 86f080d..f62a585 100644
                  } else {
                      onError(Object.assign({}, ERROR.UNSUPPORTED_STREAM, {
 diff --git a/src/ShellVideo/ShellVideo.js b/src/ShellVideo/ShellVideo.js
-index 32f54ac94c9a06000cc0ede9bd5ce68de31da3bf..ebace45fb6578e079e7f4f52a3eabef3a3a9c836 100644
+index 32f54ac..ebace45 100644
 --- a/src/ShellVideo/ShellVideo.js
 +++ b/src/ShellVideo/ShellVideo.js
 @@ -320,9 +320,10 @@ function ShellVideo(options) {
@@ -80,7 +80,7 @@ index 32f54ac94c9a06000cc0ede9bd5ce68de31da3bf..ebace45fb6578e079e7f4f52a3eabef3
          'propValue',
          'propChanged',
 diff --git a/src/TizenVideo/TizenVideo.js b/src/TizenVideo/TizenVideo.js
-index b1d9746c1a2d9656a114df18a36d1f329f2453e1..4202fb3264fe526ddac82f76ddd4c502f71384bf 100644
+index b1d9746..4202fb3 100644
 --- a/src/TizenVideo/TizenVideo.js
 +++ b/src/TizenVideo/TizenVideo.js
 @@ -115,6 +115,15 @@ function TizenVideo(options) {
@@ -126,7 +126,7 @@ index b1d9746c1a2d9656a114df18a36d1f329f2453e1..4202fb3264fe526ddac82f76ddd4c502
                      if (stream !== commandArgs.stream) {
                          return;
 diff --git a/src/WebOsVideo/WebOsVideo.js b/src/WebOsVideo/WebOsVideo.js
-index d4999aefd5aa6f8edd267061bac32a0bc8117288..7d972035ed68857084edc5fad02a6155dde7268d 100644
+index d4999ae..7d97203 100644
 --- a/src/WebOsVideo/WebOsVideo.js
 +++ b/src/WebOsVideo/WebOsVideo.js
 @@ -262,6 +262,8 @@ function WebOsVideo(options) {
@@ -156,7 +156,7 @@ index d4999aefd5aa6f8edd267061bac32a0bc8117288..7d972035ed68857084edc5fad02a6155
  
                      onPropChanged('stream');
 diff --git a/src/tracksData.js b/src/tracksData.js
-index 08db7fe620e7dea5db6d8c6764ce1c19303d9f1b..8d3b7f22f86fdf7e28f7b668689a5e01f57f36a8 100644
+index 08db7fe..8d3b7f2 100644
 --- a/src/tracksData.js
 +++ b/src/tracksData.js
 @@ -1,5 +1,8 @@
@@ -170,11 +170,121 @@ index 08db7fe620e7dea5db6d8c6764ce1c19303d9f1b..8d3b7f22f86fdf7e28f7b668689a5e01
          return resp.json();
      }).then(function(tracks) {
          var audioTracks = tracks.filter(function(el) { return (el || {}).type === 'audio'; });
+diff --git a/src/withStreamingServer/maxVideoWidth.js b/src/withStreamingServer/maxVideoWidth.js
+new file mode 100644
+index 0000000..5f36807
+--- /dev/null
++++ b/src/withStreamingServer/maxVideoWidth.js
+@@ -0,0 +1,96 @@
++// The width a video should be converted down to before it plays, or null to
++// play it as it is.
++//
++// commandArgs.maxWidth:
++//  - a number: the user's limit in pixels (old device, weak Wi-Fi), e.g. 1920
++//  - 'auto': only when the device says it cannot decode the video smoothly
++//    (Media Capabilities API); then 1920. Never below 1080p on its own.
++//  - null / undefined: no limit (the default)
++//
++// The streaming server does the conversion (/hlsv2 with maxWidth), so this
++// costs the device nothing; the server's machine encodes, with its hardware
++// encoder when it has one.
++
++var AUTO_WIDTH = 1920;
++// A video up to this much wider than the limit plays as it is (1920 vs 2000,
++// cropped scopes...): converting would cost more than it gains.
++var TOLERANCE = 1.05;
++
++var CONTENT_TYPES = {
++    h264: 'video/mp4; codecs="avc1.640033"',
++    hevc: 'video/mp4; codecs="hvc1.2.4.L153.B0"',
++    h265: 'video/mp4; codecs="hvc1.2.4.L153.B0"',
++    vp9: 'video/webm; codecs="vp09.02.51.10"',
++    av1: 'video/mp4; codecs="av01.0.12M.10"'
++};
++
++function wanted(maxWidth) {
++    return maxWidth === 'auto' || (typeof maxWidth === 'number' && isFinite(maxWidth) && maxWidth > 0);
++}
++
++function videoStream(probe) {
++    if (!probe || !Array.isArray(probe.streams) || (probe.format && probe.format.name === 'hls')) {
++        return null;
++    }
++
++    return probe.streams.filter(function(stream) {
++        return stream.track === 'video' && typeof stream.width === 'number' && stream.width > 0;
++    })[0] || null;
++}
++
++// true / false, or null when the device cannot tell.
++function decodesSmoothly(stream) {
++    var contentType = CONTENT_TYPES[stream.codec];
++    if (!contentType || typeof navigator === 'undefined' || !navigator.mediaCapabilities || typeof navigator.mediaCapabilities.decodingInfo !== 'function') {
++        return Promise.resolve(null);
++    }
++
++    var height = typeof stream.height === 'number' && stream.height > 0 ? stream.height : Math.round(stream.width * 9 / 16);
++    var frameRate = typeof stream.frameRate === 'number' && isFinite(stream.frameRate) && stream.frameRate > 0 ? stream.frameRate : 24;
++    return navigator.mediaCapabilities.decodingInfo({
++        type: 'file',
++        video: {
++            contentType: contentType,
++            width: stream.width,
++            height: height,
++            framerate: frameRate,
++            // ~0.1 bit per pixel: a typical WEB-DL (4K24 ~20 Mbit/s).
++            bitrate: Math.round(stream.width * height * frameRate * 0.1)
++        }
++    })
++        .then(function(info) {
++            return !!(info && info.supported && info.smooth);
++        })
++        .catch(function() {
++            return null;
++        });
++}
++
++function even(width) {
++    return Math.max(2, Math.floor(width / 2) * 2);
++}
++
++// Promise of the width to convert to, or null.
++function resolve(maxWidth, probe) {
++    var stream = videoStream(probe);
++    if (stream === null || !wanted(maxWidth)) {
++        return Promise.resolve(null);
++    }
++
++    if (maxWidth === 'auto') {
++        if (stream.width <= AUTO_WIDTH * TOLERANCE) {
++            return Promise.resolve(null);
++        }
++
++        return decodesSmoothly(stream).then(function(smooth) {
++            return smooth === false ? AUTO_WIDTH : null;
++        });
++    }
++
++    return Promise.resolve(stream.width > maxWidth * TOLERANCE ? even(maxWidth) : null);
++}
++
++module.exports = {
++    wanted: wanted,
++    resolve: resolve
++};
 diff --git a/src/withStreamingServer/withStreamingServer.js b/src/withStreamingServer/withStreamingServer.js
-index 4b023ea00d7f915c5b0d769a44ca5eb28e466633..2a0b0bb63d23557c0fde12be758b2a94b706f633 100644
+index 4b023ea..7947f6c 100644
 --- a/src/withStreamingServer/withStreamingServer.js
 +++ b/src/withStreamingServer/withStreamingServer.js
-@@ -53,7 +53,9 @@ function withStreamingServer(Video) {
+@@ -11,6 +11,7 @@ var usesCanvasASS = require('../withHTMLSubtitles/usesCanvasASS');
+ var fetchVideoParams = require('./fetchVideoParams');
+ var isPlayerLoaded = require('./isPlayerLoaded');
+ var supportsTranscoding = require('../supportsTranscoding');
++var maxVideoWidth = require('./maxVideoWidth');
+ var ERROR = require('../error');
+ 
+ var FONT_EXTENSION_PATTERN = /\.(?:otc|otf|ttc|ttf|woff2?)(?:$|[?#])/i;
+@@ -53,7 +54,9 @@ function withStreamingServer(Video) {
              });
      }
      function canPlayProbe(probe, options) {
@@ -185,7 +295,7 @@ index 4b023ea00d7f915c5b0d769a44ca5eb28e466633..2a0b0bb63d23557c0fde12be758b2a94
              return probe.format.name.indexOf(format) !== -1;
          });
  
-@@ -79,6 +81,13 @@ function withStreamingServer(Video) {
+@@ -79,6 +82,13 @@ function withStreamingServer(Video) {
          return isFormatSupported && areStreamsSupported && !hasEmbeddedSubtitles && supportedAudioTracks.length < 2;
      }
      function getPlayability(stream, options) {
@@ -199,3 +309,65 @@ index 4b023ea00d7f915c5b0d769a44ca5eb28e466633..2a0b0bb63d23557c0fde12be758b2a94
          return supportsTranscoding()
              .then(function(supported) {
                  if (!supported) {
+@@ -259,11 +269,40 @@ function withStreamingServer(Video) {
+                                     audioCodecs: audioCodecs,
+                                     maxAudioChannels: maxAudioChannels
+                                 });
++                                // Wider than the device plays smoothly (or than the user's
++                                // limit): the server converts it down (see maxVideoWidth.js).
++                                var downscaleWidth = null;
+                                 return (commandArgs.forceTranscoding ? Promise.resolve({ canPlay: false, probe: null }) : getPlayability({ url: mediaURL }, canPlayStreamOptions))
+                                     .catch(function(error) {
+                                         console.warn('Media probe error', error);
+                                         return { canPlay: false, probe: null };
+                                     })
++                                    .then(function(playability) {
++                                        if (!maxVideoWidth.wanted(commandArgs.maxWidth)) {
++                                            return playability;
++                                        }
++
++                                        var probePromise = playability.probe !== null ?
++                                            Promise.resolve(playability.probe)
++                                            :
++                                            fetchStreamProbe({ url: mediaURL }, canPlayStreamOptions).catch(function() { return null; });
++                                        return probePromise
++                                            .then(function(probe) {
++                                                return maxVideoWidth.resolve(commandArgs.maxWidth, probe);
++                                            })
++                                            .then(function(width) {
++                                                if (width === null) {
++                                                    return playability;
++                                                }
++
++                                                downscaleWidth = width;
++                                                return { canPlay: false, probe: playability.probe };
++                                            })
++                                            .catch(function(error) {
++                                                console.warn('Max video width error', error);
++                                                return playability;
++                                            });
++                                    })
+                                     .then(function(playability) {
+                                         var subtitles = Array.isArray(commandArgs.stream.subtitles) ?
+                                             commandArgs.stream.subtitles.map(function(track) {
+@@ -291,9 +330,17 @@ function withStreamingServer(Video) {
+                                             queryParams.set('forceTranscoding', '1');
+                                         }
+ 
+-                                        videoCodecs.forEach(function(videoCodec) {
+-                                            queryParams.append('videoCodecs', videoCodec);
+-                                        });
++                                        if (downscaleWidth !== null) {
++                                            // No codec the server keeps as is: it converts the
++                                            // video (to H.264) at this width; audio stays as is
++                                            // when the device plays it.
++                                            queryParams.append('videoCodecs', 'none');
++                                            queryParams.set('maxWidth', String(downscaleWidth));
++                                        } else {
++                                            videoCodecs.forEach(function(videoCodec) {
++                                                queryParams.append('videoCodecs', videoCodec);
++                                            });
++                                        }
+ 
+                                         audioCodecs.forEach(function(audioCodec) {
+                                             queryParams.append('audioCodecs', audioCodec);
