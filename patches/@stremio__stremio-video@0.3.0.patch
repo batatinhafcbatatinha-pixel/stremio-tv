@@ -170,7 +170,7 @@ index 08db7fe..8d3b7f2 100644
          return resp.json();
      }).then(function(tracks) {
          var audioTracks = tracks.filter(function(el) { return (el || {}).type === 'audio'; });
-diff --git a/src/withStreamingServer/maxVideoWidth.js b/src/withStreamingServer/maxVideoWidth.js
+diff --git a/b/src/withStreamingServer/maxVideoWidth.js b/src/withStreamingServer/maxVideoWidth.js
 new file mode 100644
 index 0000000..5f36807
 --- /dev/null
@@ -272,19 +272,96 @@ index 0000000..5f36807
 +    wanted: wanted,
 +    resolve: resolve
 +};
+diff --git a/b/src/withStreamingServer/prepareTorrent.js b/src/withStreamingServer/prepareTorrent.js
+new file mode 100644
+index 0000000..c8f5784
+--- /dev/null
++++ b/src/withStreamingServer/prepareTorrent.js
+@@ -0,0 +1,70 @@
++// One preparation lease per load. No activity unless explicitly enabled.
++function prepareTorrent(options) {
++    var fetcher = options.fetch || fetch;
++    var token = 'prepare-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2);
++    var endpoint = options.serverURL.replace(/\/+$/, '') + '/' + options.infoHash + '/' + options.fileIdx + '/prepare';
++    var stopped = false;
++    var timer = null;
++    var controllers = [];
++    var duration = null;
++    var resolveWait;
++    var promise = new Promise(function(resolve) { resolveWait = resolve; });
++    var notify = typeof options.onProgress === 'function' ? options.onProgress : function() {};
++
++    function request(target, body) {
++        var controller = typeof AbortController === 'function' ? new AbortController() : null;
++        if (controller) controllers.push(controller);
++        var timeout;
++        var init = body ? { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) } : {};
++        if (controller) init.signal = controller.signal;
++        var task = Promise.race([
++            Promise.resolve().then(function() { return fetcher(target, init); }).then(function(response) {
++                return response.json().then(function(data) {
++                    if (!response.ok) throw new Error(data.error || 'preparation_unavailable');
++                    return data;
++                });
++            }),
++            new Promise(function(_, reject) {
++                timeout = setTimeout(function() { if (controller) controller.abort(); reject(new Error('preparation_timeout')); }, 10000);
++            })
++        ]);
++        function clean() {
++            clearTimeout(timeout);
++            var index = controllers.indexOf(controller);
++            if (index !== -1) controllers.splice(index, 1);
++        }
++        return task.then(function(data) { clean(); return data; }, function(error) { clean(); throw error; });
++    }
++    function finish(cancelled) {
++        if (stopped) return;
++        stopped = true;
++        clearTimeout(timer);
++        controllers.slice().forEach(function(controller) { controller.abort(); });
++        request(endpoint, { token: token, cancel: true }).catch(function() {});
++        if (!cancelled) notify(null);
++        resolveWait(!cancelled);
++    }
++    function poll() {
++        if (stopped) return;
++        request(endpoint, { token: token, durationSeconds: duration }).then(function(status) {
++            if (stopped) return;
++            if (status.ready) { finish(false); return; }
++            notify(Object.assign({}, status, { playNow: function() { finish(false); } }));
++            timer = setTimeout(poll, options.interval || 2000);
++        }).catch(function(error) {
++            if (stopped) return;
++            // An older server, disk full, or network failure must not trap the viewer.
++            notify({ error: error.message, playNow: function() { finish(false); } });
++        });
++    }
++    notify({ waitSeconds: null, playNow: function() { finish(false); } });
++    // Probe in parallel so even a slow metadata request cannot delay lease renewal.
++    request(options.serverURL.replace(/\/+$/, '') + '/hlsv2/probe?mediaURL=' + encodeURIComponent(options.mediaURL))
++        .then(function(probe) {
++            var seconds = probe && probe.format && probe.format.duration;
++            if (typeof seconds === 'number' && isFinite(seconds) && seconds > 0) duration = seconds;
++        }).catch(function() {});
++    poll();
++    return { promise: promise, cancel: function() { finish(true); } };
++}
++module.exports = prepareTorrent;
 diff --git a/src/withStreamingServer/withStreamingServer.js b/src/withStreamingServer/withStreamingServer.js
-index 4b023ea..7947f6c 100644
+index 4b023ea..0235eaa 100644
 --- a/src/withStreamingServer/withStreamingServer.js
 +++ b/src/withStreamingServer/withStreamingServer.js
-@@ -11,6 +11,7 @@ var usesCanvasASS = require('../withHTMLSubtitles/usesCanvasASS');
+@@ -11,6 +11,8 @@ var usesCanvasASS = require('../withHTMLSubtitles/usesCanvasASS');
  var fetchVideoParams = require('./fetchVideoParams');
  var isPlayerLoaded = require('./isPlayerLoaded');
  var supportsTranscoding = require('../supportsTranscoding');
 +var maxVideoWidth = require('./maxVideoWidth');
++var prepareTorrent = require('./prepareTorrent');
  var ERROR = require('../error');
  
  var FONT_EXTENSION_PATTERN = /\.(?:otc|otf|ttc|ttf|woff2?)(?:$|[?#])/i;
-@@ -53,7 +54,9 @@ function withStreamingServer(Video) {
+@@ -53,7 +55,9 @@ function withStreamingServer(Video) {
              });
      }
      function canPlayProbe(probe, options) {
@@ -295,7 +372,7 @@ index 4b023ea..7947f6c 100644
              return probe.format.name.indexOf(format) !== -1;
          });
  
-@@ -79,6 +82,13 @@ function withStreamingServer(Video) {
+@@ -79,6 +83,13 @@ function withStreamingServer(Video) {
          return isFormatSupported && areStreamsSupported && !hasEmbeddedSubtitles && supportedAudioTracks.length < 2;
      }
      function getPlayability(stream, options) {
@@ -309,7 +386,33 @@ index 4b023ea..7947f6c 100644
          return supportsTranscoding()
              .then(function(supported) {
                  if (!supported) {
-@@ -259,11 +269,40 @@ function withStreamingServer(Video) {
+@@ -153,6 +164,7 @@ function withStreamingServer(Video) {
+ 
+         var self = this;
+         var loadArgs = null;
++        var preparation = null;
+         var embeddedASSDiscovery = null;
+         var loaded = false;
+         var actionsQueue = [];
+@@ -234,6 +246,17 @@ function withStreamingServer(Video) {
+                         onPropChanged('stream');
+                         convertStream(commandArgs.streamingServerURL, commandArgs.stream, commandArgs.seriesInfo, commandArgs.streamingServerSettings)
+                             .then(function(result) {
++                                if (commandArgs !== loadArgs) throw new Error('Load cancelled');
++                                if (!commandArgs.prepareBeforePlay || !result.infoHash || !Number.isInteger(result.fileIdx)) return result;
++                                preparation = prepareTorrent({
++                                    serverURL: commandArgs.streamingServerURL,
++                                    infoHash: result.infoHash, fileIdx: result.fileIdx, mediaURL: result.url,
++                                    onProgress: commandArgs.onPreparation
++                                });
++                                return preparation.promise.then(function() { return result; });
++                            })
++                            .then(function(result) {
++                                if (commandArgs !== loadArgs) throw new Error('Load cancelled');
+                                 var mediaURL = result.url;
+                                 var infoHash = result.infoHash;
+                                 var fileIdx = result.fileIdx;
+@@ -259,11 +282,40 @@ function withStreamingServer(Video) {
                                      audioCodecs: audioCodecs,
                                      maxAudioChannels: maxAudioChannels
                                  });
@@ -350,7 +453,7 @@ index 4b023ea..7947f6c 100644
                                      .then(function(playability) {
                                          var subtitles = Array.isArray(commandArgs.stream.subtitles) ?
                                              commandArgs.stream.subtitles.map(function(track) {
-@@ -291,9 +330,17 @@ function withStreamingServer(Video) {
+@@ -291,9 +343,17 @@ function withStreamingServer(Video) {
                                              queryParams.set('forceTranscoding', '1');
                                          }
  
@@ -371,3 +474,12 @@ index 4b023ea..7947f6c 100644
  
                                          audioCodecs.forEach(function(audioCodec) {
                                              queryParams.append('audioCodecs', audioCodec);
+@@ -484,6 +544,8 @@ function withStreamingServer(Video) {
+                     return true;
+                 }
+                 case 'unload': {
++                    if (preparation) preparation.cancel();
++                    preparation = null;
+                     if (embeddedASSDiscovery) embeddedASSDiscovery.abort();
+                     embeddedASSDiscovery = null;
+                     loadArgs = null;

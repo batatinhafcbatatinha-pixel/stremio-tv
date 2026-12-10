@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import classNames from 'classnames';
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
-import { readVideoWidth, saveVideoWidth, widthOptions } from '../common/videoWidth';
+import { readVideoWidth, saveVideoWidth, widthOptions, readPreparation, savePreparation } from '../common/videoWidth';
 import Picker from '../components/Picker';
 import { detectCapabilities } from '../common/sourceIntelligence';
 import Icon from '../components/Icon';
@@ -83,6 +83,7 @@ const Section = ({ id, title, children, autofocus }) => (
 );
 
 const Settings = ({ active, ctx }) => {
+    const [prepare, setPrepare] = useState(readPreparation);
     const server = useModelState({ model: 'streaming_server' });
     const caps = useMemo(() => detectCapabilities(), []);
     const [picker, setPicker] = useState(null);
@@ -171,6 +172,7 @@ const Settings = ({ active, ctx }) => {
                         <Row navKey={'language'} label={t('LANGUAGE')} value={labelOf(INTERFACE_LANGUAGES, settings.interfaceLanguage)} onClick={choose('interfaceLanguage', t('LANGUAGE'), INTERFACE_LANGUAGES)} />
                     </Section>
                     <Section id={'settings-playback'} title={t('PLAYBACK')}>
+                        <Row navKey={'prepareBeforePlay'} label={t('PREPARE_VIDEO')} toggle={prepare} onClick={() => { savePreparation(!prepare); setPrepare(readPreparation()); }} />
                         <Row navKey={'videoWidth'} label={t('MAX_VIDEO_WIDTH')} value={labelOf(widths, width)} onClick={() => setPicker({ key: 'videoWidth', title: t('MAX_VIDEO_WIDTH'), options: widths, selected: width })} />
                         <Row navKey={'binge'} label={t('AUTOPLAY_NEXT')} toggle={settings.bingeWatching} onClick={() => update({ bingeWatching: !settings.bingeWatching })} />
                         <Row navKey={'seek-step'} label={t('SEEK_STEP')} value={labelOf(SEEK_STEPS, settings.seekTimeDuration)} onClick={choose('seekTimeDuration', t('SEEK_STEP'), SEEK_STEPS)} />

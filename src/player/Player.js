@@ -2,7 +2,8 @@
 // top, the time bar, then subtitles, audio, speed and episodes below.
 // With the controls hidden, left/right seek at once and OK pauses; Back
 // hides the controls, then leaves.
-import { playbackWidth } from '../common/videoWidth';
+import PreparationNotice from '../common/PreparationNotice';
+import { playbackWidth, readPreparation } from '../common/videoWidth';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import classNames from 'classnames';
 import useModelState from '../core/useModelState';
@@ -73,6 +74,7 @@ const languageMatches = (lang, wanted) => {
 };
 
 const Player = ({ params }) => {
+    const [preparation, setPreparation] = useState(null);
     const [stream, setStream] = useState(null);
     useEffect(() => {
         let cancelled = false;
@@ -209,11 +211,14 @@ const Player = ({ params }) => {
         const library = player.libraryItem;
         const sameVideo = library && library.state && library.state.video_id === params.videoId;
         const resumeAt = sameVideo && library.state.timeOffset > 0 && (!library.state.duration || library.state.timeOffset < library.state.duration * 0.95) ? library.state.timeOffset : 0;
+        setPreparation(null);
         video.load({
             stream: { ...player.stream.content, subtitles: [] },
             autoplay: true,
             time: resumeAt,
             maxWidth: playbackWidth(),
+            prepareBeforePlay: readPreparation(),
+            onPreparation: setPreparation,
             forceTranscoding: false,
             maxAudioChannels: settings.surroundSound ? 32 : 2,
             hardwareDecoding: true,
@@ -772,10 +777,11 @@ const Player = ({ params }) => {
                     null
             }
             {state.buffering || state.stream === null ? <div className={styles.buffering} /> : null}
-            {(state.buffering || state.stream === null) && !video.error ?
+            {(state.buffering || state.stream === null) && !video.error && !preparation ?
                 <BufferingStatus stream={player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null} serverUrl={server && server.selected ? server.selected.transportUrl : null} />
                 :
                 null}
+            <PreparationNotice status={preparation} t={t} />
             {
                 error ?
                     <div className={styles.error} data-nav-scope={''}>

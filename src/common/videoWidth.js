@@ -30,4 +30,10 @@ function widthOptions(t) {
     ];
 }
 
-module.exports = { readVideoWidth, saveVideoWidth, playbackWidth, widthOptions };
+function readPreparation() {
+    try { return localStorage.getItem('player.prepareBeforePlay') === '1'; } catch (_) { return false; }
+}
+function savePreparation(enabled) {
+    try { localStorage.setItem('player.prepareBeforePlay', enabled ? '1' : '0'); } catch (_) { /* unavailable */ }
+}
+module.exports = { readVideoWidth, saveVideoWidth, playbackWidth, widthOptions, readPreparation, savePreparation };

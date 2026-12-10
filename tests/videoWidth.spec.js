@@ -31,3 +31,13 @@ test('disabled storage falls back to original playback without throwing', () => 
     expect(() => saveVideoWidth('1280')).not.toThrow();
     expect(playbackWidth()).toBeNull();
 });
+
+test('preparation is opt-in and persists independently of resolution', () => {
+    const { readPreparation, savePreparation } = require('../src/common/videoWidth');
+    expect(readPreparation()).toBe(false);
+    savePreparation(true);
+    expect(readPreparation()).toBe(true);
+    expect(playbackWidth()).toBeNull();
+    savePreparation(false);
+    expect(readPreparation()).toBe(false);
+});
