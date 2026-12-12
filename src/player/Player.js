@@ -314,6 +314,7 @@ const Player = ({ params }) => {
         stremioId: params.videoId || params.id || null,
         companionUrl: companionServiceUrl(server && server.selected ? server.selected.transportUrl : null),
         videoParams: state.videoParams,
+        duration: state.duration,
         addExtraSubtitlesTracks: video.addExtraSubtitlesTracks,
         exactLabel: t('SUBTITLES_EXACT'),
         origin: t('SUBTITLES_HUMAN'),
