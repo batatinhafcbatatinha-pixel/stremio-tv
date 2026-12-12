@@ -12,6 +12,11 @@ describe('X-Ray scene from the faces answer', () => {
         expect(sceneFrom(answer, cast).map((member) => member.actor)).toEqual(['A', 'B']);
     });
 
+    it('shows each actor once and skips incomplete detections', () => {
+        const faces = [null, { actor: 1 }, { actor: 0, box: [0.4] }, { actor: 0, box: [0.2] }];
+        expect(sceneFrom({ faces }, cast)).toEqual([cast[0]]);
+    });
+
     it('ignores bad answers and caps the list', () => {
         expect(sceneFrom(null, cast)).toEqual([]);
         expect(sceneFrom({ faces: [{ actor: 9, box: [0, 0, 0, 0] }] }, cast)).toEqual([]);

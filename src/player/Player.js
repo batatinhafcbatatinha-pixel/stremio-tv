@@ -734,6 +734,7 @@ const Player = ({ params }) => {
         mediaUrl: player && player.stream && player.stream.type === 'Ready' ? streamMediaUrl(player.stream.content, xrayServer) : null,
         timeMs: state.time,
         companionUrl: companionServiceUrl(xrayServer),
+        subtitlesContent: xraySubtitle?.content,
         subtitlesUrl: xraySubtitle && typeof xraySubtitle.url === 'string' ? xraySubtitle.url : null,
         dubbed: isDubbedAudio(xrayAudio ? xrayAudio.lang : null, xrayStream ? `${xrayStream.name || ''} ${xrayStream.title || xrayStream.description || ''}` : null),
     });

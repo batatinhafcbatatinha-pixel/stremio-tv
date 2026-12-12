@@ -47,13 +47,14 @@ const decodeEntities = (text) => String(text).replace(/&amp;/g, '&').replace(/&#
 export const sceneFrom = (answer, cast) => {
     if (!answer || !Array.isArray(answer.faces) || !Array.isArray(cast)) return [];
     return answer.faces
-        .filter((face) => Number.isInteger(face.actor) && cast[face.actor])
+        .filter((face) => face && Number.isInteger(face.actor) && cast[face.actor] && Array.isArray(face.box))
         .sort((a, b) => a.box[0] - b.box[0])
         .map((face) => cast[face.actor])
+        .filter((member, index, all) => all.indexOf(member) === index)
         .slice(0, MAX_SCENE);
 };
 
-const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtitlesUrl = null, dubbed = false }) => {
+const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtitlesUrl = null, subtitlesContent = null, dubbed = false }) => {
     const [cast, setCast] = useState(null);
     const [scene, setScene] = useState([]);
     const answers = useRef(new Map());
@@ -84,6 +85,10 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtit
         };
     }, [active, animation, voices, type, imdbId, videoId, billing, name, dubbed]);
     useEffect(() => {
+        if (animation && typeof subtitlesContent === 'string') {
+            setCues(subtitlesContent.length <= MAX_SUBTITLE ? parseCues(subtitlesContent) : []);
+            return undefined;
+        }
         if (!animation || !subtitlesUrl) {
             setCues([]);
             return undefined;
@@ -94,7 +99,7 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtit
         return () => {
             cancelled = true;
         };
-    }, [active, animation, subtitlesUrl]);
+    }, [active, animation, subtitlesUrl, subtitlesContent]);
 
     useEffect(() => {
         setCast(null);
@@ -115,7 +120,7 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtit
     }, [usable, cast, type, imdbId, videoId, billing]);
 
     // The faces of this frame (one answer per second of the video).
-    const second = typeof timeMs === 'number' ? Math.round(timeMs / 1000) : null;
+    const second = typeof timeMs === 'number' ? Math.floor(timeMs / 1000) : null;
     useEffect(() => {
         setScene([]);
         if (!usable || second === null || !cast || cast.length === 0) return undefined;
@@ -125,17 +130,18 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtit
         }
         let cancelled = false;
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        let giveUp;
         const timer = setTimeout(() => {
-            const giveUp = setTimeout(() => controller && controller.abort(), TIMEOUT_MS);
+            giveUp = setTimeout(() => controller && controller.abort(), TIMEOUT_MS);
             fetch(`${companionUrl}/xray/faces`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
-                body: JSON.stringify({ url: mediaUrl, time: second * 1000, cast: cast.map((member) => ({ actor: member.actor, photo: member.photo })) }),
+                body: JSON.stringify({ url: mediaUrl, time: Math.round(timeMs), cast: cast.map((member) => ({ actor: member.actor, photo: member.photo })) }),
                 signal: controller ? controller.signal : undefined,
             })
                 .then((response) => (response.ok ? response.json() : null))
                 .then((answer) => {
-                    if (answer) answers.current.set(second, answer);
+                    if (answer && !cancelled) answers.current.set(second, answer);
                     if (!cancelled) setScene(sceneFrom(answer, cast));
                 })
                 .catch(() => null)
@@ -144,8 +150,10 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtit
         return () => {
             cancelled = true;
             clearTimeout(timer);
+            clearTimeout(giveUp);
+            if (controller) controller.abort();
         };
-    }, [usable, second, cast, companionUrl, mediaUrl]);
+    }, [usable, second, timeMs, cast, companionUrl, mediaUrl, videoId]);
 
     const voiceScene = useMemo(() => {
         if (!animation || !voices || voices.length === 0 || typeof timeMs !== 'number') return [];
