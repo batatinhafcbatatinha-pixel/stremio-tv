@@ -10,27 +10,26 @@ export const humanTrackId = (id, exact) => `${exact ? 'HUMAN_EXACT_' : 'HUMAN_'}
 const HASH_WAIT_MS = 6000;
 
 const useHumanSubtitles = ({ stremioId, companionUrl, videoParams, duration, addExtraSubtitlesTracks, exactLabel, origin }) => {
-    const askedRef = useRef(null);
     // The player's functions change on every render: kept in a ref so the
     // request is not cancelled by a re-render.
     const addRef = useRef(addExtraSubtitlesTracks);
     addRef.current = addExtraSubtitlesTracks;
-    // Duration can fluctuate slightly during playback. Only restart when it
-    // first becomes known, and send milliseconds for this particular file.
+    // Recheck a new cut even on direct links. Keep full precision in the request.
     const durationRef = useRef(duration);
     durationRef.current = duration;
-    const hasDuration = typeof duration === 'number' && Number.isFinite(duration) && duration > 0;
+    const durationSeconds = typeof duration === 'number' && Number.isFinite(duration) && duration > 0
+        ? Math.round(duration / 1000) : null;
     const hash = videoParams ? videoParams.hash || null : null;
     const size = videoParams ? videoParams.size || null : null;
     const filename = videoParams ? videoParams.filename || null : null;
 
     useEffect(() => {
         if (!companionUrl || typeof stremioId !== 'string' || stremioId.indexOf('tt') !== 0) return undefined;
+        if (durationSeconds === null) return undefined;
         let cancelled = false;
         const ask = () => {
-            const durationMs = hasDuration ? Math.round(durationRef.current || 0) : null;
-            const key = `${hasDuration}|${filename || ''}|${stremioId}|${hash || ''}`;
-            if (askedRef.current === key) return;
+            const durationMs = Math.round(durationRef.current || 0);
+            if (durationMs <= 0) return;
             const query = [['id', stremioId], ['hash', hash], ['size', size], ['filename', filename], ['duration_ms', durationMs]]
                 .filter(([, value]) => value !== null && value !== undefined)
                 .map(([name, value]) => `${name}=${encodeURIComponent(String(value))}`)
@@ -40,21 +39,20 @@ const useHumanSubtitles = ({ stremioId, companionUrl, videoParams, duration, add
                 .then((body) => {
                     const subtitles = body && Array.isArray(body.subtitles) ? body.subtitles : [];
                     if (cancelled || subtitles.length === 0) return;
-                    askedRef.current = key;
                     addRef.current(subtitles.map((subtitle) => ({
                         id: humanTrackId(subtitle.id, subtitle.exact),
                         lang: subtitle.lang,
-                        label: `${subtitle.label}${subtitle.exact ? ` · ${exactLabel}` : ''}`,
+                        label: `${subtitle.label}${subtitle.exact ? ` Â· ${exactLabel}` : ''}`,
                         origin,
                         url: subtitle.url,
                         embedded: false,
                     })));
                 })
                 .catch(() => {
-                    askedRef.current = null; // service unreachable: try again on the next change
+                    // Retry on the next file change.
                 });
         };
-        if (hash !== null && hasDuration) {
+        if (hash !== null) {
             ask();
             return () => {
                 cancelled = true;
@@ -65,7 +63,7 @@ const useHumanSubtitles = ({ stremioId, companionUrl, videoParams, duration, add
             cancelled = true;
             clearTimeout(timer);
         };
-    }, [companionUrl, stremioId, hash, size, filename, hasDuration, exactLabel, origin]);
+    }, [companionUrl, stremioId, hash, size, filename, durationSeconds, exactLabel, origin]);
 };
 
 export default useHumanSubtitles;
