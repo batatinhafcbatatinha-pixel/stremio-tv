@@ -39,6 +39,7 @@ import XrayPanel from './xray/XrayPanel';
 import { isDubbedAudio } from './xray/useXray';
 import { companionServiceUrl } from '../common/companion';
 import { streamMediaUrl } from '../common/streamMediaUrl';
+import useAutoSubtitles from './useAutoSubtitles';
 import useHumanSubtitles from './useHumanSubtitles';
 import useSubtitleGeneration from './useSubtitleGeneration';
 import BufferingStatus from './BufferingStatus';
@@ -236,23 +237,16 @@ const Player = ({ params }) => {
         core.dispatch({ action: 'Player', args: { action: 'VideoParamsChanged', args: { videoParams: state.videoParams } } }, 'player');
     }, [state.videoParams]);
 
-    // Addon subtitles, once the video is loaded.
-    const addedSubtitles = useRef(null);
-    useEffect(() => {
-        if (state.stream === null || !player || !Array.isArray(player.subtitles) || player.subtitles.length === 0) return;
-        const key = player.subtitles.map((track) => track.id).join(',');
-        if (addedSubtitles.current === key) return;
-        addedSubtitles.current = key;
-        video.addExtraSubtitlesTracks(player.subtitles.map((track) => ({
-            id: track.id,
-            url: track.url,
-            lang: track.lang,
-            label: track.label ?? track.lang,
-            origin: track.origin ?? 'ADDON',
-            exclusive: true,
-            embedded: false,
-        })));
-    }, [state.stream, player?.subtitles]);
+    const subtitleStream = player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null;
+    const queueSubtitles = useAutoSubtitles({
+        stream: subtitleStream,
+        serverUrl: server && server.selected ? server.selected.transportUrl : null,
+        duration: state.duration,
+        active: state.stream !== null,
+        tracks: player?.subtitles,
+        streamTracks: subtitleStream?.subtitles,
+        addTracks: video.addExtraSubtitlesTracks,
+    });
 
     // The account's subtitle language, chosen once per video.
     const pickedSubtitles = useRef(false);
@@ -315,7 +309,7 @@ const Player = ({ params }) => {
         companionUrl: companionServiceUrl(server && server.selected ? server.selected.transportUrl : null),
         videoParams: state.videoParams,
         duration: state.duration,
-        addExtraSubtitlesTracks: video.addExtraSubtitlesTracks,
+        addExtraSubtitlesTracks: queueSubtitles,
         exactLabel: t('SUBTITLES_EXACT'),
         origin: t('SUBTITLES_HUMAN'),
     });
