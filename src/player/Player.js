@@ -493,9 +493,13 @@ const Player = ({ params }) => {
     const visibleRef = useRef(visible);
     visibleRef.current = visible;
     const metaRef = useRef(null);
+    const preparingRef = useRef(false);
+    preparingRef.current = Boolean(preparation);
     const menuRef = useRef(menu);
     menuRef.current = menu;
     useEffect(() => navigation.intercept((key) => {
+        // Leave OK and Back to the active dialog and suppress transport shortcuts.
+        if (preparingRef.current) return key !== 'enter' && key !== 'back';
         if (menuRef.current !== null) return false;
         if (partyOverlayRef.current) return true;
         // Choosing a position: arrows move it, OK plays from it, Back undoes.
