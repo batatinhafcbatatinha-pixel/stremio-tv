@@ -1,0 +1,113 @@
+// Subtitles menu in two steps: languages first, then the tracks of the
+// chosen language grouped by provider.
+
+// ISO 639-2 (B and T) and common variants -> one key per language.
+const ALIASES = {
+    pt: 'por', 'pt-br': 'por', 'pt-pt': 'por', ptbr: 'por', pob: 'por', pb: 'por', bra: 'por',
+    en: 'eng', es: 'spa', 'es-419': 'spa', spn: 'spa', ea: 'spa', fr: 'fre', fra: 'fre', de: 'ger', deu: 'ger',
+    it: 'ita', nl: 'dut', nld: 'dut', ru: 'rus', pl: 'pol', tr: 'tur', ar: 'ara', he: 'heb', el: 'gre', ell: 'gre',
+    ro: 'rum', ron: 'rum', hu: 'hun', cs: 'cze', ces: 'cze', sk: 'slo', slk: 'slo', sl: 'slv', hr: 'hrv', sr: 'srp',
+    scc: 'srp', bg: 'bul', uk: 'ukr', da: 'dan', sv: 'swe', no: 'nor', nb: 'nor', nob: 'nor', fi: 'fin',
+    ja: 'jpn', ko: 'kor', zh: 'chi', zho: 'chi', 'zh-cn': 'chi', 'zh-tw': 'chi', ze: 'chi', vi: 'vie', th: 'tha',
+    id: 'ind', ms: 'may', msa: 'may', hi: 'hin', fa: 'per', fas: 'per', et: 'est', lv: 'lav', lt: 'lit',
+    is: 'ice', isl: 'ice', ca: 'cat', eu: 'baq', eus: 'baq', gl: 'glg', sq: 'alb', sqi: 'alb', mk: 'mac', mkd: 'mac',
+    bs: 'bos', ka: 'geo', kat: 'geo', bn: 'ben', ta: 'tam', te: 'tel', ur: 'urd',
+};
+
+// Names without Intl.DisplayNames (webOS 5 runs Chrome 68).
+const NAMES = {
+    por: ['Português', 'Portuguese'], eng: ['Inglês', 'English'], spa: ['Espanhol', 'Spanish'],
+    fre: ['Francês', 'French'], ger: ['Alemão', 'German'], ita: ['Italiano', 'Italian'], dut: ['Holandês', 'Dutch'],
+    rus: ['Russo', 'Russian'], pol: ['Polonês', 'Polish'], tur: ['Turco', 'Turkish'], ara: ['Árabe', 'Arabic'],
+    heb: ['Hebraico', 'Hebrew'], gre: ['Grego', 'Greek'], rum: ['Romeno', 'Romanian'], hun: ['Húngaro', 'Hungarian'],
+    cze: ['Tcheco', 'Czech'], slo: ['Eslovaco', 'Slovak'], slv: ['Esloveno', 'Slovenian'], hrv: ['Croata', 'Croatian'],
+    srp: ['Sérvio', 'Serbian'], bul: ['Búlgaro', 'Bulgarian'], ukr: ['Ucraniano', 'Ukrainian'], dan: ['Dinamarquês', 'Danish'],
+    swe: ['Sueco', 'Swedish'], nor: ['Norueguês', 'Norwegian'], fin: ['Finlandês', 'Finnish'], jpn: ['Japonês', 'Japanese'],
+    kor: ['Coreano', 'Korean'], chi: ['Chinês', 'Chinese'], vie: ['Vietnamita', 'Vietnamese'], tha: ['Tailandês', 'Thai'],
+    ind: ['Indonésio', 'Indonesian'], may: ['Malaio', 'Malay'], hin: ['Hindi', 'Hindi'], per: ['Persa', 'Persian'],
+    est: ['Estoniano', 'Estonian'], lav: ['Letão', 'Latvian'], lit: ['Lituano', 'Lithuanian'], ice: ['Islandês', 'Icelandic'],
+    cat: ['Catalão', 'Catalan'], baq: ['Basco', 'Basque'], glg: ['Galego', 'Galician'], alb: ['Albanês', 'Albanian'],
+    mac: ['Macedônio', 'Macedonian'], bos: ['Bósnio', 'Bosnian'], geo: ['Georgiano', 'Georgian'], ben: ['Bengali', 'Bengali'],
+    tam: ['Tâmil', 'Tamil'], tel: ['Telugo', 'Telugu'], urd: ['Urdu', 'Urdu'],
+};
+
+const UNKNOWN = 'und';
+
+const languageKey = (lang) => {
+    const code = String(lang || '').trim().toLowerCase().replace('_', '-');
+    if (!code || code === 'und' || code === 'unknown') return UNKNOWN;
+    return ALIASES[code] || ALIASES[code.split('-')[0]] || code;
+};
+
+const languageName = (key, portuguese) => {
+    if (key === UNKNOWN) return portuguese ? 'Outro idioma' : 'Other language';
+    const known = NAMES[key];
+    if (known) return known[portuguese ? 0 : 1];
+    return key.toUpperCase();
+};
+
+// Tracks the menu shows: { id: 'e:<id>' | 'x:<id>', lang, label, provider, release, synced, selected }.
+const menuTracks = (state, embeddedProvider) => []
+    .concat((state.subtitlesTracks || []).map((track) => ({
+        id: `e:${track.id}`, lang: track.lang, label: track.label || track.lang, provider: embeddedProvider,
+        selected: track.id === state.selectedSubtitlesTrackId,
+    })))
+    .concat((state.extraSubtitlesTracks || []).map((track) => ({
+        id: `x:${track.id}`, lang: track.lang, label: track.label || track.lang,
+        provider: track.provider || track.origin || '',
+        release: track.release || null,
+        synced: String(track.id).startsWith('AUTOSYNC_'),
+        selected: track.id === state.selectedExtraSubtitlesTrackId,
+    })));
+
+// One row per language: the playing one first, then the UI language,
+// English, and the rest by name.
+const languageRows = (tracks, portuguese) => {
+    const rows = new Map();
+    tracks.forEach((track) => {
+        const key = languageKey(track.lang);
+        const row = rows.get(key) || { key, name: languageName(key, portuguese), count: 0, selected: false };
+        row.count += 1;
+        row.selected = row.selected || track.selected;
+        rows.set(key, row);
+    });
+    const rank = (row) => row.selected ? 0 : row.key === (portuguese ? 'por' : 'eng') ? 1 : row.key === 'eng' ? 2 : row.key === UNKNOWN ? 4 : 3;
+    return Array.from(rows.values()).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
+};
+
+// "pob", "English" or "Português (Brasil)": the language itself.
+const isLanguageName = (part, lang, languageLabel) => {
+    const key = languageKey(lang);
+    const text = part.toLowerCase();
+    return languageKey(part) === key || [languageLabel].concat(NAMES[key] || [])
+        .some((name) => text === name.toLowerCase() || text.startsWith(`${name.toLowerCase()} (`));
+};
+
+// "English · BSPlayer · made for this file · sync" -> "BSPlayer · made for this file":
+// the language and provider are already the menu's title and group.
+const shortLabel = (track, languageLabel) => {
+    if (track.release) return track.release;
+    const parts = String(track.label || '').split(' · ').map((part) => part.trim()).filter(Boolean);
+    const rest = parts.filter((part, index) => part !== 'sync' &&
+        !(index === 0 && isLanguageName(part, track.lang, languageLabel)) &&
+        part !== track.provider);
+    return rest.length ? rest.join(' · ') : null;
+};
+
+// Tracks of one language, grouped by provider in order of first appearance.
+// Tracks labelled only with their language are numbered ("Português 2").
+const providerGroups = (tracks, key, portuguese) => {
+    const name = languageName(key, portuguese);
+    const groups = new Map();
+    tracks.filter((track) => languageKey(track.lang) === key).forEach((track) => {
+        const provider = track.provider || '';
+        if (!groups.has(provider)) groups.set(provider, []);
+        groups.get(provider).push(track);
+    });
+    return Array.from(groups, ([provider, items]) => ({
+        provider,
+        tracks: items.map((track, index) => ({ ...track, short: shortLabel(track, name) || `${name} ${index + 1}` })),
+    }));
+};
+
+module.exports = { languageKey, languageName, menuTracks, languageRows, providerGroups, shortLabel, UNKNOWN };

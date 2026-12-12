@@ -26,7 +26,8 @@ import { neighbourHref } from '../common/channels';
 import { offerAt } from './skipSegments';
 import Button from '../components/Button';
 import { go } from '../router';
-import { t } from '../common/i18n';
+import { t, isPortuguese } from '../common/i18n';
+import { menuTracks, languageRows, providerGroups, languageName } from './subtitleMenu';
 import { platformName, videoPlatform } from '../common/platform';
 import useWatchParty from './party/useWatchParty';
 import { roomCode, validRoom, partyFromHash, hashWithParty, serverFromHash, takePendingParty, clearPendingParty } from './party/watchParty';
@@ -380,6 +381,11 @@ const Player = ({ params }) => {
     // Controls visibility.
     const [visible, setVisible] = useState(true);
     const [menu, setMenu] = useState(null); // 'subtitles' | 'audio' | 'speed' | null
+    // Subtitles menu: null lists the languages, a key lists that language's tracks.
+    const [subtitleLanguage, setSubtitleLanguage] = useState(null);
+    useEffect(() => {
+        if (menu !== 'subtitles') setSubtitleLanguage(null);
+    }, [menu]);
     const hideTimer = useRef(null);
     const pausedRef = useRef(state.paused);
     pausedRef.current = state.paused;
@@ -620,10 +626,35 @@ const Player = ({ params }) => {
     const subtitle = videoInfo && typeof videoInfo.season === 'number' ? `${t('SEASON')} ${videoInfo.season} · ${t('EPISODE_SHORT')} ${videoInfo.episode}${videoInfo.title ? ` · ${videoInfo.title}` : ''}` : null;
     const shownTime = pendingTime ?? state.time;
 
-    const subtitleOptions = [{ id: null, label: t('OFF'), selected: state.selectedSubtitlesTrackId === null && state.selectedExtraSubtitlesTrackId === null }]
-        .concat(state.subtitlesTracks.map((track) => ({ id: `e:${track.id}`, label: track.label || track.lang, detail: track.lang, selected: track.id === state.selectedSubtitlesTrackId })))
-        .concat(state.extraSubtitlesTracks.map((track) => ({ id: `x:${track.id}`, label: track.label || track.lang, detail: track.origin, selected: track.id === state.selectedExtraSubtitlesTrackId })));
+    // First the languages, then one language's tracks grouped by provider.
+    const portuguese = isPortuguese();
+    const subtitleTracks = menuTracks(state, t('SUBTITLES_IN_FILE'));
+    const subtitleGroups = subtitleLanguage === null ? [] : providerGroups(subtitleTracks, subtitleLanguage, portuguese);
+    const languageHasSelection = subtitleGroups.some((group) => group.tracks.some((track) => track.selected));
+    const subtitleOptions = subtitleLanguage === null ?
+        [{ id: null, label: t('OFF'), selected: state.selectedSubtitlesTrackId === null && state.selectedExtraSubtitlesTrackId === null }]
+            .concat(languageRows(subtitleTracks, portuguese).map((row) => ({
+                id: `lang:${row.key}`, label: row.name, detail: t(row.count === 1 ? 'SUBTITLES_COUNT_ONE' : 'SUBTITLES_COUNT', { count: row.count }), selected: row.selected,
+            })))
+        : [{ id: 'languages', label: `‹  ${t('SUBTITLES_LANGUAGES')}` }].concat(...subtitleGroups.map((group, groupIndex) => [{ header: group.provider || t('SUBTITLES_OTHER_PROVIDER') }]
+            .concat(group.tracks.map((track, index) => ({
+                id: track.id, label: track.short, detail: track.synced ? t('SUBTITLES_SYNCED') : null, selected: track.selected,
+                default: !languageHasSelection && groupIndex === 0 && index === 0,
+            })))));
+    const subtitleTitle = subtitleLanguage === null ? t('SUBTITLES') : `${t('SUBTITLES')} · ${languageName(subtitleLanguage, portuguese)}`;
+    const closeSubtitles = useCallback(() => {
+        if (subtitleLanguage !== null) setSubtitleLanguage(null);
+        else setMenu(null);
+    }, [subtitleLanguage]);
     const onSubtitle = (id) => {
+        if (typeof id === 'string' && id.startsWith('lang:')) {
+            setSubtitleLanguage(id.slice(5));
+            return;
+        }
+        if (id === 'languages') {
+            setSubtitleLanguage(null);
+            return;
+        }
         if (id === null) {
             video.setSubtitlesTrack(null);
             video.setExtraSubtitlesTrack(null);
@@ -834,7 +865,7 @@ const Player = ({ params }) => {
                     </div>
                 </div>
             </div>
-            <TrackMenu open={menu === 'subtitles'} title={t('SUBTITLES')} options={subtitleOptions} onSelect={onSubtitle} onClose={closeMenu} actions={subtitleActions} />
+            <TrackMenu open={menu === 'subtitles'} title={subtitleTitle} page={subtitleLanguage || ''} options={subtitleOptions} onSelect={onSubtitle} onClose={closeSubtitles} actions={subtitleLanguage === null ? subtitleActions : []} />
             <TrackMenu open={menu === 'audio'} title={t('AUDIO')} options={audioOptions} onSelect={(id) => {
                 video.setAudioTrack(id);
                 const track = state.audioTracks.find((item) => item.id === id);

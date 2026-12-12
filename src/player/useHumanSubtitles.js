@@ -42,8 +42,10 @@ const useHumanSubtitles = ({ stremioId, companionUrl, videoParams, duration, add
                     addRef.current(subtitles.map((subtitle) => ({
                         id: humanTrackId(subtitle.id, subtitle.exact),
                         lang: subtitle.lang,
-                        label: `${subtitle.label}${subtitle.exact ? ` Â· ${exactLabel}` : ''}`,
+                        label: `${subtitle.label}${subtitle.exact ? ` · ${exactLabel}` : ''}`,
                         origin,
+                        provider: subtitle.source || origin,
+                        release: subtitle.release || null,
                         url: subtitle.url,
                         embedded: false,
                     })));
