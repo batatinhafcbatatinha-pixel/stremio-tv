@@ -56,6 +56,9 @@ const Library = ({ active, params, query, user }) => {
         },
     ].filter((filter) => filter.options.length > 0);
 
+    // Without an account the core still keeps a library on this TV: it shows
+    // as soon as it has something, with a note that it stays here.
+    const shown = Boolean(user) || items.length > 0;
     const closePicker = useCallback(() => setPicker(null), []);
     const pick = useCallback((value, option) => {
         pageRequested.current = 0;
@@ -75,14 +78,15 @@ const Library = ({ active, params, query, user }) => {
                 <FocusedHero store={focused} />
             </div>
             <div className={page.below}>
-                <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-top={''} data-nav-scroll-margin={user ? '1' : '40'}>
-                    <div className={styles.filters} data-nav={'library-filters'} hidden={!user}>
+                <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-top={''} data-nav-scroll-margin={shown ? '1' : '40'}>
+                    {!user && shown ? <div className={styles.guest}>{t('LIBRARY_GUEST_LOCAL')}</div> : null}
+                    <div className={styles.filters} data-nav={'library-filters'} hidden={!shown}>
                         {filters.map((filter) => (
                             <FilterButton key={filter.key} navKey={filter.key} label={filter.title} value={filter.value} onClick={() => setPicker(filter)} />
                         ))}
                     </div>
                     {
-                        !user ?
+                        !shown ?
                             <div className={page.message}>
                                 <p>{t('NOT_LOGGED_IN')}</p>
                                 <div data-nav={'library-login'} data-nav-autofocus={''}>
