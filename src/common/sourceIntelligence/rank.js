@@ -46,10 +46,12 @@ const bitrateMbps = (facts, runtimeMs) => {
 // What a release of that resolution usually needs.
 const typicalMbps = (resolution) => resolution >= 2160 ? 20 : resolution >= 1080 ? 8 : resolution >= 720 ? 4 : 1.5;
 
-// How fast the source can arrive: the internet's speed, less for a torrent
-// with few seeders (about 1.5 Mbps each, a cautious average).
+// How fast the source can arrive: the internet's speed, far less for a
+// torrent: about 0.4 Mbps per listed seeder (many are gone or slow).
+const SEEDER_MBPS = 0.4;
+
 const arrivalMbps = (facts, internetMbps) => (
-    facts.torrent && !facts.cached ? Math.min(internetMbps, (facts.seeders ?? 3) * 1.5) : internetMbps
+    facts.torrent && !facts.cached ? Math.min(internetMbps, (facts.seeders ?? 3) * SEEDER_MBPS) : internetMbps
 );
 
 // Best combination: the best picture and bitrate that will play without
@@ -58,7 +60,7 @@ const bestScore = (facts, issues, { runtimeMs, internetMbps }) => {
     const bitrate = bitrateMbps(facts, runtimeMs) ?? typicalMbps(facts.resolution ?? 720);
     // Needs some headroom over the bitrate to keep playing; what cannot
     // keep up stops to load, and no picture is worth that.
-    const headroom = arrivalMbps(facts, internetMbps) / (bitrate * 1.3);
+    const headroom = arrivalMbps(facts, internetMbps) / (bitrate * 1.5);
     const stalls = headroom >= 1 ? 0 : 40 * (1 - headroom);
     const swarm = facts.torrent && !facts.cached ?
         1.5 * Math.log10(1 + (facts.seeders ?? 0)) - (facts.seeders === 0 ? 10 : 0)
