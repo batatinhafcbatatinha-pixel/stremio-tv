@@ -1,9 +1,11 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-// A party member drawn as a soft 3D cartoon figure: big head, rounded
-// shapes, light from above-left. Seen from behind while watching; turned to
-// the camera with a face when reacting. Every part comes from the look
-// (avatarModel.js). Our own drawing (SVG), no console art.
+// A party member drawn as a toy-like console avatar: a big smooth head on a
+// small rounded body, tube arms with round hands, simple face parts (wide
+// eyes, tiny nose, small mouth) and solid, glossy hair with no strands. Seen
+// from behind while watching; turned to the camera with a face when
+// reacting. Every part comes from the look (avatarModel.js). Our own
+// drawing (SVG), no console art.
 // Box: 200 x 260, head around (100, 98).
 
 import React from 'react';
@@ -28,10 +30,11 @@ const FACES = {
     long: 'M100 30C134 30 152 56 152 96C152 132 132 164 100 167C68 164 48 132 48 96C48 56 66 30 100 30Z',
 };
 
+// Small toy body under a big head: half the torso width, neck and arm.
 const BUILDS = {
-    slim: { shoulders: 64, neck: 30, arm: 26 },
-    medium: { shoulders: 76, neck: 38, arm: 30 },
-    broad: { shoulders: 88, neck: 46, arm: 36 },
+    slim: { shoulders: 38, neck: 18, arm: 16 },
+    medium: { shoulders: 46, neck: 22, arm: 18 },
+    broad: { shoulders: 54, neck: 26, arm: 21 },
 };
 
 const NECKS = { short: 8, medium: 0, long: -9 };
@@ -50,35 +53,33 @@ const BACK_STRANDS = 'M100 40C92 70 86 108 84 142M100 40C108 70 114 108 116 142M
 const LONG_STRANDS = 'M100 34C90 80 86 160 84 236M100 34C110 80 114 160 116 236M100 34C74 60 56 130 50 232M100 34C126 60 144 130 150 232M100 34C82 76 68 160 66 236M100 34C118 76 132 160 134 236';
 const MOHAWK_BACK = 'M86 22Q100 6 114 22L113 150Q100 156 87 150Z';
 
-const Strands = ({ d, strand, shine }) => (
-    <g fill={'none'} strokeLinecap={'round'}>
-        <path d={d} stroke={strand} strokeWidth={2.2} opacity={0.55} />
-        {shine ? <path d={d} stroke={shine} strokeWidth={1.4} opacity={0.35} transform={'translate(3 1)'} /> : null}
-    </g>
+// Solid, sculpted hair: only faint grooves, like a molded toy, no strands.
+const Strands = ({ d, strand }) => (
+    <path d={d} fill={'none'} stroke={strand} strokeWidth={3} strokeLinecap={'round'} opacity={0.14} />
 );
 
 const Curls = ({ list, fill, strand }) => list.map(([cx, cy]) => (
-    <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={17} fill={fill} stroke={strand} strokeOpacity={0.35} strokeWidth={1.5} />
+    <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={17} fill={fill} stroke={strand} strokeOpacity={0.15} strokeWidth={1.5} />
 ));
 
 // Hair seen from behind.
-const HairBack = ({ style, fill, strand, shine }) => {
+const HairBack = ({ style, fill, strand }) => {
     switch (style) {
         case 'long':
-            return <g><path d={LONG_BACK} fill={fill} /><Strands d={LONG_STRANDS} strand={strand} shine={shine} /></g>;
+            return <g><path d={LONG_BACK} fill={fill} /><Strands d={LONG_STRANDS} strand={strand} /></g>;
         case 'wavy':
-            return <g><path d={WAVY_BACK} fill={fill} /><Strands d={'M100 34C88 90 100 150 84 236M100 34C112 90 100 150 116 236M100 34C70 70 70 150 52 232M100 34C130 70 130 150 148 232'} strand={strand} shine={shine} /></g>;
+            return <g><path d={WAVY_BACK} fill={fill} /><Strands d={'M100 34C88 90 100 150 84 236M100 34C112 90 100 150 116 236M100 34C70 70 70 150 52 232M100 34C130 70 130 150 148 232'} strand={strand} /></g>;
         case 'bob':
-            return <g><path d={BOB_BACK} fill={fill} /><Strands d={'M100 34C94 80 92 130 92 162M100 34C106 80 108 130 108 162M100 34C76 60 62 110 60 160M100 34C124 60 138 110 140 160'} strand={strand} shine={shine} /></g>;
+            return <g><path d={BOB_BACK} fill={fill} /><Strands d={'M100 34C94 80 92 130 92 162M100 34C106 80 108 130 108 162M100 34C76 60 62 110 60 160M100 34C124 60 138 110 140 160'} strand={strand} /></g>;
         case 'spiky':
-            return <g><path d={SPIKY_CAP} fill={fill} /><Strands d={BACK_STRANDS} strand={strand} shine={shine} /></g>;
+            return <g><path d={SPIKY_CAP} fill={fill} /><Strands d={BACK_STRANDS} strand={strand} /></g>;
         case 'curly':
             return <g><ellipse cx={100} cy={96} rx={58} ry={62} fill={fill} /><Curls list={CURLS} fill={fill} strand={strand} /></g>;
         case 'afro':
             return (
                 <g>
                     <circle cx={100} cy={86} r={72} fill={fill} />
-                    {AFRO_TEXTURE.map(([cx, cy]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={14} fill={'none'} stroke={strand} strokeOpacity={0.3} strokeWidth={2} />)}
+                    {AFRO_TEXTURE.map(([cx, cy]) => <circle key={`${cx}-${cy}`} cx={cx} cy={cy} r={14} fill={'none'} stroke={strand} strokeOpacity={0.12} strokeWidth={2} />)}
                 </g>
             );
         case 'buzz':
@@ -91,9 +92,9 @@ const HairBack = ({ style, fill, strand, shine }) => {
             return (
                 <g>
                     <path d={'M86 140C70 178 78 222 100 244C122 222 130 178 114 140Z'} fill={fill} />
-                    <Strands d={'M100 146C94 176 94 210 100 238M100 146C106 176 106 210 100 238'} strand={strand} shine={shine} />
+                    <Strands d={'M100 146C94 176 94 210 100 238M100 146C106 176 106 210 100 238'} strand={strand} />
                     <path d={BACK_CAP} fill={fill} />
-                    <Strands d={BACK_STRANDS} strand={strand} shine={shine} />
+                    <Strands d={BACK_STRANDS} strand={strand} />
                     <rect x={88} y={136} width={24} height={11} rx={5.5} fill={'#c8324a'} />
                 </g>
             );
@@ -101,18 +102,18 @@ const HairBack = ({ style, fill, strand, shine }) => {
             return (
                 <g>
                     {[150, 166, 182, 198, 214, 230].map((y, index) => (
-                        <ellipse key={y} cx={100 + (index % 2 ? 2 : -2)} cy={y} rx={13 - index} ry={10} fill={fill} stroke={strand} strokeOpacity={0.4} />
+                        <ellipse key={y} cx={100 + (index % 2 ? 2 : -2)} cy={y} rx={13 - index} ry={10} fill={fill} stroke={strand} strokeOpacity={0.18} />
                     ))}
                     <path d={BACK_CAP} fill={fill} />
-                    <path d={'M100 32V146M80 36C82 80 86 120 90 146M120 36C118 80 114 120 110 146M62 50C66 90 74 124 82 148M138 50C134 90 126 124 118 148'} fill={'none'} stroke={strand} strokeWidth={2.4} opacity={0.6} />
+                    <path d={'M100 32V146M80 36C82 80 86 120 90 146M120 36C118 80 114 120 110 146M62 50C66 90 74 124 82 148M138 50C134 90 126 124 118 148'} fill={'none'} stroke={strand} strokeWidth={2.4} opacity={0.18} />
                 </g>
             );
         case 'pigtails':
             return (
                 <g>
                     <path d={BACK_CAP} fill={fill} />
-                    <path d={'M100 32V146'} stroke={strand} strokeWidth={2} opacity={0.6} />
-                    <Strands d={BACK_STRANDS} strand={strand} shine={shine} />
+                    <path d={'M100 32V146'} stroke={strand} strokeWidth={2} opacity={0.18} />
+                    <Strands d={BACK_STRANDS} strand={strand} />
                     <circle cx={38} cy={78} r={24} fill={fill} />
                     <circle cx={162} cy={78} r={24} fill={fill} />
                     <circle cx={50} cy={92} r={6} fill={'#e0a020'} />
@@ -123,13 +124,13 @@ const HairBack = ({ style, fill, strand, shine }) => {
             return (
                 <g>
                     <path d={BACK_CAP} fill={fill} />
-                    <Strands d={BACK_STRANDS} strand={strand} shine={shine} />
+                    <Strands d={BACK_STRANDS} strand={strand} />
                     <circle cx={100} cy={36} r={27} fill={fill} />
-                    <path d={'M84 30C92 18 110 18 116 30M80 42C92 52 110 52 120 40'} fill={'none'} stroke={strand} strokeWidth={2.2} opacity={0.6} />
+                    <path d={'M84 30C92 18 110 18 116 30M80 42C92 52 110 52 120 40'} fill={'none'} stroke={strand} strokeWidth={2.2} opacity={0.18} />
                 </g>
             );
         default:
-            return <g><path d={BACK_CAP} fill={fill} /><Strands d={BACK_STRANDS} strand={strand} shine={shine} /></g>;
+            return <g><path d={BACK_CAP} fill={fill} /><Strands d={BACK_STRANDS} strand={strand} /></g>;
     }
 };
 
@@ -160,7 +161,7 @@ const SIDE_PANELS = 'M38 100C34 150 30 196 26 232L58 232C54 190 54 140 56 104ZM1
 
 // Hair seen from the front, over the forehead.
 const HairFront = ({ style, fill, strand }) => {
-    const lines = (d) => <path d={d} fill={'none'} stroke={strand} strokeWidth={2} strokeLinecap={'round'} opacity={0.5} />;
+    const lines = (d) => <path d={d} fill={'none'} stroke={strand} strokeWidth={2} strokeLinecap={'round'} opacity={0.18} />;
     switch (style) {
         case 'long':
             return <g><path d={SIDE_PANELS} fill={fill} /><path d={CENTER_PART} fill={fill} />{lines('M100 46C80 56 60 74 50 100M100 46C120 56 140 74 150 100')}</g>;
@@ -206,72 +207,74 @@ const HairFront = ({ style, fill, strand }) => {
 };
 
 // ---- Face ----
+// Simple toy-avatar features: wide outlined eyes, short brows, a tiny nose
+// and a small mouth, all in the middle of a big face.
 
 const LASH_HAIR = ['long', 'wavy', 'bob', 'ponytail', 'pigtails', 'bun', 'braids'];
+const INK = '#1c1513';
+const EYE_Y = 106;
 
 const Eye = ({ x, look, emote, side }) => {
-    const lid = dark(look.skin, 0.35);
     const lashes = LASH_HAIR.includes(look.hairStyle) || look.earrings !== 'none';
     if (emote === 'funny' || emote === 'clap') {
-        return <path d={`M${x - 11} 104Q${x} 92 ${x + 11} 104`} fill={'none'} stroke={'#2b1d18'} strokeWidth={4} strokeLinecap={'round'} />;
+        return <path d={`M${x - 9} ${EYE_Y + 2}Q${x} ${EYE_Y - 8} ${x + 9} ${EYE_Y + 2}`} fill={'none'} stroke={INK} strokeWidth={3.6} strokeLinecap={'round'} />;
     }
     if (emote === 'love') {
-        return <path d={`M${x} 114l-12-12a7 7 0 0 1 12-9a7 7 0 0 1 12 9z`} fill={'#e8344e'} stroke={'#a3122b'} strokeWidth={1.5} />;
+        return <path d={`M${x} ${EYE_Y + 9}l-10-10a6 6 0 0 1 10-8a6 6 0 0 1 10 8z`} fill={'#e8344e'} stroke={'#a3122b'} strokeWidth={1.5} />;
     }
     const wide = emote === 'wow' || emote === 'scared';
     const narrow = look.eyeShape === 'narrow' && !wide;
-    const tall = (wide ? 13 : 10) * (narrow ? 0.7 : 1);
-    const iris = (emote === 'scared' ? 4.5 : 7.8) * (narrow ? 0.85 : 1);
-    const round = look.eyeShape === 'round';
+    const rx = narrow ? 10 : 8.5;
+    const ry = wide ? 12 : narrow ? 5.5 : look.eyeShape === 'round' ? 10.5 : 8.5;
+    const iris = emote === 'scared' ? 3.5 : Math.min(rx, ry) * 0.8;
+    const lid = emote === 'bored' ? EYE_Y - 1 : emote === 'sad' ? EYE_Y - ry * 0.45 : null;
+    const droop = emote === 'sad' ? side * 2 : 0;
+    const tilt = look.eyeShape === 'almond' && !wide ? side * -8 : 0;
     return (
-        <g>
+        <g transform={`rotate(${tilt} ${x} ${EYE_Y})`}>
+            <ellipse cx={x} cy={EYE_Y} rx={rx} ry={ry} fill={'#ffffff'} />
+            <circle cx={x} cy={EYE_Y + 0.5} r={iris} fill={look.eyes} />
+            <circle cx={x} cy={EYE_Y + 0.5} r={iris * 0.5} fill={'#0f0a08'} />
+            <circle cx={x - iris * 0.35} cy={EYE_Y - iris * 0.4} r={iris * 0.32} fill={'#ffffff'} />
+            <ellipse cx={x} cy={EYE_Y} rx={rx} ry={ry} fill={'none'} stroke={INK} strokeWidth={1.6} />
             {
-                round ?
-                    <ellipse cx={x} cy={104} rx={11} ry={tall * 1.15} fill={'#fbfbfb'} />
+                lid !== null ?
+                    <g>
+                        <path d={`M${x - rx - 2} ${lid - droop}L${x + rx + 2} ${lid + droop}V${EYE_Y - ry - 3}H${x - rx - 2}Z`} fill={look.skin} />
+                        <path d={`M${x - rx - 1} ${lid - droop}L${x + rx + 1} ${lid + droop}`} stroke={INK} strokeWidth={2.6} strokeLinecap={'round'} />
+                    </g>
                     :
-                    <path d={`M${x - 12} 106Q${x} ${106 - tall * 1.9} ${x + 12} 106Q${x} ${106 + tall * 1.2} ${x - 12} 106Z`} fill={'#fbfbfb'} />
+                    <path d={`M${x - rx - 0.5} ${EYE_Y}A${rx + 0.5} ${ry + 0.5} 0 0 1 ${x + rx + 0.5} ${EYE_Y}`} fill={'none'} stroke={INK} strokeWidth={3.2} strokeLinecap={'round'} />
             }
-            <circle cx={x} cy={105} r={iris} fill={look.eyes} />
-            <circle cx={x} cy={105} r={iris} fill={'none'} stroke={'#000'} strokeOpacity={0.35} strokeWidth={1.5} />
-            <circle cx={x} cy={105} r={iris * 0.46} fill={'#140c08'} />
-            <circle cx={x - 2.8} cy={101.5} r={2.4} fill={'#ffffff'} />
-            {
-                emote === 'bored' || emote === 'sad' ?
-                    <path d={`M${x - 13} ${emote === 'bored' ? 104 : 100}Q${x} ${emote === 'bored' ? 100 : 94} ${x + 13} ${emote === 'bored' ? 104 : 100}V84H${x - 13}Z`} fill={look.skin} />
-                    :
-                    null
-            }
-            <path d={round ? `M${x - 12} 102Q${x} ${104 - tall * 2.4} ${x + 12} 102` : `M${x - 13} 106Q${x} ${106 - tall * 1.95} ${x + 13} 106`} fill={'none'} stroke={'#2a1a14'} strokeWidth={3} strokeLinecap={'round'} />
-            <path d={`M${x - 11} ${106 - tall * 1.25}Q${x} ${106 - tall * 2.1} ${x + 11} ${106 - tall * 1.25}`} fill={'none'} stroke={lid} strokeWidth={1.8} strokeLinecap={'round'} opacity={0.6} />
-            {lashes ? <path d={`M${x + side * 12} 105l${side * 6} -4M${x + side * 9} 100l${side * 5} -5`} stroke={'#1d1310'} strokeWidth={2.2} strokeLinecap={'round'} /> : null}
+            {lashes ? <path d={`M${x + side * rx} ${EYE_Y - ry * 0.35}l${side * 5} -4`} stroke={INK} strokeWidth={2.4} strokeLinecap={'round'} /> : null}
         </g>
     );
 };
 
 const Brows = ({ look, emote }) => {
-    const width = { thick: 7.5, thin: 3, arched: 4.5 }[look.brows] || 5.5;
-    const rest = look.brows === 'arched' ? 'M64 86Q74 72 90 80M110 80Q126 72 136 86' : 'M66 84Q78 78 90 82M110 82Q122 78 134 84';
+    const width = { thick: 6.5, thin: 2.6, arched: 4 }[look.brows] || 4.5;
+    const rest = look.brows === 'arched' ? 'M69 91Q77 81 88 86M112 86Q123 81 131 91' : 'M70 89Q79 85 88 87M112 87Q121 85 130 89';
     const shape = {
-        angry: 'M64 80L90 90M136 80L110 90',
-        sad: 'M66 86L90 80M134 86L110 80',
-        scared: 'M66 80Q78 72 90 78M110 78Q122 72 134 80',
-        wow: 'M66 78Q78 68 90 76M110 76Q122 68 134 78',
+        angry: 'M70 84L88 92M130 84L112 92',
+        sad: 'M70 91L88 84M130 91L112 84',
+        scared: 'M70 85Q79 78 88 83M112 83Q121 78 130 85',
+        wow: 'M70 81Q79 74 88 79M112 79Q121 74 130 81',
     }[emote] || rest;
     const color = look.hairStyle === 'bald' ? dark(look.skin, 0.55) : dark(look.hair, 0.25);
     return <path d={shape} fill={'none'} stroke={color} strokeWidth={width} strokeLinecap={'round'} />;
 };
 
 const Nose = ({ look }) => {
-    const shadow = dark(look.skin, 0.3);
+    const shadow = dark(look.skin, 0.32);
     switch (look.nose) {
         case 'round':
-            return <g><ellipse cx={100} cy={122} rx={11} ry={9} fill={dark(look.skin, 0.1)} /><ellipse cx={97} cy={118} rx={4} ry={3.5} fill={'#ffffff'} opacity={0.35} /><path d={'M92 127Q94 124 96 127M104 127Q106 124 108 127'} fill={'none'} stroke={shadow} strokeWidth={2.4} strokeLinecap={'round'} /></g>;
+            return <g><ellipse cx={100} cy={121} rx={7} ry={6} fill={dark(look.skin, 0.1)} /><path d={'M94 124Q100 128 106 124'} fill={'none'} stroke={shadow} strokeWidth={2.2} strokeLinecap={'round'} /></g>;
         case 'pointed':
-            return <g><path d={'M102 104L106 124Q100 130 94 126'} fill={'none'} stroke={shadow} strokeWidth={2.6} strokeLinecap={'round'} strokeLinejoin={'round'} /><path d={'M99 108L101 120'} stroke={'#ffffff'} strokeOpacity={0.35} strokeWidth={3} strokeLinecap={'round'} /></g>;
+            return <path d={'M101 110L104 122Q100 125 97 123'} fill={'none'} stroke={shadow} strokeWidth={2.4} strokeLinecap={'round'} strokeLinejoin={'round'} />;
         case 'wide':
-            return <g><path d={'M88 124Q90 116 96 118M112 124Q110 116 104 118'} fill={'none'} stroke={shadow} strokeWidth={2.4} strokeLinecap={'round'} /><path d={'M88 125Q100 132 112 125'} fill={'none'} stroke={shadow} strokeWidth={2.6} strokeLinecap={'round'} /><ellipse cx={99} cy={117} rx={3} ry={4} fill={'#ffffff'} opacity={0.35} /></g>;
+            return <path d={'M92 122Q95 118 98 121M108 122Q105 118 102 121M93 124Q100 128 107 124'} fill={'none'} stroke={shadow} strokeWidth={2.2} strokeLinecap={'round'} />;
         default:
-            return <g><ellipse cx={100} cy={122} rx={8} ry={7} fill={dark(look.skin, 0.12)} opacity={0.6} /><path d={'M93 125Q100 131 107 125'} fill={'none'} stroke={shadow} strokeWidth={2.6} strokeLinecap={'round'} /><ellipse cx={98} cy={118} rx={3} ry={4} fill={'#ffffff'} opacity={0.4} /></g>;
+            return <g><ellipse cx={100} cy={121} rx={5} ry={4} fill={dark(look.skin, 0.08)} /><path d={'M96 123Q100 126 104 123'} fill={'none'} stroke={shadow} strokeWidth={2.2} strokeLinecap={'round'} /></g>;
     }
 };
 
@@ -280,18 +283,18 @@ const RestingMouth = ({ look }) => {
         case 'full':
             return (
                 <g>
-                    <path d={'M82 139Q92 132 100 136Q108 132 118 139Q100 144 82 139Z'} fill={'#a9434e'} />
-                    <path d={'M82 139Q100 156 118 139Q100 146 82 139Z'} fill={'#c45a66'} />
-                    <path d={'M84 139Q100 145 116 139'} fill={'none'} stroke={'#5e1d24'} strokeWidth={2} strokeLinecap={'round'} />
+                    <path d={'M88 137Q95 132 100 135Q105 132 112 137Q100 140 88 137Z'} fill={'#b04a55'} />
+                    <path d={'M88 137Q100 149 112 137Q100 142 88 137Z'} fill={'#cc6470'} />
+                    <path d={'M89 137Q100 141 111 137'} fill={'none'} stroke={'#5e1d24'} strokeWidth={1.8} strokeLinecap={'round'} />
                 </g>
             );
         case 'thin':
-            return <path d={'M86 141Q100 147 114 140'} fill={'none'} stroke={'#6e2228'} strokeWidth={3} strokeLinecap={'round'} />;
+            return <path d={'M90 138Q100 143 110 137'} fill={'none'} stroke={'#6e2228'} strokeWidth={2.6} strokeLinecap={'round'} />;
         default:
             return (
                 <g>
-                    <path d={'M84 139Q100 152 116 139Q100 146 84 139Z'} fill={'#b9505a'} />
-                    <path d={'M84 139Q100 146 116 139'} fill={'none'} stroke={'#6e2228'} strokeWidth={2.4} strokeLinecap={'round'} />
+                    <path d={'M89 136Q100 145 111 136Q100 140 89 136Z'} fill={'#c4545e'} />
+                    <path d={'M89 136Q100 141 111 136'} fill={'none'} stroke={'#5e1d24'} strokeWidth={2.2} strokeLinecap={'round'} />
                 </g>
             );
     }
@@ -303,33 +306,33 @@ const Mouth = ({ look, emote }) => {
         case 'clap':
             return (
                 <g>
-                    <path d={'M78 134Q100 136 122 134Q120 160 100 162Q80 160 78 134Z'} fill={'#5c1a20'} />
-                    <path d={'M80 135Q100 137 120 135L119 142Q100 144 81 142Z'} fill={'#ffffff'} />
-                    <ellipse cx={100} cy={154} rx={11} ry={6} fill={'#e06a74'} />
+                    <path d={'M86 134Q100 136 114 134Q112 152 100 153Q88 152 86 134Z'} fill={'#5c1a20'} />
+                    <path d={'M87 135Q100 137 113 135L112 140Q100 141 88 140Z'} fill={'#ffffff'} />
+                    <ellipse cx={100} cy={148} rx={7} ry={4} fill={'#e06a74'} />
                 </g>
             );
         case 'love':
-            return <path d={'M84 138Q100 150 116 138'} fill={'none'} stroke={'#7a2a2e'} strokeWidth={4} strokeLinecap={'round'} />;
+            return <path d={'M89 136Q100 145 111 136'} fill={'none'} stroke={'#7a2a2e'} strokeWidth={3.2} strokeLinecap={'round'} />;
         case 'wow':
-            return <ellipse cx={100} cy={146} rx={9} ry={12} fill={'#5c1a20'} />;
+            return <ellipse cx={100} cy={141} rx={6} ry={8} fill={'#5c1a20'} />;
         case 'scared':
             return (
                 <g>
-                    <path d={'M82 140H118V150H82Z'} fill={'#ffffff'} stroke={'#5c1a20'} strokeWidth={3} strokeLinejoin={'round'} />
-                    <path d={'M90 140V150M100 140V150M110 140V150'} stroke={'#9a9a9a'} strokeWidth={1.5} />
+                    <path d={'M88 136H112V144H88Z'} fill={'#ffffff'} stroke={'#5c1a20'} strokeWidth={2.6} strokeLinejoin={'round'} />
+                    <path d={'M94 136V144M100 136V144M106 136V144'} stroke={'#9a9a9a'} strokeWidth={1.3} />
                 </g>
             );
         case 'sad':
         case 'angry':
-            return <path d={'M84 150Q100 138 116 150'} fill={'none'} stroke={'#7a2a2e'} strokeWidth={4} strokeLinecap={'round'} />;
+            return <path d={'M89 144Q100 135 111 144'} fill={'none'} stroke={'#7a2a2e'} strokeWidth={3.2} strokeLinecap={'round'} />;
         case 'bored':
-            return <path d={'M88 146H112'} stroke={'#7a2a2e'} strokeWidth={4} strokeLinecap={'round'} />;
+            return <path d={'M92 140H108'} stroke={'#7a2a2e'} strokeWidth={3.2} strokeLinecap={'round'} />;
         default:
             return <RestingMouth look={look} />;
     }
 };
 
-const MUSTACHE = 'M82 136Q91 127 100 133Q109 127 118 136Q109 139 100 136Q91 139 82 136Z';
+const MUSTACHE = 'M84 132Q92 124 100 129Q108 124 116 132Q108 135 100 132Q92 135 84 132Z';
 
 const FacialHair = ({ look }) => {
     const fill = dark(look.hair, 0.1);
@@ -339,7 +342,7 @@ const FacialHair = ({ look }) => {
         case 'mustache':
             return <path d={MUSTACHE} fill={fill} />;
         case 'goatee':
-            return <g><path d={MUSTACHE} fill={fill} /><path d={'M88 152Q100 170 112 152Q100 158 88 152Z'} fill={fill} /></g>;
+            return <g><path d={MUSTACHE} fill={fill} /><path d={'M90 148Q100 164 110 148Q100 153 90 148Z'} fill={fill} /></g>;
         case 'beard':
             return <g><path d={'M46 108C48 140 72 168 100 170C128 168 152 140 154 108C150 128 136 146 120 150Q100 156 80 150C64 146 50 128 46 108Z'} fill={fill} /><path d={MUSTACHE} fill={fill} /></g>;
         default:
@@ -416,7 +419,10 @@ const Hat = ({ look, turned }) => {
 
 // ---- Clothes ----
 
-const bodyPath = (width) => `M${96 - width} 262C${96 - width} 204 ${100 - width * 0.55} 180 100 178C${100 + width * 0.55} 180 ${104 + width} 204 ${104 + width} 262Z`;
+// A rounded barrel with sloped shoulders.
+const bodyPath = (width) => `M${96 - width} 262C${96 - width} 214 ${96 - width} 184 ${100 - width * 0.55} 173Q100 164 ${100 + width * 0.55} 173C${104 + width} 184 ${104 + width} 214 ${104 + width} 262Z`;
+
+const SHORT_SLEEVES = ['tee', 'vneck', 'jersey'];
 
 const sleeveOf = (look) => {
     if (look.top === 'tank') return 'skin';
@@ -480,7 +486,7 @@ const TopDetails = ({ look, build, turned, url, number, accent }) => {
             return (
                 <g>
                     <path d={'M78 182Q100 198 122 182'} fill={'none'} stroke={shade} strokeWidth={9} />
-                    <path d={'M50 214V262M70 206V262M90 202V262M110 202V262M130 206V262M150 214V262'} stroke={'#000'} strokeOpacity={0.1} strokeWidth={3} />
+                    <path d={'M50 214V262M70 206V262M90 202V262M110 202V262M130 206V262M150 214V262'} stroke={'#000'} strokeOpacity={0.1} strokeWidth={3} clipPath={url('body')} />
                     <path d={`M${98 - width} 252H${102 + width}`} stroke={shade} strokeWidth={7} />
                 </g>
             );
@@ -560,12 +566,13 @@ const Top = ({ look, build, turned, url, number }) => {
     );
 };
 
-const Arm = ({ side, x, build, className, skin, sleeve, bare }) => (
-    <g className={className} style={{ transformOrigin: `${x}px 196px` }}>
-        {bare ? null : <rect x={x - build.arm / 2} y={188} width={build.arm} height={50} rx={build.arm / 2} fill={sleeve} />}
-        <rect x={x - build.arm / 2 + 4} y={bare ? 192 : 226} width={build.arm - 8} height={bare ? 68 : 34} rx={(build.arm - 8) / 2} fill={skin} />
-        <ellipse cx={x} cy={266} rx={14} ry={15} fill={skin} />
-        <ellipse cx={x - side * 12} cy={258} rx={5} ry={8} fill={skin} transform={`rotate(${side * 25} ${x - side * 12} 258)`} />
+// A plain tube with a round fist, like a toy's.
+const Arm = ({ side, x, build, className, skin, sleeve, bare, short }) => (
+    <g className={className} style={{ transformOrigin: `${x}px 182px` }}>
+        <rect x={x - build.arm / 2} y={174} width={build.arm} height={72} rx={build.arm / 2} fill={bare || short ? skin : sleeve} />
+        {short ? <rect x={x - build.arm / 2 - 1} y={174} width={build.arm + 2} height={34} rx={(build.arm + 2) / 2} fill={sleeve} /> : null}
+        <circle cx={x} cy={248} r={build.arm * 0.62} fill={skin} />
+        <circle cx={x - side * 2} cy={244} r={build.arm * 0.2} fill={'#ffffff'} opacity={0.25} />
     </g>
 );
 
@@ -573,10 +580,10 @@ const jerseyNumber = (look) => (Object.values(look).join('').split('').reduce((s
 
 const ClothGradient = ({ id, color }) => (
     <linearGradient id={id} x1={'0'} x2={'1'} y1={'0'} y2={'0'}>
-        <stop offset={'0'} stopColor={dark(color, 0.42)} />
-        <stop offset={'0.32'} stopColor={light(color, 0.12)} />
+        <stop offset={'0'} stopColor={dark(color, 0.22)} />
+        <stop offset={'0.32'} stopColor={light(color, 0.14)} />
         <stop offset={'0.62'} stopColor={color} />
-        <stop offset={'1'} stopColor={dark(color, 0.48)} />
+        <stop offset={'1'} stopColor={dark(color, 0.28)} />
     </linearGradient>
 );
 
@@ -585,21 +592,23 @@ const AvatarFigure = ({ look, emote, className, armClassName, headClassName }) =
     const turned = emote !== null && emote !== undefined;
     const url = (name) => `url(#${id}${name})`;
     const build = BUILDS[look.build] || BUILDS.medium;
-    const lift = NECKS[look.neck] || 0;
+    // The head sits low, chin on the shoulders, as on a toy.
+    const lift = (NECKS[look.neck] || 0) + 10;
     const sleeve = sleeveOf(look);
-    const armX = build.shoulders - 18;
+    const armX = build.shoulders + build.arm / 2 - 1;
+    const short = SHORT_SLEEVES.includes(look.top) && sleeve === 'cloth';
     return (
         <svg className={className} viewBox={'0 0 200 260'} aria-hidden={true} focusable={false}>
             <defs>
                 <radialGradient id={`${id}skin`} cx={'0.38'} cy={'0.32'} r={'0.78'}>
-                    <stop offset={'0'} stopColor={light(look.skin, 0.28)} />
-                    <stop offset={'0.5'} stopColor={look.skin} />
-                    <stop offset={'1'} stopColor={dark(look.skin, 0.3)} />
+                    <stop offset={'0'} stopColor={light(look.skin, 0.2)} />
+                    <stop offset={'0.55'} stopColor={look.skin} />
+                    <stop offset={'1'} stopColor={dark(look.skin, 0.16)} />
                 </radialGradient>
                 <radialGradient id={`${id}hair`} cx={'0.4'} cy={'0.22'} r={'0.85'}>
-                    <stop offset={'0'} stopColor={light(look.hair, 0.32)} />
+                    <stop offset={'0'} stopColor={light(look.hair, 0.34)} />
                     <stop offset={'0.45'} stopColor={look.hair} />
-                    <stop offset={'1'} stopColor={dark(look.hair, 0.45)} />
+                    <stop offset={'1'} stopColor={dark(look.hair, 0.3)} />
                 </radialGradient>
                 <ClothGradient id={`${id}cloth`} color={look.shirt} />
                 <ClothGradient id={`${id}accent`} color={accentOf(look)} />
@@ -608,7 +617,7 @@ const AvatarFigure = ({ look, emote, className, armClassName, headClassName }) =
                     <stop offset={'0.6'} stopColor={dark(look.skin, 0.1)} />
                 </linearGradient>
                 <radialGradient id={`${id}blush`}>
-                    <stop offset={'0'} stopColor={'#ff6b7d'} stopOpacity={'0.38'} />
+                    <stop offset={'0'} stopColor={'#ff6b7d'} stopOpacity={'0.25'} />
                     <stop offset={'1'} stopColor={'#ff6b7d'} stopOpacity={'0'} />
                 </radialGradient>
                 <clipPath id={`${id}body`}>
@@ -617,14 +626,14 @@ const AvatarFigure = ({ look, emote, className, armClassName, headClassName }) =
             </defs>
             <path d={`M${100 - build.neck / 2} ${140 + lift}H${100 + build.neck / 2}V184Q100 194 ${100 - build.neck / 2} 184Z`} fill={url('neck')} />
             <Top look={look} build={build} turned={turned} url={url} number={jerseyNumber(look)} />
-            <Arm side={-1} x={100 - armX} build={build} className={armClassName && armClassName.left} skin={url('skin')} sleeve={url(sleeve)} bare={sleeve === 'skin'} />
-            <Arm side={1} x={100 + armX} build={build} className={armClassName && armClassName.right} skin={url('skin')} sleeve={url(sleeve)} bare={sleeve === 'skin'} />
+            <Arm side={-1} x={100 - armX} build={build} className={armClassName && armClassName.left} skin={url('skin')} sleeve={url(sleeve)} bare={sleeve === 'skin'} short={short} />
+            <Arm side={1} x={100 + armX} build={build} className={armClassName && armClassName.right} skin={url('skin')} sleeve={url(sleeve)} bare={sleeve === 'skin'} short={short} />
             <g transform={`translate(0 ${lift})`}>
                 <g className={headClassName}>
                     {turned ? <HairBehind style={look.hairStyle} fill={url('hair')} /> : null}
-                    <ellipse cx={44} cy={108} rx={11} ry={17} fill={url('skin')} />
-                    <ellipse cx={156} cy={108} rx={11} ry={17} fill={url('skin')} />
-                    <path d={'M42 100Q36 108 44 118M158 100Q164 108 156 118'} fill={'none'} stroke={dark(look.skin, 0.3)} strokeWidth={2.5} strokeLinecap={'round'} />
+                    <ellipse cx={45} cy={110} rx={9} ry={13} fill={url('skin')} />
+                    <ellipse cx={155} cy={110} rx={9} ry={13} fill={url('skin')} />
+                    <path d={'M43 104Q39 110 45 116M157 104Q161 110 155 116'} fill={'none'} stroke={dark(look.skin, 0.22)} strokeWidth={2} strokeLinecap={'round'} />
                     <path d={FACES[look.face] || FACES.oval} fill={url('skin')} />
                     {
                         turned ?
@@ -643,14 +652,14 @@ const AvatarFigure = ({ look, emote, className, armClassName, headClassName }) =
                             </g>
                             :
                             <g>
-                                <HairBack style={look.hairStyle} fill={url('hair')} strand={dark(look.hair, 0.4)} shine={light(look.hair, 0.45)} />
+                                <HairBack style={look.hairStyle} fill={url('hair')} strand={dark(look.hair, 0.4)} />
                                 {look.glasses !== 'none' ? <path d={'M34 100L54 102M166 100L146 102'} stroke={'#1b1b1b'} strokeWidth={3.5} strokeLinecap={'round'} /> : null}
                             </g>
                     }
                     <Earrings look={look} />
                     <Hat look={look} turned={turned} />
                     {/* Light from the screen catching the top of the head. */}
-                    <path d={'M62 46Q100 22 138 46'} fill={'none'} stroke={'#e6ecff'} strokeWidth={3} strokeLinecap={'round'} opacity={0.22} />
+                    <path d={'M64 48Q100 26 136 48'} fill={'none'} stroke={'#ffffff'} strokeWidth={6} strokeLinecap={'round'} opacity={0.16} />
                 </g>
             </g>
         </svg>
