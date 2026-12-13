@@ -18,6 +18,11 @@ describe('subtitles menu', () => {
     it('merges the codes of one language', () => {
         ['pt', 'pt-BR', 'pt_br', 'por', 'pob', 'POB'].forEach((code) => expect(languageKey(code)).toBe('por'));
         expect(languageKey('en')).toBe('eng');
+        ['ENG #1 23.976→25', 'ENG #1 ORIGINAL', 'eng (forced)'].forEach((code) => expect(languageKey(code)).toBe('eng'));
+        expect(languageKey('pt-BR (forced)')).toBe('por');
+        ['PORTUGUESE (BR)', 'Portuguese', 'Português', 'Brazilian Portuguese'].forEach((code) => expect(languageKey(code)).toBe('por'));
+        expect(languageKey('English')).toBe('eng');
+        expect(languageKey('hrv')).toBe('hrv');
         expect(languageKey('fra')).toBe(languageKey('fre'));
         expect(languageKey('')).toBe('und');
         expect(languageName('por', true)).toBe('Português');

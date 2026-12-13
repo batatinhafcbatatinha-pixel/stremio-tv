@@ -1,13 +1,19 @@
 const { useEffect, useRef } = require('react');
 const { streamMediaUrl } = require('../common/streamMediaUrl');
 const { sampleSpeech } = require('./subtitleSync/audioReference');
-const { referenceFromSpeech } = require('./subtitleSync/align');
+const { companionSpeech } = require('./subtitleSync/companionSpeech');
 const { evaluate } = require('./subtitleSync/auto');
 
-const language = (track) => {
-    const code = String(track.lang || '').toLowerCase();
-    if (/^(pt([_-]?(br|pt))?|por|pob|bra|pb)$/.test(code)) return 'por';
-    return code === 'en' ? 'eng' : code;
+const { languageKey } = require('./subtitleMenu');
+
+// One subtitle per language: "pt-BR", "pob" and "por" are the same one.
+const language = (track) => languageKey(track.lang);
+// Portuguese from Brazil before Portugal's ("Pai Natal") when both line up.
+const brazilian = (track) => /^(pob|pt[-_]?br|pb|bra)$/i.test(String(track.lang || '')) ||
+    /bra[sz]il|\(br\)/i.test(`${track.lang || ''} ${track.label || ''}`);
+const better = (candidate, current) => {
+    const variant = Number(brazilian(candidate.track)) - Number(brazilian(current.track));
+    return variant !== 0 ? variant > 0 : candidate.score > current.score;
 };
 
 const readText = async (track, signal) => {
@@ -28,7 +34,7 @@ const readText = async (track, signal) => {
 
 // One sampler per playback. Queue late addon and Subgen results, never expose
 // the uncorrected source alongside its replacement.
-const useAutoSubtitles = ({ stream, serverUrl, duration, tracks, streamTracks, addTracks, active }) => {
+const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, streamTracks, addTracks, active }) => {
     const mediaUrl = streamMediaUrl(stream, serverUrl);
     const seconds = Number.isFinite(duration) && duration > 0 ? Math.round(duration / 1000) : 0;
     const durationRef = useRef(duration);
@@ -53,10 +59,14 @@ const useAutoSubtitles = ({ stream, serverUrl, duration, tracks, streamTracks, a
             timer = null;
             running = true;
             if (sample === undefined && mediaUrl && serverUrl && seconds >= 90) {
-                sample = await sampleSpeech({ mediaUrl, streamingServerUrl: serverUrl, durationMs: durationRef.current,
-                    signal, windowCount: 4, windowMs: 40000 })
-                    .then(({ windows, durationMs }) => ({ windows, durationMs, reference: referenceFromSpeech(windows, { durationMs }) }))
-                    .catch(() => null);
+                // Speech found by Subgen on the PC when it runs; else by the TV itself.
+                sample = await companionSpeech({ companionUrl, mediaUrl, durationMs: durationRef.current, signal });
+                if (sample === null && !signal.aborted) {
+                    sample = await sampleSpeech({ mediaUrl, streamingServerUrl: serverUrl, durationMs: durationRef.current,
+                        signal, windowCount: 12, windowMs: 30000 })
+                        .then(({ windows, durationMs }) => ({ windows, durationMs }))
+                        .catch(() => null);
+                }
             }
             if (signal.aborted) return;
             const best = new Map();
@@ -82,7 +92,7 @@ const useAutoSubtitles = ({ stream, serverUrl, duration, tracks, streamTracks, a
                     const text = await readText(track, signal);
                     if (signal.aborted) return;
                     const result = text && evaluate(text, sample);
-                    if (result && (!best.has(lang) || result.score > best.get(lang).score)) {
+                    if (result && (!best.has(lang) || better({ track, ...result }, best.get(lang)))) {
                         best.set(lang, { track, ...result });
                     }
                 } catch {
@@ -104,6 +114,7 @@ const useAutoSubtitles = ({ stream, serverUrl, duration, tracks, streamTracks, a
                     return;
                 }
                 output.push({ id: 'AUTOSYNC_' + track.id, lang: track.lang, origin: track.origin || 'ADDON',
+                    provider: track.provider, release: track.release,
                     content, exclusive: true, embedded: false, label: (track.label || track.lang) + ' · sync' });
             });
             add.current(output);
@@ -125,7 +136,7 @@ const useAutoSubtitles = ({ stream, serverUrl, duration, tracks, streamTracks, a
             controller.abort();
             queue.current = () => undefined;
         };
-    }, [active, mediaUrl, serverUrl, seconds]);
+    }, [active, mediaUrl, serverUrl, companionUrl, seconds]);
 
     useEffect(() => {
         if (Array.isArray(streamTracks)) queue.current(streamTracks);

@@ -242,6 +242,7 @@ const Player = ({ params }) => {
     const queueSubtitles = useAutoSubtitles({
         stream: subtitleStream,
         serverUrl: server && server.selected ? server.selected.transportUrl : null,
+        companionUrl: companionServiceUrl(server && server.selected ? server.selected.transportUrl : null),
         duration: state.duration,
         active: state.stream !== null,
         tracks: player?.subtitles,

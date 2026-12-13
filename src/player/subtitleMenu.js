@@ -33,10 +33,21 @@ const NAMES = {
 
 const UNKNOWN = 'und';
 
+// "Portuguese (BR)", "English", "Português": names some addons send as the code.
+const BY_NAME = Object.keys(NAMES).reduce((names, key) => {
+    NAMES[key].forEach((name) => { names[name.toLowerCase()] = key; });
+    return names;
+}, { brazilian: 'por', 'brazilian portuguese': 'por', castilian: 'spa', farsi: 'per' });
+
 const languageKey = (lang) => {
     const code = String(lang || '').trim().toLowerCase().replace('_', '-');
     if (!code || code === 'und' || code === 'unknown') return UNKNOWN;
-    return ALIASES[code] || ALIASES[code.split('-')[0]] || code;
+    if (ALIASES[code] || NAMES[code]) return ALIASES[code] || code;
+    const name = /^[^\s(#\d]+(?: [a-z]+)?/.exec(code);
+    if (name && (BY_NAME[name[0]] || BY_NAME[name[0].split(' ')[0]])) return BY_NAME[name[0]] || BY_NAME[name[0].split(' ')[0]];
+    // "ENG #1 23.976→25", "pt-BR (forced)": the code is the first word.
+    const word = (/^[a-z]{2,3}(?:-[a-z0-9]{2,4})?(?![a-z])/.exec(code) || [code])[0];
+    return ALIASES[word] || ALIASES[word.split('-')[0]] || word;
 };
 
 const languageName = (key, portuguese) => {
