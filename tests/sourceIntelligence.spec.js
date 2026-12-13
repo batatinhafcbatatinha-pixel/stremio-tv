@@ -78,4 +78,34 @@ describe('source intelligence', () => {
         expect(order(300).slice(-2)).toEqual(expect.arrayContaining([4]));
         expect(order(10).indexOf(0)).toBeGreaterThan(1);
     });
+
+    // Measured on real swarms (Torrentio, 60 Mbps line, 50 s downloads):
+    // what the sort put first must have played.
+    it('puts first what played on real swarms, not what stopped', () => {
+        const row = (release, quality, seeders, size) => torrentio(`${release}\n👤 ${seeders} 💾 ${size}`, `Torrentio\n${quality}`);
+        const everything = { ...caps, hevc: true, av1: true, dts: true, truehd: true, hdr: true, dv: true };
+        const best = (rows, runtime) => sortAnalyzed(analyzeAll(rows, everything, ['pt-BR', 'dual'], { runtimeMs: runtime * 60000, internetMbps: 60 }), 'best').map((item) => item.index);
+        // Bad Santa: the 4K upscale with 19 seeders stopped (11.6 of 14.4 Mbps);
+        // the 1080p with 69 played (21 of 6 Mbps); the 808 seeders were a pack's
+        // (262 videos): nothing came; the Russian release ranked above everything.
+        const badSanta = [
+            row('Bad Santa Unrated (2003) 2160p HDR Ai Upscale 5.1', '4k HDR', 19, '9.3 GB'),
+            row('Bad Santa 2003 UNRATED Upscaled BluRay 2160p HDR10 HEVC', '4k HDR', 27, '17.4 GB'),
+            row('Bad Santa 2003 Unrated REPACK 1080p BluRay DDP 5 1 x265-edge', '1080p', 69, '3.9 GB'),
+            row('262 Highly Rated Christmas Videos - Part 1 of 4 (A - E)\nBad Santa 1080p', '1080p', 808, '1.5 GB'),
+            row('Плохой Санта / Bad Santa [2003 BDRip 1080p] [Unrated] AVO', '1080p', 68, '9.2 GB'),
+        ];
+        const santa = best(badSanta, 92);
+        expect(santa[0]).toBe(2);
+        expect(santa.indexOf(3)).toBeGreaterThan(santa.indexOf(2));
+        expect(santa.indexOf(0)).toBeGreaterThan(santa.indexOf(2));
+        // Anora: the 4K WEB-DL with 12 seeders sent nothing; two 4Ks with 28 and
+        // 91 seeders played.
+        const anora = best([
+            row('Anora 2024 UHD BluRay 1080p DDP 5 1 HDR10 x265-SM737', '4k HDR', 12, '7.9 GB'),
+            row('Anora (2024) 2160p H265 BluRay Rip 10 bit DV HDR10+ ita eng', '4k DV', 28, '3.1 GB'),
+            row('Anora 2024 2160p WEBRip', '4k', 91, '6.2 GB'),
+        ], 139);
+        expect(anora[2]).toBe(0);
+    });
 });

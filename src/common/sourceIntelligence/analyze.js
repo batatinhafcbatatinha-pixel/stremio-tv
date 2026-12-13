@@ -111,8 +111,21 @@ const streamText = (stream) => [
     stream.behaviorHints && stream.behaviorHints.bingeGroup,
 ].filter((part) => typeof part === 'string' && part.length > 0).join('\n');
 
+// The release's name: the first line of the addon's text (Torrentio puts the
+// torrent's name there and the file's name under it).
+const releaseName = (stream) => {
+    const text = (stream && (stream.title || stream.description)) || '';
+    return text.split('\n').map((line) => line.trim()).find((line) => line.length > 0) || '';
+};
+
+// Russian trackers name their releases in Cyrillic; the first audio is a Russian dub.
+const CYRILLIC = /[\u0400-\u04FF]/;
+// A torrent of many films: its seeders mostly fetch the other files.
+const PACK = /\b(collection|cole[çc][ãa]o|pack|trilog(y|ia)|quadrilogy|saga|part \d+ of \d+|\d{2,} (movies|films|videos|filmes))\b/i;
+
 const analyzeStream = (stream) => {
     const text = streamText(stream || {});
+    const release = releaseName(stream);
     const hints = (stream && stream.behaviorHints) || {};
     const size = typeof hints.videoSize === 'number' && hints.videoSize > 0 ? hints.videoSize : parseSize(text);
     return {
@@ -128,6 +141,8 @@ const analyzeStream = (stream) => {
         size,
         seeders: parseSeeders(text),
         languages: parseLanguages(text),
+        cyrillic: CYRILLIC.test(release),
+        pack: PACK.test(release),
         cached: /\[(RD|AD|PM|DL|TB|ED|OC|PKP|EN)\+\]|⚡|\b(cached|instant)\b/i.test(text),
         uncached: /\[(RD|AD|PM|DL|TB|ED|OC|PKP|EN) download\]|⏳|\buncached\b/i.test(text),
         torrent: typeof (stream && stream.infoHash) === 'string',

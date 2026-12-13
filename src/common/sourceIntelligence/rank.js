@@ -46,27 +46,63 @@ const bitrateMbps = (facts, runtimeMs) => {
 // What a release of that resolution usually needs.
 const typicalMbps = (resolution) => resolution >= 2160 ? 20 : resolution >= 1080 ? 8 : resolution >= 720 ? 4 : 1.5;
 
-// How fast the source can arrive: the internet's speed, far less for a
-// torrent: about 0.4 Mbps per listed seeder (many are gone or slow).
-const SEEDER_MBPS = 0.4;
+// How fast an uncached torrent arrives in a bad case (the worst quarter),
+// measured on real swarms: 33 Torrentio torrents downloaded for 50 s each on
+// a 60 Mbps line. With 15 listed seeders or fewer, most sent nothing; 16 to
+// 60 sent about 10 Mbps in a bad case, more than 60 about 23. Listed seeders
+// are often gone, so the count says how likely a swarm is alive more than how
+// fast it is. A pack's seeders mostly fetch its other films.
+const listedSeeders = (facts) => (facts.pack ? PACK_SHARE : 1) * (facts.seeders ?? UNKNOWN_SEEDERS);
+const torrentMbps = (listed, internetMbps) => (
+    listed <= 5 ? 0 : TORRENT_SHARE * internetMbps * (1 - Math.exp(-(listed - 5) / 40))
+);
+// How likely the swarm is alive at all: none of 12 torrents with 15 listed
+// seeders or fewer reliably sent anything, a third of those with 16 to 60
+// sent next to nothing, all of those with more than 60 played.
+const aliveChance = (listed) => (listed <= 5 ? 0 : 1 - Math.exp(-(listed - 5) / 25));
+// Packs (dozens of films): none of them sent the film asked for.
+const PACK_SHARE = 0.02;
+// Margin over the bitrate: small for torrents (their arrival is already a
+// bad case), larger for links (the line speed is learnt from peaks).
+const TORRENT_HEADROOM = 1.2;
+const LINK_HEADROOM = 1.5;
+// Losing to any file that plays: more than 4K and HDR add to the picture.
+const STALL_PENALTY = 25;
+// What a large swarm delivers in a bad case, as a share of the line.
+const TORRENT_SHARE = 0.4;
+// Seeders unknown (addons that do not list them): a modest swarm.
+const UNKNOWN_SEEDERS = 20;
 
 const arrivalMbps = (facts, internetMbps) => (
-    facts.torrent && !facts.cached ? Math.min(internetMbps, (facts.seeders ?? 3) * SEEDER_MBPS) : internetMbps
+    facts.torrent && !facts.cached ? torrentMbps(listedSeeders(facts), internetMbps) : internetMbps
+);
+
+// A release whose first audio is another language (a Russian tracker's dub)
+// for a user whose language is not there.
+// About what an extra step of bitrate and size add: a dub first is worse.
+const FOREIGN_PENALTY = 10;
+const foreignRelease = (facts, preferredLanguages) => (
+    facts.cyrillic && !facts.languages.some((language) => preferredLanguages.includes(language) || language === 'pt-BR' || language === 'dual')
 );
 
 // Best combination: the best picture and bitrate that will play without
 // stopping on this connection, with plenty of seeders, on this device.
-const bestScore = (facts, issues, { runtimeMs, internetMbps }) => {
+const bestScore = (facts, issues, { runtimeMs, internetMbps, preferredLanguages = [] }) => {
     const bitrate = bitrateMbps(facts, runtimeMs) ?? typicalMbps(facts.resolution ?? 720);
-    // Needs some headroom over the bitrate to keep playing; what cannot
-    // keep up stops to load, and no picture is worth that.
-    const headroom = arrivalMbps(facts, internetMbps) / (bitrate * 1.5);
-    const stalls = headroom >= 1 ? 0 : 40 * (1 - headroom);
+    // The bad-case arrival must cover the bitrate with some margin; a file that
+    // would stop to load is out of the running (no picture is worth that),
+    // and the further from playing, the further down.
+    const margin = facts.torrent && !facts.cached ? TORRENT_HEADROOM : LINK_HEADROOM;
+    const headroom = arrivalMbps(facts, internetMbps) / (bitrate * margin);
+    const stalls = headroom >= 1 ? 0 : STALL_PENALTY + 40 * (1 - headroom);
+    // Among files that play, the swarm most likely to be alive.
     const swarm = facts.torrent && !facts.cached ?
-        1.5 * Math.log10(1 + (facts.seeders ?? 0)) - (facts.seeders === 0 ? 10 : 0)
+        8 * (aliveChance(listedSeeders(facts)) - 1) - (facts.seeders === 0 ? 10 : 0)
         :
         2;
-    return qualityScore(facts) + 2 * Math.log2(1 + bitrate) + swarm - stalls - 4 * issues.length;
+    const foreign = foreignRelease(facts, preferredLanguages) ? FOREIGN_PENALTY : 0;
+    const ownLanguage = facts.languages.some((language) => preferredLanguages.includes(language)) ? 2 : 0;
+    return qualityScore(facts) + 2 * Math.log2(1 + bitrate) + swarm - stalls - 4 * issues.length - foreign + ownLanguage;
 };
 
 // context: { runtimeMs } of the movie or episode, for bitrates.
@@ -84,7 +120,7 @@ const analyzeAll = (streams, caps, preferredLanguages = [], context = {}) => str
             audio: audioScore(facts),
             compatibility: compatibilityScore(facts, issues),
             recommended: recommendedScore(facts, issues, preferredLanguages),
-            best: bestScore(facts, issues, { runtimeMs: context.runtimeMs, internetMbps }),
+            best: bestScore(facts, issues, { runtimeMs: context.runtimeMs, internetMbps, preferredLanguages }),
             size: facts.size !== null ? -facts.size : -Infinity,
         },
     };
