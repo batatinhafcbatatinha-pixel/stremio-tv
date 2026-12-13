@@ -23,12 +23,13 @@ Ao pausar, mostra quem está na tela, com foto e personagem. A TV não roda mode
 - **Listas** Favoritos, Assistir novamente e Abandonei, no menu de cada pôster; o que foi abandonado sai de Continuar assistindo e das recomendações.
 - **Descobrir** com filtros de ano, duração, nota IMDb e assistidos.
 - **TV ao vivo**, busca por voz (Samsung), estatísticas (com gêneros e pessoas favoritas) e painel técnico.
+- **Repetição A-B e quadro a quadro** no menu de velocidade; **teclas coloridas** com a função que você escolher (Configurações › Controle remoto).
+- **Extensões** (as mesmas da web) e **sincronização** de listas, marcações de abertura, filtros, extensões e avatar entre os aparelhos da conta, pelo serviço local.
+- **Biblioteca sem conta**: o que você salva fica nesta TV.
 
 ## O que o web tem e a TV não
 
-- Repetição A-B, quadro a quadro, atalhos personalizáveis e extensões.
 - Miniplayer, picture-in-picture e Anime4K: o player da TV não permite.
-- Folhas de quadros do serviço local: a faixa de cenas pede quadro por quadro.
 - Tema por link: aparece aqui, mas é escolhido no celular ou no PC.
 
 ## Rodar
