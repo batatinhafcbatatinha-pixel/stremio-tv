@@ -1,9 +1,10 @@
 // Subtitles menu in two steps: languages first, then the tracks of the
-// chosen language grouped by provider.
+// chosen language grouped by provider. Portuguese from Brazil (pob) and
+// from Portugal (por) are different languages here.
 
 // ISO 639-2 (B and T) and common variants -> one key per language.
 const ALIASES = {
-    pt: 'por', 'pt-br': 'por', 'pt-pt': 'por', ptbr: 'por', pob: 'por', pb: 'por', bra: 'por',
+    pt: 'por', 'pt-pt': 'por', 'pt-br': 'pob', ptbr: 'pob', pb: 'pob', bra: 'pob',
     en: 'eng', es: 'spa', 'es-419': 'spa', spn: 'spa', ea: 'spa', fr: 'fre', fra: 'fre', de: 'ger', deu: 'ger',
     it: 'ita', nl: 'dut', nld: 'dut', ru: 'rus', pl: 'pol', tr: 'tur', ar: 'ara', he: 'heb', el: 'gre', ell: 'gre',
     ro: 'rum', ron: 'rum', hu: 'hun', cs: 'cze', ces: 'cze', sk: 'slo', slk: 'slo', sl: 'slv', hr: 'hrv', sr: 'srp',
@@ -16,7 +17,7 @@ const ALIASES = {
 
 // Names without Intl.DisplayNames (webOS 5 runs Chrome 68).
 const NAMES = {
-    por: ['Português', 'Portuguese'], eng: ['Inglês', 'English'], spa: ['Espanhol', 'Spanish'],
+    pob: ['Português (Brasil)', 'Portuguese (Brazil)'], por: ['Português (Portugal)', 'Portuguese (Portugal)'], eng: ['Inglês', 'English'], spa: ['Espanhol', 'Spanish'],
     fre: ['Francês', 'French'], ger: ['Alemão', 'German'], ita: ['Italiano', 'Italian'], dut: ['Holandês', 'Dutch'],
     rus: ['Russo', 'Russian'], pol: ['Polonês', 'Polish'], tur: ['Turco', 'Turkish'], ara: ['Árabe', 'Arabic'],
     heb: ['Hebraico', 'Hebrew'], gre: ['Grego', 'Greek'], rum: ['Romeno', 'Romanian'], hun: ['Húngaro', 'Hungarian'],
@@ -37,17 +38,37 @@ const UNKNOWN = 'und';
 const BY_NAME = Object.keys(NAMES).reduce((names, key) => {
     NAMES[key].forEach((name) => { names[name.toLowerCase()] = key; });
     return names;
-}, { brazilian: 'por', 'brazilian portuguese': 'por', castilian: 'spa', farsi: 'per' });
+}, { português: 'por', portuguese: 'por', brazilian: 'pob', 'brazilian portuguese': 'pob', castilian: 'spa', farsi: 'per' });
+
+// Addons tag Brazilian Portuguese in the code or only in the label
+// ("Português (Brasil) · OpenSubtitles" with lang "por").
+const BRAZILIAN = /bra[sz]il|\(br\)|\bpt-?br\b|\bpob\b/i;
 
 const languageKey = (lang) => {
     const code = String(lang || '').trim().toLowerCase().replace('_', '-');
     if (!code || code === 'und' || code === 'unknown') return UNKNOWN;
     if (ALIASES[code] || NAMES[code]) return ALIASES[code] || code;
+    if (BRAZILIAN.test(code) && /^(pt|por|portugu)/.test(code)) return 'pob';
     const name = /^[^\s(#\d]+(?: [a-z]+)?/.exec(code);
     if (name && (BY_NAME[name[0]] || BY_NAME[name[0].split(' ')[0]])) return BY_NAME[name[0]] || BY_NAME[name[0].split(' ')[0]];
     // "ENG #1 23.976→25", "pt-BR (forced)": the code is the first word.
     const word = (/^[a-z]{2,3}(?:-[a-z0-9]{2,4})?(?![a-z])/.exec(code) || [code])[0];
     return ALIASES[word] || ALIASES[word.split('-')[0]] || word;
+};
+
+// The language of a track, reading the label when the code says only "Portuguese".
+const trackLanguage = (track) => {
+    const key = languageKey(track.lang);
+    return key === 'por' && BRAZILIAN.test(`${track.label || ''} ${track.origin || ''}`) ? 'pob' : key;
+};
+
+// The menu key for the account's subtitle language: plain "por" asks for
+// Brazilian Portuguese first (trackPrefs), "pt-pt" for Portugal's.
+const preferredLanguage = (wanted) => {
+    const code = String(wanted || '').trim().toLowerCase().replace('_', '-');
+    if (!code) return null;
+    if (code === 'por' || code === 'pt') return 'pob';
+    return languageKey(code);
 };
 
 const languageName = (key, portuguese) => {
@@ -60,11 +81,11 @@ const languageName = (key, portuguese) => {
 // Tracks the menu shows: { id: 'e:<id>' | 'x:<id>', lang, label, provider, release, synced, selected }.
 const menuTracks = (state, embeddedProvider) => []
     .concat((state.subtitlesTracks || []).map((track) => ({
-        id: `e:${track.id}`, lang: track.lang, label: track.label || track.lang, provider: embeddedProvider,
+        id: `e:${track.id}`, lang: track.lang, key: trackLanguage(track), label: track.label || track.lang, provider: embeddedProvider,
         selected: track.id === state.selectedSubtitlesTrackId,
     })))
     .concat((state.extraSubtitlesTracks || []).map((track) => ({
-        id: `x:${track.id}`, lang: track.lang, label: track.label || track.lang,
+        id: `x:${track.id}`, lang: track.lang, key: trackLanguage(track), label: track.label || track.lang,
         provider: track.provider || track.origin || '',
         release: track.release || null,
         synced: String(track.id).startsWith('AUTOSYNC_'),
@@ -76,19 +97,18 @@ const menuTracks = (state, embeddedProvider) => []
 const languageRows = (tracks, portuguese) => {
     const rows = new Map();
     tracks.forEach((track) => {
-        const key = languageKey(track.lang);
+        const key = track.key || trackLanguage(track);
         const row = rows.get(key) || { key, name: languageName(key, portuguese), count: 0, selected: false };
         row.count += 1;
         row.selected = row.selected || track.selected;
         rows.set(key, row);
     });
-    const rank = (row) => row.selected ? 0 : row.key === (portuguese ? 'por' : 'eng') ? 1 : row.key === 'eng' ? 2 : row.key === UNKNOWN ? 4 : 3;
+    const rank = (row) => row.selected ? 0 : row.key === (portuguese ? 'pob' : 'eng') ? 1 : row.key === 'eng' ? 2 : row.key === UNKNOWN ? 4 : 3;
     return Array.from(rows.values()).sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name));
 };
 
 // "pob", "English" or "Português (Brasil)": the language itself.
-const isLanguageName = (part, lang, languageLabel) => {
-    const key = languageKey(lang);
+const isLanguageName = (part, key, languageLabel) => {
     const text = part.toLowerCase();
     return languageKey(part) === key || [languageLabel].concat(NAMES[key] || [])
         .some((name) => text === name.toLowerCase() || text.startsWith(`${name.toLowerCase()} (`));
@@ -100,7 +120,7 @@ const shortLabel = (track, languageLabel) => {
     if (track.release) return track.release;
     const parts = String(track.label || '').split(' · ').map((part) => part.trim()).filter(Boolean);
     const rest = parts.filter((part, index) => part !== 'sync' &&
-        !(index === 0 && isLanguageName(part, track.lang, languageLabel)) &&
+        !(index === 0 && isLanguageName(part, track.key || trackLanguage(track), languageLabel)) &&
         part !== track.provider);
     return rest.length ? rest.join(' · ') : null;
 };
@@ -110,7 +130,7 @@ const shortLabel = (track, languageLabel) => {
 const providerGroups = (tracks, key, portuguese) => {
     const name = languageName(key, portuguese);
     const groups = new Map();
-    tracks.filter((track) => languageKey(track.lang) === key).forEach((track) => {
+    tracks.filter((track) => (track.key || trackLanguage(track)) === key).forEach((track) => {
         const provider = track.provider || '';
         if (!groups.has(provider)) groups.set(provider, []);
         groups.get(provider).push(track);
@@ -121,4 +141,4 @@ const providerGroups = (tracks, key, portuguese) => {
     }));
 };
 
-module.exports = { languageKey, languageName, menuTracks, languageRows, providerGroups, shortLabel, UNKNOWN };
+module.exports = { languageKey, trackLanguage, preferredLanguage, languageName, menuTracks, languageRows, providerGroups, shortLabel, UNKNOWN };

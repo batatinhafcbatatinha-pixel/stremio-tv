@@ -9,7 +9,7 @@ const POLL_MS = 3000;
 
 // Stremio subtitle languages are ISO 639-2.
 const TO_STREMIO_LANG = { 'en': 'eng', 'pt-BR': 'por', 'pt': 'por', 'es': 'spa', 'fr': 'fre', 'de': 'ger', 'it': 'ita', 'ja': 'jpn' };
-const FROM_STREMIO_LANG = { 'por': 'pt-BR', 'pob': 'pt-BR', 'pt': 'pt-BR', 'pt-BR': 'pt-BR', 'pt-PT': 'pt-BR', 'eng': 'en', 'en': 'en', 'en-US': 'en', 'spa': 'es', 'es': 'es', 'es-ES': 'es' };
+const FROM_STREMIO_LANG = { 'por': 'pt-BR', 'pob': 'pt-BR', 'pt': 'pt-BR', 'pt-BR': 'pt-BR', 'pt-PT': 'pt-BR', 'pt-pt': 'pt-BR', 'eng': 'en', 'en': 'en', 'en-US': 'en', 'spa': 'es', 'es': 'es', 'es-ES': 'es' };
 
 // The subtitle language first (it gets selected), then the interface one.
 export const targetsFor = (subtitlesLanguage, interfaceLanguage) => {

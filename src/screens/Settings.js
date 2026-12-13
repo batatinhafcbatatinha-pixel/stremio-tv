@@ -24,7 +24,9 @@ const INTERFACE_LANGUAGES = [
 ];
 
 const MEDIA_LANGUAGES = [
-    { value: 'por', label: 'Português' },
+    // Plain "por" means Brazilian Portuguese first (common/trackPrefs).
+    { value: 'por', label: 'Português (Brasil)' },
+    { value: 'pt-pt', label: 'Português (Portugal)' },
     { value: 'eng', label: 'English' },
     { value: 'spa', label: 'Español' },
     { value: 'fra', label: 'Français' },

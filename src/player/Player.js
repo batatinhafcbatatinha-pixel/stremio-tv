@@ -15,7 +15,6 @@ import { formatTime } from './formatTime';
 import TrackMenu from './TrackMenu';
 import TechPanel from './TechPanel';
 import useSkipSegments from './useSkipSegments';
-import useSubtitleSync, { AUDIO } from './useSubtitleSync';
 import { takeNextSource } from '../common/sourceIntelligence/sourceQueue';
 import { titlePrefs, saveTitlePref, bestTrack } from '../common/trackPrefs';
 import useSeekFrames from './useSeekFrames';
@@ -27,7 +26,7 @@ import { offerAt } from './skipSegments';
 import Button from '../components/Button';
 import { go } from '../router';
 import { t, isPortuguese } from '../common/i18n';
-import { menuTracks, languageRows, providerGroups, languageName } from './subtitleMenu';
+import { menuTracks, languageRows, providerGroups, languageName, preferredLanguage } from './subtitleMenu';
 import { platformName, videoPlatform } from '../common/platform';
 import useWatchParty from './party/useWatchParty';
 import { roomCode, validRoom, partyFromHash, hashWithParty, serverFromHash, takePendingParty, clearPendingParty } from './party/watchParty';
@@ -328,16 +327,6 @@ const Player = ({ params }) => {
             video.setExtraSubtitlesTrack(track.id);
         },
     });
-    const sync = useSubtitleSync({
-        stream: player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null,
-        serverUrl: server && server.selected ? server.selected.transportUrl : null,
-        durationMs: state.duration,
-        tracks: state.extraSubtitlesTracks,
-        selectedId: state.selectedExtraSubtitlesTrackId,
-        addTracks: video.addExtraSubtitlesTracks,
-        selectTrack: video.setExtraSubtitlesTrack,
-        setDelay: video.setSubtitlesDelay,
-    });
 
     // Audio language: the one chosen for this title, else the account's.
     const pickedAudio = useRef(false);
@@ -382,10 +371,13 @@ const Player = ({ params }) => {
     // Controls visibility.
     const [visible, setVisible] = useState(true);
     const [menu, setMenu] = useState(null); // 'subtitles' | 'audio' | 'speed' | null
-    // Subtitles menu: null lists the languages, a key lists that language's tracks.
+    // Subtitles menu: null lists the languages, a key lists that language's
+    // tracks. It opens on the language playing, else the account's one when
+    // there are subtitles in it, else on the list.
     const [subtitleLanguage, setSubtitleLanguage] = useState(null);
+    const openingLanguage = useRef(() => null);
     useEffect(() => {
-        if (menu !== 'subtitles') setSubtitleLanguage(null);
+        setSubtitleLanguage(menu === 'subtitles' ? openingLanguage.current() : null);
     }, [menu]);
     const hideTimer = useRef(null);
     const pausedRef = useRef(state.paused);
@@ -630,6 +622,12 @@ const Player = ({ params }) => {
     // First the languages, then one language's tracks grouped by provider.
     const portuguese = isPortuguese();
     const subtitleTracks = menuTracks(state, t('SUBTITLES_IN_FILE'));
+    openingLanguage.current = () => {
+        const playing = subtitleTracks.find((track) => track.selected);
+        if (playing) return playing.key;
+        const preferred = preferredLanguage(titlePrefs(params.id).subtitles || settings.subtitlesLanguage);
+        return preferred && subtitleTracks.some((track) => track.key === preferred) ? preferred : null;
+    };
     const subtitleGroups = subtitleLanguage === null ? [] : providerGroups(subtitleTracks, subtitleLanguage, portuguese);
     const languageHasSelection = subtitleGroups.some((group) => group.tracks.some((track) => track.selected));
     const subtitleOptions = subtitleLanguage === null ?
@@ -639,7 +637,7 @@ const Player = ({ params }) => {
             })))
         : [{ id: 'languages', label: `‹  ${t('SUBTITLES_LANGUAGES')}` }].concat(...subtitleGroups.map((group, groupIndex) => [{ header: group.provider || t('SUBTITLES_OTHER_PROVIDER') }]
             .concat(group.tracks.map((track, index) => ({
-                id: track.id, label: track.short, detail: track.synced ? t('SUBTITLES_SYNCED') : null, selected: track.selected,
+                id: track.id, label: track.short, selected: track.selected,
                 default: !languageHasSelection && groupIndex === 0 && index === 0,
             })))));
     const subtitleTitle = subtitleLanguage === null ? t('SUBTITLES') : `${t('SUBTITLES')} · ${languageName(subtitleLanguage, portuguese)}`;
@@ -665,6 +663,9 @@ const Player = ({ params }) => {
             const track = state.subtitlesTracks.find((item) => item.id === id.slice(2));
             if (track) saveTitlePref(params.id, 'subtitles', track.lang);
         } else {
+            // Each subtitle comes timed: a delay set by hand for another one
+            // would put this one off.
+            if (id.slice(2) !== state.selectedExtraSubtitlesTrackId) video.setSubtitlesDelay(0);
             video.setExtraSubtitlesTrack(id.slice(2));
             const track = state.extraSubtitlesTracks.find((item) => item.id === id.slice(2));
             if (track) saveTitlePref(params.id, 'subtitles', track.lang);
@@ -672,16 +673,10 @@ const Player = ({ params }) => {
         pickedSubtitles.current = true;
         setMenu(null);
     };
-    // Sync and delay rows of the subtitles menu (addon subtitles only: the
-    // player applies the delay to those).
+    // Delay row (addon subtitles only: the player applies the delay to
+    // those). Timing is automatic; this is only for a person who wants it.
     const delay = typeof state.extraSubtitlesDelay === 'number' ? state.extraSubtitlesDelay : 0;
     const formatDelay = (value) => `${value > 0 ? '+' : value < 0 ? '−' : ''}${(Math.abs(value) / 1000).toFixed(1).replace('.', t('DECIMAL'))} s`;
-    const syncStatus = sync.status === 'running' ? `${sync.progress}%`
-        : sync.result && sync.result.error ? t(sync.result.error === 'SYNC_UNSURE' ? 'SYNC_UNSURE' : 'SYNC_FAILED')
-        : sync.result && sync.result.kind === 'rewritten' ? t('SYNC_REWRITTEN')
-        : sync.result && sync.result.kind === 'delay' ? formatDelay(sync.result.delay)
-        : sync.result && sync.result.kind === 'unchanged' ? t('SYNC_UNCHANGED')
-        : '';
     const aiWorking = aiSubtitles.status === 'queued' || aiSubtitles.status === 'running';
     const aiStatus = aiWorking ? (aiSubtitles.status === 'queued' || aiSubtitles.stage === 'queued' ? t('SUBTITLES_AI_QUEUED') : t(`SUBTITLES_AI_STAGE_${aiSubtitles.stage}`, { progress: aiSubtitles.progress }))
         : aiSubtitles.error ? (aiSubtitles.error.indexOf('SUBTITLES_') === 0 ? t(aiSubtitles.error) : t('SUBTITLES_AI_ERROR_FAILED'))
@@ -692,8 +687,6 @@ const Player = ({ params }) => {
         : null;
     const subtitleActions = state.selectedExtraSubtitlesTrackId === null ? [aiAction].filter(Boolean) : [
         aiAction,
-        sync.available ? { id: 'sync', label: t('SYNC_AUTO'), value: syncStatus, busy: sync.status === 'running', onClick: sync.run } : null,
-        sync.available ? { id: 'reference', label: t('SYNC_REFERENCE'), value: sync.reference === AUDIO ? t('SYNC_AUDIO') : sync.referenceLabel, onClick: sync.cycleReference } : null,
         { id: 'delay', label: t('SUBTITLES_DELAY'), value: formatDelay(delay), onClick: () => video.setSubtitlesDelay(0), onStep: (step) => video.setSubtitlesDelay(delay + step * 100) },
     ].filter(Boolean);
     const audioOptions = state.audioTracks.map((track) => ({ id: track.id, label: track.label || track.lang, detail: track.lang, selected: track.id === state.selectedAudioTrackId }));
@@ -866,7 +859,7 @@ const Player = ({ params }) => {
                     </div>
                 </div>
             </div>
-            <TrackMenu open={menu === 'subtitles'} title={subtitleTitle} page={subtitleLanguage || ''} options={subtitleOptions} onSelect={onSubtitle} onClose={closeSubtitles} actions={subtitleLanguage === null ? subtitleActions : []} />
+            <TrackMenu open={menu === 'subtitles'} title={subtitleTitle} page={subtitleLanguage || ''} options={subtitleOptions} onSelect={onSubtitle} onClose={closeSubtitles} actions={subtitleActions} />
             <TrackMenu open={menu === 'audio'} title={t('AUDIO')} options={audioOptions} onSelect={(id) => {
                 video.setAudioTrack(id);
                 const track = state.audioTracks.find((item) => item.id === id);
