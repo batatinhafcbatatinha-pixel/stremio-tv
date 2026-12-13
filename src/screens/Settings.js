@@ -16,6 +16,7 @@ import { isUrlTheme } from '../themes/themeSpec';
 import TextPrompt from '../components/TextPrompt';
 import { companionServiceUrl } from '../common/companion';
 import page from './Page.less';
+import { COLOR_KEYS, KEY_ACTIONS, readColorKeys, saveColorKey } from '../common/colorKeys';
 import styles from './Settings.less';
 
 const INTERFACE_LANGUAGES = [
@@ -89,6 +90,7 @@ const Settings = ({ active, ctx }) => {
     const server = useModelState({ model: 'streaming_server' });
     const caps = useMemo(() => detectCapabilities(), []);
     const [picker, setPicker] = useState(null);
+    const [colorKeys, setColorKeys] = useState(readColorKeys);
     const closePicker = useCallback(() => setPicker(null), []);
     const [theme, setThemeState] = useState(currentTheme);
     const [motion, setMotion] = useState(themeMotion);
@@ -122,6 +124,9 @@ const Settings = ({ active, ctx }) => {
             setTheme(value);
         } else if (picker.key === 'videoWidth') {
             saveVideoWidth(value);
+        } else if (picker.key.indexOf('colorKey:') === 0) {
+            saveColorKey(picker.key.slice(9), value);
+            setColorKeys(readColorKeys());
         } else {
             update({ [picker.key]: value });
         }
@@ -181,6 +186,12 @@ const Settings = ({ active, ctx }) => {
                         <Row navKey={'audio'} label={t('AUDIO_LANGUAGE')} value={labelOf(MEDIA_LANGUAGES, settings.audioLanguage)} onClick={choose('audioLanguage', t('AUDIO_LANGUAGE'), MEDIA_LANGUAGES)} />
                         <Row navKey={'subtitles'} label={t('SUBTITLES_LANGUAGE')} value={labelOf(subtitlesOptions, settings.subtitlesLanguage)} onClick={choose('subtitlesLanguage', t('SUBTITLES_LANGUAGE'), subtitlesOptions)} />
                         <Row navKey={'size'} label={t('SUBTITLES_SIZE')} value={`${settings.subtitlesSize}%`} onClick={choose('subtitlesSize', t('SUBTITLES_SIZE'), SUBTITLES_SIZES)} />
+                    </Section>
+                    <Section id={'settings-remote'} title={t('REMOTE_KEYS')}>
+                        {COLOR_KEYS.map((color) => {
+                            const options = KEY_ACTIONS.map((action) => ({ value: action, label: t(`KEY_ACTION_${action}`) }));
+                            return <Row key={color} navKey={`key-${color}`} label={t(`KEY_${color}`)} value={labelOf(options, colorKeys[color])} onClick={() => setPicker({ key: `colorKey:${color}`, title: t(`KEY_${color}`), options, selected: colorKeys[color] })} />;
+                        })}
                     </Section>
                     <Section id={'settings-server'} title={t('STREAMING_SERVER')}>
                         <Row

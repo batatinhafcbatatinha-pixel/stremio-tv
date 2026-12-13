@@ -13,11 +13,14 @@ import useVideo from './useVideo';
 import SeekBar from './SeekBar';
 import { formatTime } from './formatTime';
 import TrackMenu from './TrackMenu';
+import { readColorKeys } from '../common/colorKeys';
+import { PLAYBACK_SPEEDS, AB_OFF, markAB, abLoopTarget, abLabel, frameStepTarget } from './playbackControls';
 import TechPanel from './TechPanel';
 import useSkipSegments from './useSkipSegments';
 import { takeNextSource } from '../common/sourceIntelligence/sourceQueue';
 import { titlePrefs, saveTitlePref, bestTrack } from '../common/trackPrefs';
 import useSeekFrames from './useSeekFrames';
+import useSpriteFrames from './useSpriteFrames';
 import { backgroundTimes, BACKGROUND_STEP } from './seekFrames';
 import { STRIP_OFFSETS } from './SeekStrip';
 
@@ -60,7 +63,6 @@ const readTheater = () => {
 const HIDE_AFTER = 5000;
 const SYNC_EVERY = 5000;
 
-const SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.5, 3];
 
 // The jump of the account's setting (1-30 s, "Saltos" in Settings), bigger
 // the longer a direction is held.
@@ -475,11 +477,13 @@ const Player = ({ params }) => {
     // Not for torrents: every frame makes the server fetch pieces elsewhere.
     const isTorrent = Boolean(player && player.stream && player.stream.content && player.stream.content.infoHash);
     const background = useMemo(() => (isTorrent ? [] : backgroundTimes(minute * BACKGROUND_STEP, state.duration)), [isTorrent, minute, state.duration]);
-    const frames = useSeekFrames(
-        player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null,
-        server && server.selected ? server.selected.transportUrl : null,
-        [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead, background),
-    );
+    const readyStream = player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null;
+    const serverUrl = server && server.selected ? server.selected.transportUrl : null;
+    // Sheets of the whole video from the local service when it has them;
+    // otherwise one frame at a time from the streaming server.
+    const sprites = useSpriteFrames(readyStream, serverUrl, state.duration);
+    const single = useSeekFrames(readyStream, serverUrl, sprites.available ? [] : [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead, background));
+    const frames = sprites.available ? sprites : single;
 
     const togglePaused = useCallback(() => {
         if (typeof pausedRef.current === 'boolean') video.setPaused(!pausedRef.current);
@@ -491,6 +495,7 @@ const Player = ({ params }) => {
     const metaRef = useRef(null);
     const preparingRef = useRef(false);
     preparingRef.current = Boolean(preparation);
+    const colorKeyRef = useRef(() => undefined);
     const menuRef = useRef(menu);
     menuRef.current = menu;
     useEffect(() => navigation.intercept((key) => {
@@ -538,16 +543,12 @@ const Player = ({ params }) => {
                 else if (up && nextHrefRef.current) window.location.replace(nextHrefRef.current);
                 return true;
             }
-            case 'red': setMenu('subtitles'); return true;
-            case 'green': setMenu('audio'); return true;
-            case 'blue': setMenu('tech'); return true;
+            case 'red':
+            case 'green':
             case 'yellow':
-                // Sala de cinema: the yellow key opens the reactions.
-                if (theaterRef.current) {
-                    setEmoteWheelOpen(true);
-                    return true;
-                }
-                show();
+            case 'blue':
+                // Each colored key does what was chosen in Configurações.
+                colorKeyRef.current(readColorKeys()[key]);
                 return true;
             case 'info': show(); return true;
             default: break;
@@ -766,7 +767,55 @@ const Player = ({ params }) => {
         dubbed: isDubbedAudio(xrayAudio ? xrayAudio.lang : null, xrayStream ? `${xrayStream.name || ''} ${xrayStream.title || xrayStream.description || ''}` : null),
     });
     const partyMeta = meta ? { type: meta.type, id: meta.id, videoId: params.videoId && params.videoId !== meta.id ? params.videoId : undefined } : null;
-    const speedOptions = SPEEDS.map((speed) => ({ id: String(speed), label: `${speed}x`, selected: (state.playbackSpeed ?? 1) === speed }));
+    // A-B repeat: back to A whenever playback passes B.
+    const [abLoop, setAbLoop] = useState(AB_OFF);
+    useEffect(() => {
+        const target = abLoopTarget(abLoop, state.time);
+        if (target !== null && pendingTime === null) video.setTime(target);
+    }, [abLoop, state.time]);
+    useEffect(() => setAbLoop(AB_OFF), [params.videoId]);
+    // Frame by frame: pauses and moves one frame (24 fps when unknown).
+    const frameStep = (direction) => {
+        const time = timeRef.current;
+        if (typeof time !== 'number') return;
+        video.setPaused(true);
+        const target = frameStepTarget(time, direction, state.fps);
+        timeRef.current = target;
+        video.setTime(target);
+    };
+    const speedActions = [
+        { id: 'ab', label: t('AB_REPEAT'), value: abLabel(abLoop) || t('AB_SET_A'), onClick: () => setAbLoop((current) => markAB(current, timeRef.current)) },
+        { id: 'frame', label: t('FRAME_STEP'), value: t('FRAME_STEP_HINT'), onStep: frameStep },
+    ];
+    // The colored keys' actions (Configurações › Controle remoto).
+    colorKeyRef.current = (action) => {
+        switch (action) {
+            case 'subtitles': case 'audio': case 'speed': case 'tech':
+                setMenu(action);
+                return;
+            case 'reactions':
+                if (theaterRef.current) setEmoteWheelOpen(true);
+                else show();
+                return;
+            case 'abRepeat':
+                setAbLoop((current) => markAB(current, timeRef.current));
+                show();
+                return;
+            case 'markIntro':
+                if (skip.available) markIntro();
+                show();
+                return;
+            case 'episodes':
+                if (meta && meta.type === 'series' && meta.deepLinks && meta.deepLinks.metaDetailsVideos) go(meta.deepLinks.metaDetailsVideos);
+                return;
+            case 'next':
+                if (nextHrefRef.current) window.location.replace(nextHrefRef.current);
+                return;
+            default:
+                show();
+        }
+    };
+    const speedOptions = PLAYBACK_SPEEDS.map((speed) => ({ id: String(speed), label: `${speed}x`, selected: (state.playbackSpeed ?? 1) === speed }));
 
     const error = video.error ?? (stream === false ? { message: 'stream' } : null);
 
@@ -886,7 +935,7 @@ const Player = ({ params }) => {
                     null
             }
             <TextPrompt open={joinPromptOpen} title={t('PARTY_JOIN')} hint={t('PARTY_JOIN_HINT')} initial={''} error={joinError} onSubmit={onJoinCode} onCancel={() => setJoinPromptOpen(false)} />
-            <TrackMenu open={menu === 'speed'} title={t('SPEED')} options={speedOptions} onSelect={(id) => { video.setPlaybackSpeed(Number(id)); setMenu(null); }} onClose={closeMenu} />
+            <TrackMenu open={menu === 'speed'} title={t('SPEED')} options={speedOptions} actions={speedActions} onSelect={(id) => { video.setPlaybackSpeed(Number(id)); setMenu(null); }} onClose={closeMenu} />
         </div>
     );
 };
