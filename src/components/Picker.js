@@ -25,7 +25,7 @@ const Picker = ({ open, title, options, selected, onSelect, onClose }) => (
                                 if (!isSelected) onSelect(option.value, option);
                             }}
                         >
-                            <span className={styles.label}>{option.label}</span>
+                            <span className={styles.label}>{option.label}{option.detail ? <span className={styles.detail}>{option.detail}</span> : null}</span>
                             {isSelected ? <Icon name={'checkmark'} className={styles.check} /> : null}
                         </div>
                     );

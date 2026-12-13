@@ -17,6 +17,7 @@ import TextPrompt from '../components/TextPrompt';
 import { companionServiceUrl } from '../common/companion';
 import page from './Page.less';
 import { COLOR_KEYS, KEY_ACTIONS, readColorKeys, saveColorKey } from '../common/colorKeys';
+import { listExtensions, subscribeExtensions, prepareInstall, confirmInstall, setExtensionEnabled, removeExtension } from '../common/extensions/store';
 import styles from './Settings.less';
 
 const INTERFACE_LANGUAGES = [
@@ -91,6 +92,10 @@ const Settings = ({ active, ctx }) => {
     const caps = useMemo(() => detectCapabilities(), []);
     const [picker, setPicker] = useState(null);
     const [colorKeys, setColorKeys] = useState(readColorKeys);
+    const [extensions, setExtensions] = useState(listExtensions);
+    useEffect(() => subscribeExtensions(() => setExtensions(listExtensions().slice())), []);
+    // An extension downloaded and waiting for approval.
+    const [pending, setPending] = useState(null);
     const closePicker = useCallback(() => setPicker(null), []);
     const [theme, setThemeState] = useState(currentTheme);
     const [motion, setMotion] = useState(themeMotion);
@@ -124,6 +129,13 @@ const Settings = ({ active, ctx }) => {
             setTheme(value);
         } else if (picker.key === 'videoWidth') {
             saveVideoWidth(value);
+        } else if (picker.key === 'extension-install') {
+            if (value === 'install' && pending) confirmInstall(pending);
+            setPending(null);
+        } else if (picker.key.indexOf('extension:') === 0) {
+            const id = picker.key.slice(10);
+            if (value === 'on' || value === 'off') setExtensionEnabled(id, value === 'on');
+            else if (value === 'remove') removeExtension(id);
         } else if (picker.key.indexOf('colorKey:') === 0) {
             saveColorKey(picker.key.slice(9), value);
             setColorKeys(readColorKeys());
@@ -141,6 +153,25 @@ const Settings = ({ active, ctx }) => {
             }
             update({ streamingServerUrl: value.replace(/\/*$/, '/') });
             closePrompt();
+        } else if (prompt.key === 'extension') {
+            setPromptBusy(true);
+            prepareInstall(value).then((item) => {
+                closePrompt();
+                setPending(item);
+                const permissions = item.manifest.permissions.map((permission) => t(`EXT_PERM_${permission.replace('.', '_')}`)).join(', ') || t('EXT_PERM_NONE');
+                setPicker({
+                    key: 'extension-install',
+                    title: `${item.manifest.name} ${item.manifest.version}`,
+                    options: [
+                        { value: 'install', label: item.update ? t('EXT_UPDATE') : t('EXT_INSTALL'), detail: permissions },
+                        { value: 'cancel', label: t('CANCEL') },
+                    ],
+                    selected: null,
+                });
+            }, (error) => {
+                setPromptBusy(false);
+                setPromptError(error.message);
+            });
         } else if (prompt.key === 'companion') {
             try {
                 if (value) window.localStorage.setItem('subgen.url', value.replace(/\/+$/, ''));
@@ -186,6 +217,24 @@ const Settings = ({ active, ctx }) => {
                         <Row navKey={'audio'} label={t('AUDIO_LANGUAGE')} value={labelOf(MEDIA_LANGUAGES, settings.audioLanguage)} onClick={choose('audioLanguage', t('AUDIO_LANGUAGE'), MEDIA_LANGUAGES)} />
                         <Row navKey={'subtitles'} label={t('SUBTITLES_LANGUAGE')} value={labelOf(subtitlesOptions, settings.subtitlesLanguage)} onClick={choose('subtitlesLanguage', t('SUBTITLES_LANGUAGE'), subtitlesOptions)} />
                         <Row navKey={'size'} label={t('SUBTITLES_SIZE')} value={`${settings.subtitlesSize}%`} onClick={choose('subtitlesSize', t('SUBTITLES_SIZE'), SUBTITLES_SIZES)} />
+                    </Section>
+                    <Section id={'settings-extensions'} title={t('EXTENSIONS')}>
+                        {extensions.map((item) => (
+                            <Row
+                                key={item.manifest.id}
+                                navKey={`ext-${item.manifest.id}`}
+                                label={item.manifest.name}
+                                value={item.enabled ? t('EXT_ON') : t('EXT_OFF')}
+                                dim={!item.enabled}
+                                onClick={() => setPicker({
+                                    key: `extension:${item.manifest.id}`,
+                                    title: item.manifest.name,
+                                    options: [{ value: 'on', label: t('EXT_ON') }, { value: 'off', label: t('EXT_OFF') }, { value: 'remove', label: t('EXT_REMOVE') }],
+                                    selected: item.enabled ? 'on' : 'off',
+                                })}
+                            />
+                        ))}
+                        <Row navKey={'ext-install'} label={t('EXT_INSTALL_LINK')} value={extensions.length === 0 ? t('EXT_FROM_OTHER_DEVICES') : ''} onClick={() => setPrompt({ key: 'extension', title: t('EXT_INSTALL_LINK'), hint: t('EXT_LINK_HINT'), initial: 'https://' })} />
                     </Section>
                     <Section id={'settings-remote'} title={t('REMOTE_KEYS')}>
                         {COLOR_KEYS.map((color) => {

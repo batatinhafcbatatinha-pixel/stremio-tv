@@ -21,6 +21,8 @@ import { takeNextSource } from '../common/sourceIntelligence/sourceQueue';
 import { titlePrefs, saveTitlePref, bestTrack } from '../common/trackPrefs';
 import useSeekFrames from './useSeekFrames';
 import useSpriteFrames from './useSpriteFrames';
+import useExtensionsBridge, { useExtensionButtons } from './useExtensionsBridge';
+import { extensionHost } from '../common/extensions/host';
 import { backgroundTimes, BACKGROUND_STEP } from './seekFrames';
 import { STRIP_OFFSETS } from './SeekStrip';
 
@@ -817,6 +819,20 @@ const Player = ({ params }) => {
     };
     const speedOptions = PLAYBACK_SPEEDS.map((speed) => ({ id: String(speed), label: `${speed}x`, selected: (state.playbackSpeed ?? 1) === speed }));
 
+    // Stremio Extensions: what plays, the controls and their buttons.
+    useExtensionsBridge({
+        time: state.time,
+        duration: state.duration,
+        paused: state.paused,
+        ended: video.ended,
+        meta,
+        videoId: params.videoId,
+        play: () => video.setPaused(false),
+        pause: () => video.setPaused(true),
+        seek: (ms) => video.setTime(ms),
+        addExtraSubtitlesTracks: video.addExtraSubtitlesTracks,
+    });
+    const extensionButtons = useExtensionButtons();
     const error = video.error ?? (stream === false ? { message: 'stream' } : null);
 
     // A source that fails hands over to the next one of the list it was
@@ -904,6 +920,7 @@ const Player = ({ params }) => {
                         {skip.available ? <Button variant={'chip'} icon={'clock'} label={introStart === null ? t('MARK_INTRO') : t('MARK_INTRO_END')} onClick={markIntro} navKey={'intro'} /> : null}
                         <Button variant={'chip'} icon={'person'} label={partyRoom === null ? t('QUICK_MENU_WATCH_PARTY') : `${partyRoom} · ${watchParty.status === 'on' ? watchParty.members.length : '…'}`} onClick={openMenu('party')} navKey={'party'} />
                         <Button variant={'chip'} icon={'more-horizontal'} label={t('DETAILS')} onClick={openMenu('tech')} navKey={'tech'} />
+                        {extensionButtons.map((button) => <Button key={button.key} variant={'chip'} icon={'addons-outline'} label={button.label} onClick={() => extensionHost.clickButton(button.key)} navKey={`ext-${button.key}`} />)}
                         <div className={styles.spacer} />
                         {scrubbing ? <div className={styles.hint}>{t('SCRUB_HINT')}</div> : null}
                         <div className={styles.time}>{formatTime(shownTime)} / {formatTime(state.duration)}</div>

@@ -30,6 +30,7 @@ import { isPortuguese, setLanguage, t } from './common/i18n';
 import { followAccountTheme } from './common/themes';
 import { savePendingParty } from './player/party/watchParty';
 import { useLiveTvAddon } from './common/liveTvAddon';
+import ExtensionsRuntime from './common/ExtensionsRuntime';
 import styles from './App.less';
 
 const MainScreen = ({ route, active, ctx, user }) => {
@@ -152,6 +153,7 @@ const App = () => {
                 {route.name === 'intro' ? <div className={styles.screen}><ErrorBoundary resetKey={route.path}><Login onDone={loggedIn} /></ErrorBoundary></div> : null}
                 <Dialog open={askExit} title={t('EXIT_QUESTION')} confirm={t('EXIT')} cancel={t('CANCEL')} onConfirm={exitApp} onCancel={closeExit} />
             </React.Fragment>
+            <ExtensionsRuntime account={user ? user._id : null} streamingServerUrl={streamingServer && streamingServer.selected ? streamingServer.selected.transportUrl : null} />
             {/* Overlays (menus, pickers, prompts) open here, over the side bar. */}
             <div id={'overlays'} />
         </div>
