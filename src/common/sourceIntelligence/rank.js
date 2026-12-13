@@ -2,8 +2,9 @@
 
 const { analyzeStream } = require('./analyze');
 const { compatibilityIssues } = require('./capabilities');
+const { speedMbps } = require('./networkSpeed');
 
-const SORTS = ['addon', 'recommended', 'quality', 'compatibility', 'seeders', 'size', 'audio'];
+const SORTS = ['addon', 'best', 'recommended', 'quality', 'compatibility', 'seeders', 'size', 'audio'];
 
 const SOURCE_SCORE = { remux: 6, bluray: 5, 'web-dl': 4, webrip: 3, hdtv: 2, dvd: 1, cam: -10 };
 const AUDIO_SCORE = { atmos: 9, truehd: 8, 'dts-hd': 7, eac3: 5, dts: 4, flac: 4, ac3: 3, opus: 2, aac: 2, mp3: 1 };
@@ -34,9 +35,43 @@ const recommendedScore = (facts, issues, preferredLanguages) => (
     (facts.size !== null && facts.size > 40 * GB ? 2 : 0)
 );
 
-const analyzeAll = (streams, caps, preferredLanguages = []) => streams.map((stream, index) => {
+// Video bitrate (Mbps) from the file size and the runtime; null when unknown
+// or absurd (a season pack's size over one episode's runtime).
+const bitrateMbps = (facts, runtimeMs) => {
+    if (facts.size === null || !(runtimeMs > 0)) return null;
+    const mbps = facts.size * 8 / (runtimeMs / 1000) / 1000000;
+    return mbps > 0.3 && mbps < 150 ? mbps : null;
+};
+
+// What a release of that resolution usually needs.
+const typicalMbps = (resolution) => resolution >= 2160 ? 20 : resolution >= 1080 ? 8 : resolution >= 720 ? 4 : 1.5;
+
+// How fast the source can arrive: the internet's speed, less for a torrent
+// with few seeders (about 1.5 Mbps each, a cautious average).
+const arrivalMbps = (facts, internetMbps) => (
+    facts.torrent && !facts.cached ? Math.min(internetMbps, (facts.seeders ?? 3) * 1.5) : internetMbps
+);
+
+// Best combination: the best picture and bitrate that will play without
+// stopping on this connection, with plenty of seeders, on this device.
+const bestScore = (facts, issues, { runtimeMs, internetMbps }) => {
+    const bitrate = bitrateMbps(facts, runtimeMs) ?? typicalMbps(facts.resolution ?? 720);
+    // Needs some headroom over the bitrate to keep playing; what cannot
+    // keep up stops to load, and no picture is worth that.
+    const headroom = arrivalMbps(facts, internetMbps) / (bitrate * 1.3);
+    const stalls = headroom >= 1 ? 0 : 40 * (1 - headroom);
+    const swarm = facts.torrent && !facts.cached ?
+        1.5 * Math.log10(1 + (facts.seeders ?? 0)) - (facts.seeders === 0 ? 10 : 0)
+        :
+        2;
+    return qualityScore(facts) + 2 * Math.log2(1 + bitrate) + swarm - stalls - 4 * issues.length;
+};
+
+// context: { runtimeMs } of the movie or episode, for bitrates.
+const analyzeAll = (streams, caps, preferredLanguages = [], context = {}) => streams.map((stream, index) => {
     const facts = analyzeStream(stream);
     const issues = compatibilityIssues(facts, caps);
+    const internetMbps = context.internetMbps ?? speedMbps();
     return {
         stream,
         index,
@@ -47,6 +82,7 @@ const analyzeAll = (streams, caps, preferredLanguages = []) => streams.map((stre
             audio: audioScore(facts),
             compatibility: compatibilityScore(facts, issues),
             recommended: recommendedScore(facts, issues, preferredLanguages),
+            best: bestScore(facts, issues, { runtimeMs: context.runtimeMs, internetMbps }),
             size: facts.size !== null ? -facts.size : -Infinity,
         },
     };
@@ -98,4 +134,14 @@ const chipsFor = ({ facts, issues }) => {
     return chips;
 };
 
-module.exports = { SORTS, analyzeAll, sortAnalyzed, chipsFor, formatSize, qualityScore, audioScore, compatibilityScore };
+// "92 min", "1h 32min", "2h": minutes in milliseconds, else null.
+const runtimeMs = (runtime) => {
+    if (typeof runtime === 'number') return runtime > 0 ? runtime * 60000 : null;
+    if (typeof runtime !== 'string') return null;
+    const hours = /(\d+)\s*h/i.exec(runtime);
+    const minutes = /(\d+)\s*m/i.exec(runtime);
+    const total = (hours ? Number(hours[1]) * 60 : 0) + (minutes ? Number(minutes[1]) : 0);
+    return total > 0 ? total * 60000 : null;
+};
+
+module.exports = { SORTS, analyzeAll, sortAnalyzed, chipsFor, formatSize, qualityScore, audioScore, compatibilityScore, bestScore, runtimeMs };

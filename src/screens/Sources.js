@@ -10,13 +10,13 @@ import Picker from '../components/Picker';
 import { Backdrop, HeroText } from '../components/Hero';
 import { go } from '../router';
 import { t } from '../common/i18n';
-import { detectCapabilities, analyzeAll, sortAnalyzed, chipsFor } from '../common/sourceIntelligence';
+import { detectCapabilities, analyzeAll, sortAnalyzed, chipsFor, runtimeMs } from '../common/sourceIntelligence';
 import { saveSourceQueue } from '../common/sourceIntelligence/sourceQueue';
 import styles from './Sources.less';
 
 const ALL = 'all';
 const SORT_KEY = 'tv.sourcesSort';
-const SORTS = ['recommended', 'addon', 'quality', 'compatibility', 'size', 'audio'];
+const SORTS = ['recommended', 'best', 'addon', 'quality', 'compatibility', 'size', 'audio'];
 // A popular movie has hundreds of sources (791 for one on Torrentio): only
 // the cards up to a little past the focused one are in the page, so the
 // screen opens and moves at once on the TV.
@@ -53,12 +53,13 @@ const Sources = ({ meta, videoId, groups }) => {
         const entries = ready
             .filter((group) => addon === ALL || group.addon.transportUrl === addon)
             .flatMap((group) => group.content.content.map((stream) => ({ stream, addonName: group.addon.manifest.name })));
-        const analyzed = analyzeAll(entries.map((entry) => entry.stream), detectCapabilities(), preferredLanguages());
+        // The runtime gives each file's bitrate (best combination).
+        const analyzed = analyzeAll(entries.map((entry) => entry.stream), detectCapabilities(), preferredLanguages(), { runtimeMs: runtimeMs(meta && meta.runtime) });
         return sortAnalyzed(analyzed, sort).map((item) => ({
             ...entries[item.index],
             tags: chipsFor(item).map((chip) => (chip.translate ? { ...chip, label: t(chip.label) } : chip)),
         }));
-    }, [ready, addon, sort]);
+    }, [ready, addon, sort, meta]);
     const streamsRef = useRef(streams);
     streamsRef.current = streams;
 

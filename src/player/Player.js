@@ -43,6 +43,7 @@ import useAutoSubtitles from './useAutoSubtitles';
 import useHumanSubtitles from './useHumanSubtitles';
 import useSubtitleGeneration from './useSubtitleGeneration';
 import BufferingStatus from './BufferingStatus';
+import useLearnSpeed from './useLearnSpeed';
 import styles from './Player.less';
 
 // Sala de cinema (Xbox 360 party style): an option of the party, off
@@ -238,6 +239,7 @@ const Player = ({ params }) => {
     }, [state.videoParams]);
 
     const subtitleStream = player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null;
+    useLearnSpeed(subtitleStream, server && server.selected ? server.selected.transportUrl : null);
     const queueSubtitles = useAutoSubtitles({
         stream: subtitleStream,
         serverUrl: server && server.selected ? server.selected.transportUrl : null,

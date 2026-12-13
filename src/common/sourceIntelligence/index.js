@@ -2,6 +2,7 @@
 
 const { analyzeStream } = require('./analyze');
 const { detectCapabilities, compatibilityIssues } = require('./capabilities');
-const { SORTS, analyzeAll, sortAnalyzed, chipsFor, formatSize } = require('./rank');
+const { SORTS, analyzeAll, sortAnalyzed, chipsFor, formatSize, runtimeMs } = require('./rank');
+const { recordDownloadSpeed, speedMbps } = require('./networkSpeed');
 
-module.exports = { analyzeStream, detectCapabilities, compatibilityIssues, SORTS, analyzeAll, sortAnalyzed, chipsFor, formatSize };
+module.exports = { analyzeStream, detectCapabilities, compatibilityIssues, SORTS, analyzeAll, sortAnalyzed, chipsFor, formatSize, runtimeMs, recordDownloadSpeed, speedMbps };

@@ -1,6 +1,6 @@
 // Copyright (C) 2017-2026 Smart code 203358507
 
-const { analyzeStream, analyzeAll, sortAnalyzed, chipsFor } = require('../src/common/sourceIntelligence');
+const { analyzeStream, analyzeAll, sortAnalyzed, chipsFor, runtimeMs } = require('../src/common/sourceIntelligence');
 
 const torrentio = (title, name = 'Torrentio\n4k') => ({ name, title, infoHash: 'a'.repeat(40) });
 
@@ -53,5 +53,29 @@ describe('source intelligence', () => {
         expect(analyzed[2].issues).toEqual([]);
         const chips = chipsFor(analyzed[0]).map((chip) => chip.label);
         expect(chips).toEqual(expect.arrayContaining(['4K', 'Dolby Vision', 'HEVC', 'WEB-DL', 'Atmos 5.1', '6.7 GB', '👤 52', 'PT-BR', 'SOURCE_ISSUE_TRANSCODE']));
+    });
+
+    it('ranks the best combination for the connection', () => {
+        const movie = (title, seeders, size) => torrentio(`Movie.2003.${title}\n👤 ${seeders} 💾 ${size}`, `Torrentio\n${title.split('.')[0]}`);
+        const all = [
+            movie('2160p.REMUX.HEVC.TrueHD.7.1', 4, '58 GB'), // best picture, but 4 seeders cannot feed 80 Mbps
+            movie('1080p.BluRay.x264.DTS-HD.MA.5.1', 300, '14 GB'), // high bitrate, many seeders
+            movie('1080p.BluRay.x264.AAC5.1', 80, '1.8 GB'), // small encode of the same picture
+            movie('720p.BluRay.x264', 900, '900 MB'),
+            movie('1080p.WEB.H264', 0, '2 GB'), // nobody seeding
+        ];
+        const everything = { ...caps, hevc: true, dts: true, truehd: true, hdr: true };
+        const runtime = runtimeMs('1h 32min');
+        expect(runtime).toBe(92 * 60000);
+        expect(runtimeMs('92 min')).toBe(92 * 60000);
+        expect(runtimeMs(undefined)).toBeNull();
+        const order = (internetMbps) => sortAnalyzed(analyzeAll(all, everything, [], { runtimeMs: runtime, internetMbps }), 'best').map((item) => item.index);
+        // Fast line: the highest bitrate 1080p that the swarm can feed.
+        expect(order(300)[0]).toBe(1);
+        // 10 Mbps cannot keep up with ~20 Mbps: the small 1080p encode wins.
+        expect(order(10)[0]).toBe(2);
+        // A dead torrent is never on top, nor the starved remux.
+        expect(order(300).slice(-2)).toEqual(expect.arrayContaining([4]));
+        expect(order(10).indexOf(0)).toBeGreaterThan(1);
     });
 });

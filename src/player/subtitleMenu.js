@@ -126,9 +126,10 @@ const shortLabel = (track, languageLabel) => {
 };
 
 // Tracks of one language, grouped by provider in order of first appearance.
-// Tracks labelled only with their language are numbered ("Português 2").
-const providerGroups = (tracks, key, portuguese) => {
-    const name = languageName(key, portuguese);
+// Tracks labelled only with their language are numbered ("Português 2"),
+// with the name the language row shows when given.
+const providerGroups = (tracks, key, portuguese, label) => {
+    const name = label || languageName(key, portuguese);
     const groups = new Map();
     tracks.filter((track) => (track.key || trackLanguage(track)) === key).forEach((track) => {
         const provider = track.provider || '';
