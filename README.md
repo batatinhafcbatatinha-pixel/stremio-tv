@@ -13,8 +13,9 @@ Ao pausar, mostra quem está na tela, com foto e personagem. A TV não roda mode
 - **Player para o controle**: ←/→ pausam e abrem a faixa de cenas, OK vai, Voltar desfaz; números pulam para 0–90%; CH± e as teclas de faixa trocam de episódio ou canal; teclas coloridas abrem legendas (vermelho), áudio (verde) e detalhes (azul).
 - **Faixa de cenas** com 5 quadros acima da barra (precisa de um servidor de streaming com ffmpeg, como o do Stremio no PC; o servidor que vem na LG não tem).
 - **Pular abertura, recap e créditos**, com detecção pelo serviço local e marcação à mão.
-- **Legendas**: feitas por pessoas (a feita para o arquivo vem primeiro) e "Gerar legenda com IA" pelo serviço local, sincronização automática, atraso, idioma lembrado por título e série, português do Brasil preferido (pt-PT respeitado).
-- **Fontes** com etiquetas (qualidade, dublado, tamanho), ordenação e troca automática para a próxima quando uma falha.
+- **Legendas** sempre sincronizadas (só aparece a que a fala do vídeo confirma, já no tempo certo), feitas por pessoas (a feita para o arquivo vem primeiro) e "Gerar legenda com IA" pelo serviço local, atraso, idioma lembrado por título e série, português do Brasil preferido (pt-PT respeitado).
+- **Fontes** com etiquetas (qualidade, dublado, tamanho), ordenação por **Melhor combinação** (qualidade, seeders e se o arquivo acompanha a sua internet) e as outras, e troca automática para a próxima quando uma falha.
+- **Preparar antes de assistir** e **resolução máxima** (o servidor do PC converte para TVs que não dão conta).
 - **Assistir juntos**: sala no serviço local, convite com QR e código, "Entrar com código" na TV; play, pausa e posição seguem quem mexeu.
 - **Sala de cinema** (opcional, no estilo da party do Xbox 360): o filme vira a tela entre cortinas, as pessoas aparecem nas poltronas com seus avatares, reações na tecla amarela e editor "Meu avatar".
 - **Temas do web**: os 6 oficiais, Cinema, AMOLED, Shinobi, Código e Vila da Folha (animações opcionais); o tema segue a conta, e temas por link são escolhidos no celular ou PC.
@@ -22,6 +23,13 @@ Ao pausar, mostra quem está na tela, com foto e personagem. A TV não roda mode
 - **Listas** Favoritos, Assistir novamente e Abandonei, no menu de cada pôster; o que foi abandonado sai de Continuar assistindo e das recomendações.
 - **Descobrir** com filtros de ano, duração, nota IMDb e assistidos.
 - **TV ao vivo**, busca por voz (Samsung), estatísticas (com gêneros e pessoas favoritas) e painel técnico.
+
+## O que o web tem e a TV não
+
+- Repetição A-B, quadro a quadro, atalhos personalizáveis e extensões.
+- Miniplayer, picture-in-picture e Anime4K: o player da TV não permite.
+- Folhas de quadros do serviço local: a faixa de cenas pede quadro por quadro.
+- Tema por link: aparece aqui, mas é escolhido no celular ou no PC.
 
 ## Rodar
 
