@@ -1,0 +1,78 @@
+[English](README.md) | **Português (Brasil)**
+
+# Stremio TV
+
+Um app do Stremio feito só para TV (Samsung Tizen e LG webOS). É pensado para o controle remoto e leve o bastante para TVs antigas; a LG webOS 5 roda Chrome 68. Usa o mesmo núcleo e a mesma conta do Stremio, e só traz do [fork web](https://github.com/batatinhafcbatatinha-pixel/stremio-web/blob/main/README.pt-BR.md) o que faz sentido na TV e não pesa.
+
+## X-Ray
+
+![X-Ray na TV: quem está na cena ao pausar](docs/img/xray-tv.jpg)
+
+Pausou, aparece quem está na tela, com foto e personagem. A TV não roda modelo de rosto: o [stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen/blob/main/README.pt-BR.md), no PC do servidor de streaming, pega aquele quadro, acha os rostos e compara com as fotos do elenco (TVmaze nas séries, Wikidata nos filmes). Só dá nome quando tem certeza. Em animação, onde não há rosto, mostra os personagens citados na legenda dos últimos minutos e quem dá a voz, com a dublagem brasileira quando o áudio é dublado. Nada roda enquanto o vídeo toca.
+
+## Assistir juntos
+
+Sala no serviço local, convite com QR e código curto, e "Entrar com código" na TV. Play, pausa e posição seguem quem mexeu por último. A sala de cinema é opcional e lembra a party do Xbox 360: o filme passa numa tela entre cortinas, as pessoas ficam nas poltronas com seus avatares, as reações ficam na tecla amarela e há um editor "Meu avatar".
+
+![Sala de cinema](docs/img/sala-de-cinema.jpg)
+
+## Faixa de cenas
+
+Esquerda e direita pausam e abrem uma faixa com cinco quadros acima da barra, como na Netflix. OK vai para lá e Voltar desfaz. Precisa de um servidor de streaming com ffmpeg, como o do Stremio no PC; o servidor que vem na LG não tem.
+
+![Faixa de cenas](docs/img/faixa-de-cenas.jpg)
+
+## Temas
+
+Os temas do fork web: os seis do Stremio, Cinema, AMOLED, Shinobi, Código e Vila da Folha, com animações opcionais. O tema segue a conta. Temas por link são escolhidos no celular ou no PC.
+
+| Cinema | Shinobi |
+| --- | --- |
+| ![Tema Cinema](docs/img/tema-cinema.jpg) | ![Tema Shinobi](docs/img/tema-shinobi.jpg) |
+
+## O resto
+
+- Player para o controle: os números pulam para 0-90%, CH+/CH- e as teclas de faixa trocam de episódio ou canal, e as teclas coloridas abrem legendas (vermelho), áudio (verde) e detalhes (azul). Dá para dar outras funções às teclas coloridas em Configurações › Controle remoto.
+- Pular abertura, recap e créditos, com detecção pelo serviço local ou marcação à mão.
+- Legendas sempre no tempo, feitas por pessoas (a feita para o seu arquivo vem primeiro), legenda por IA pelo serviço local, atraso, idioma lembrado por título e série, português do Brasil preferido (pt-PT respeitado).
+- Fontes com etiquetas (qualidade, dublado, tamanho), ordenação por Melhor combinação (qualidade, seeders e se o arquivo acompanha a sua internet) e troca para a próxima quando uma falha.
+- Opcional: baixar um trecho antes de começar e limitar a resolução, para o PC converter para TVs que não dão conta.
+- Recomendado para você, a partir do que você assiste, e Semelhantes e Mais do diretor abaixo de cada título.
+- Listas Favoritos, Assistir novamente e Abandonei, no menu de cada pôster. O que foi abandonado sai de Continuar assistindo e das recomendações.
+- Descobrir com filtros de ano, duração, nota IMDb e assistidos.
+- TV ao vivo, busca por voz (Samsung), estatísticas e painel técnico.
+- Repetição A-B e quadro a quadro no menu de velocidade.
+- Extensões (as mesmas da web) e sincronização de listas, marcações de abertura, filtros, extensões e avatar entre os aparelhos da conta.
+- Biblioteca sem conta, salva na TV.
+
+## Rodar e montar
+
+```
+pnpm install
+pnpm start                    # http://localhost:8090, no navegador do PC
+node scripts/build-tizen.js   # pacote .wgt da Samsung (precisa do Tizen Studio)
+node scripts/build-webos.js   # pacote .ipk da LG (precisa da CLI do webOS)
+```
+
+Os pacotes de TV usam o `core-legacy/`, que já está no repositório: o núcleo oficial (`@stremio/stremio-core-web` 0.68.0, sem mudança no código) recompilado para navegadores de TV antigos. Não precisa de Rust para gerar os pacotes. Ele só precisa ser refeito quando a versão do `@stremio/stremio-core-web` no `package.json` mudar:
+
+```
+# num checkout do stremio-core, na tag da versão instalada (stremio-core-web-v<versão>)
+cd stremio-core-web
+RUSTFLAGS="-C target-cpu=mvp -C target-feature=+mutable-globals,+nontrapping-fptoint,+bulk-memory,+multivalue,+sign-ext" cargo build --release --target wasm32-unknown-unknown
+
+# aqui
+node scripts/build-core-legacy.js <caminho do stremio-core>
+```
+
+Precisa do `wasm-bindgen-cli` na mesma versão do pacote publicado e do `wasm-opt` (binaryen) no PATH ou em `WASM_OPT`.
+
+O serviço local (stremio-subgen) é opcional. Sem ele o app funciona, só fica sem X-Ray, Assistir juntos, legendas feitas por pessoas ou por IA e detecção de abertura. Aponte o app para ele em Configurações › Serviço local, ou só use o servidor de streaming do PC: o serviço é procurado no mesmo endereço, na porta 7861.
+
+## Legal
+
+Projeto não oficial, sem ligação com a Stremio ou a Smart Code. Não hospeda nem distribui conteúdo. O que você assiste vem dos addons que você instala, e o uso é responsabilidade sua. Os prints mostram filmes em domínio público.
+
+## Licença
+
+GPL-2.0, a mesma do stremio-web.
