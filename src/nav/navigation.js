@@ -75,14 +75,29 @@ const rectOf = (element) => element.getBoundingClientRect();
 
 const areaOf = (item) => item.closest('[data-nav]');
 
+// An item belongs to its closest area. Most areas (a row, a grid) hold no
+// other area, so every item inside is theirs and the per-item `closest` walk
+// up the tree, which a key press paid for every poster, is skipped.
+const ownsItem = (area, item, nested) => (!nested || areaOf(item) === area) && !item.hasAttribute('data-nav-disabled');
+
 const itemsOf = (area) => {
     const items = [];
     const all = area.querySelectorAll('[data-nav-item]');
+    const nested = area.querySelector('[data-nav]') !== null;
     for (let index = 0; index < all.length; index++) {
-        const item = all[index];
-        if (areaOf(item) === area && !item.hasAttribute('data-nav-disabled')) items.push(item);
+        if (ownsItem(area, all[index], nested)) items.push(all[index]);
     }
     return items;
+};
+
+// Same as itemsOf(area).length > 0, stopping at the first item.
+const hasItems = (area) => {
+    const all = area.querySelectorAll('[data-nav-item]');
+    const nested = area.querySelector('[data-nav]') !== null;
+    for (let index = 0; index < all.length; index++) {
+        if (ownsItem(area, all[index], nested)) return true;
+    }
+    return false;
 };
 
 const keyOf = (item, area) => item.getAttribute('data-nav-key') ?? String(itemsOf(area).indexOf(item));
@@ -129,7 +144,7 @@ const createNavigation = () => {
 
     const areas = () => {
         const root = scope();
-        return Array.prototype.filter.call(root.querySelectorAll('[data-nav]'), (area) => isVisible(area) && itemsOf(area).length > 0);
+        return Array.prototype.filter.call(root.querySelectorAll('[data-nav]'), (area) => isVisible(area) && hasItems(area));
     };
 
     const scrollTo = (item) => {
@@ -259,7 +274,7 @@ const createNavigation = () => {
     // data-nav-autofocus, or bring it back if the focused item went away.
     const check = () => {
         scheduled = false;
-        const fresh = Array.prototype.filter.call(scope().querySelectorAll('[data-nav-autofocus]'), (area) => !seenAutofocus.has(area) && isVisible(area) && itemsOf(area).length > 0);
+        const fresh = Array.prototype.filter.call(scope().querySelectorAll('[data-nav-autofocus]'), (area) => !seenAutofocus.has(area) && isVisible(area) && hasItems(area));
         fresh.forEach((area) => seenAutofocus.add(area));
         if (fresh.length > 0 && !(current && fresh[fresh.length - 1].contains(current))) {
             focusArea(fresh[fresh.length - 1]);
