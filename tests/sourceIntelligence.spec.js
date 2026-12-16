@@ -109,3 +109,36 @@ describe('source intelligence', () => {
         expect(anora[2]).toBe(0);
     });
 });
+
+describe('server profile', () => {
+    const { serverProfile } = require('../src/common/sourceIntelligence');
+    const { speedMbps, recordDownloadSpeed } = require('../src/common/sourceIntelligence/networkSpeed');
+
+    it('tells the TV, a PC and a phone apart', () => {
+        expect(serverProfile('http://127.0.0.1:11470/', { serverVersion: 'tv-0.1.0', appPath: '/media/developer/temp' })).toEqual({ kind: 'tv', transcodes: false });
+        expect(serverProfile('http://127.0.0.1:11470/', null).kind).toBe('tv');
+        expect(serverProfile('http://192.168.15.3:11470/', { serverVersion: '4.23.0', appPath: 'C:\\Users\\a\\AppData\\Roaming\\stremio\\stremio-server' })).toEqual({ kind: 'pc', transcodes: true });
+        expect(serverProfile('http://192.168.15.9:11470/', { serverVersion: '4.23.0', appPath: '/data/user/0/io.github.batatinha.stremio/files' })).toEqual({ kind: 'mobile', transcodes: false });
+    });
+
+    it('learns each server speed on its own', () => {
+        window.localStorage.clear();
+        expect(speedMbps('tv')).toBe(15);
+        recordDownloadSpeed(1000000, 'tv'); // 8 Mbps
+        expect(speedMbps('tv')).toBe(8);
+        expect(speedMbps('pc')).toBe(30);
+    });
+
+    it('puts what needs converting last when the server cannot convert', () => {
+        const caps = { avc: true, hevc: true, av1: false, vp9: true, hdr: true, dv: false, ac3: true, eac3: true, dts: false, truehd: false };
+        const rows = [
+            torrentio('Movie.2010.1080p.BluRay.x264.DTS-HD.MA.5.1-GRP\n👤 900 💾 9 GB', 'Torrentio\n1080p'),
+            torrentio('Movie.2010.1080p.BluRay.x264.AAC5.1-YTS\n👤 80 💾 1.8 GB', 'Torrentio\n1080p'),
+        ];
+        const order = (server) => sortAnalyzed(analyzeAll(rows, caps, [], { runtimeMs: 100 * 60000, internetMbps: 100, server }), 'best');
+        const tv = order({ kind: 'tv', transcodes: false });
+        expect(tv.map((item) => item.index)).toEqual([1, 0]);
+        expect(chipsFor(tv[1]).some((chip) => chip.label === 'SOURCE_ISSUE_UNPLAYABLE')).toBe(true);
+        expect(order({ kind: 'pc', transcodes: true })[0].unplayable).toBe(false);
+    });
+});

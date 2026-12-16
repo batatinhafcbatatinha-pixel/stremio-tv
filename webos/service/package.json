@@ -1,0 +1,6 @@
+{
+    "name": "io.github.batatinha.stremiotv.service",
+    "version": "0.1.0",
+    "description": "Runs the TV's own streaming server (stremio-tv-server) while the app needs it.",
+    "main": "service.js"
+}

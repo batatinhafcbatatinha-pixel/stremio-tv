@@ -60,4 +60,22 @@ const takeNextSource = (videoId) => {
     return { ...next, keptLanguage: speaks(next) };
 };
 
-module.exports = { saveSourceQueue, loadSourceQueue, takeNextSource };
+// Whether a failing source hands over to the next one by itself (on by
+// default). Off, the player only says the source failed.
+const AUTO_FALLBACK_KEY = 'player.autoFallback';
+const readAutoFallback = () => {
+    try {
+        return globalThis.localStorage?.getItem(AUTO_FALLBACK_KEY) !== '0';
+    } catch {
+        return true;
+    }
+};
+const saveAutoFallback = (enabled) => {
+    try {
+        globalThis.localStorage?.setItem(AUTO_FALLBACK_KEY, enabled ? '1' : '0');
+    } catch {
+        // storage unavailable
+    }
+};
+
+module.exports = { saveSourceQueue, loadSourceQueue, takeNextSource, readAutoFallback, saveAutoFallback };

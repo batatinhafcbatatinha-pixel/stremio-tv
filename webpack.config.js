@@ -96,6 +96,8 @@ module.exports = (env, argv) => ({
         new webpack.EnvironmentPlugin({
             DEBUG: argv.mode !== 'production',
             VERSION: packageJson.version,
+            // The PC address the Control Center fills in when it installs the app.
+            PC_SERVER_URL: '',
         }),
         new webpack.ProvidePlugin({ Buffer: ['buffer', 'Buffer'] }),
         new MiniCssExtractPlugin({ filename: 'styles/[name].css', chunkFilename: 'styles/[name].chunk.css' }),

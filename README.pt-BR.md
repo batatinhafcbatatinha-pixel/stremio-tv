@@ -16,9 +16,27 @@ Sala no serviço local, convite com QR e código curto, e "Entrar com código" n
 
 ![Sala de cinema](docs/img/sala-de-cinema.jpg)
 
+## Servidor de streaming
+
+Torrent não toca sozinho: um servidor de streaming baixa os pedaços dos peers e entrega o vídeo ao player. O addon (Torrentio etc.) só encontra as fontes. Em Configurações › Servidor de streaming você escolhe qual usar e troca quando quiser:
+
+| | Servidor da TV | Servidor do PC |
+| --- | --- | --- |
+| Onde roda | Dentro do app, na própria TV (LG webOS) | No PC, pelo [stremio-painel](https://github.com/batatinhafcbatatinha-pixel/stremio-painel/blob/main/README.pt-BR.md) (Streaming) |
+| Precisa do PC ligado | Não | Sim |
+| Faixa de cenas, X-Ray | Não (sem ffmpeg) | Sim |
+| Converte formatos que a TV não toca (DTS, HEVC 10 bits em TVs antigas) | Não | Sim |
+| Velocidade | Menor: processador e Wi-Fi da TV, cache limitado ao espaço livre | Maior |
+
+O servidor da TV é nosso, em Rust (`webos/server`), feito para a TV: pede de novo, a outro peer, o pedaço que o player espera quando o primeiro demora, mantém só uma janela do filme no disco e apaga o que já passou. Numa LG de 2020 (webOS 5) começa em 10 a 25 s e pula para o meio do filme em 4 a 10 s. Samsung ainda não tem servidor próprio.
+
+No servidor do PC o endereço já vem preenchido com o do PC que montou o app; se o PC mudar de IP, é só corrigir. A Melhor combinação leva em conta o servidor escolhido: com o da TV, fontes que precisariam de conversão descem na lista, e a velocidade de internet aprendida é guardada separada para cada servidor.
+
+Quando uma fonte falha, o app tenta a próxima da lista. Desligue em Configurações › Se a fonte falhar, tentar a próxima para só ver o aviso.
+
 ## Faixa de cenas
 
-Esquerda e direita pausam e abrem uma faixa com cinco quadros acima da barra, como na Netflix. OK vai para lá e Voltar desfaz. Precisa de um servidor de streaming com ffmpeg, como o do Stremio no PC; o servidor que vem na LG não tem.
+Esquerda e direita pausam e abrem uma faixa com cinco quadros acima da barra, como na Netflix. OK vai para lá e Voltar desfaz. Precisa de um servidor de streaming com ffmpeg, como o do PC; o servidor da TV não tem.
 
 ![Faixa de cenas](docs/img/faixa-de-cenas.jpg)
 
@@ -35,7 +53,7 @@ Os temas do fork web: os seis do Stremio, Cinema, AMOLED, Shinobi, Código e Vil
 - Player para o controle: os números pulam para 0-90%, CH+/CH- e as teclas de faixa trocam de episódio ou canal, e as teclas coloridas abrem legendas (vermelho), áudio (verde) e detalhes (azul). Dá para dar outras funções às teclas coloridas em Configurações › Controle remoto.
 - Pular abertura, recap e créditos, com detecção pelo serviço local ou marcação à mão.
 - Legendas sempre no tempo, feitas por pessoas (a feita para o seu arquivo vem primeiro), legenda por IA pelo serviço local, atraso, idioma lembrado por título e série, português do Brasil preferido (pt-PT respeitado).
-- Fontes com etiquetas (qualidade, dublado, tamanho), ordenação por Melhor combinação (qualidade, seeders e se o arquivo acompanha a sua internet) e troca para a próxima quando uma falha.
+- Fontes com etiquetas (qualidade, dublado, tamanho), ordenação por Melhor combinação (qualidade, seeders e se o arquivo acompanha a sua internet) e troca para a próxima quando uma falha (opcional).
 - Opcional: baixar um trecho antes de começar e limitar a resolução, para o PC converter para TVs que não dão conta.
 - Recomendado para você, a partir do que você assiste, e Semelhantes e Mais do diretor abaixo de cada título.
 - Listas Favoritos, Assistir novamente e Abandonei, no menu de cada pôster. O que foi abandonado sai de Continuar assistindo e das recomendações.

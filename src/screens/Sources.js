@@ -10,7 +10,8 @@ import Picker from '../components/Picker';
 import { Backdrop, HeroText } from '../components/Hero';
 import { go } from '../router';
 import { t } from '../common/i18n';
-import { detectCapabilities, analyzeAll, sortAnalyzed, chipsFor, runtimeMs } from '../common/sourceIntelligence';
+import { detectCapabilities, analyzeAll, sortAnalyzed, chipsFor, runtimeMs, profileOfModel } from '../common/sourceIntelligence';
+import useModelState from '../core/useModelState';
 import { saveSourceQueue } from '../common/sourceIntelligence/sourceQueue';
 import styles from './Sources.less';
 
@@ -43,6 +44,9 @@ const preferredLanguages = () => {
 
 const Sources = ({ meta, videoId, groups }) => {
     const [addon, setAddon] = useState(ALL);
+    // The server that will download decides the speed and what plays at all.
+    const streamingServer = useModelState({ model: 'streaming_server' });
+    const server = profileOfModel(streamingServer);
     const [sort, setSort] = useState(savedSort);
     const [picking, setPicking] = useState(false);
     const ready = useMemo(() => groups.filter((group) => group.content?.type === 'Ready' && group.content.content.length > 0), [groups]);
@@ -54,12 +58,12 @@ const Sources = ({ meta, videoId, groups }) => {
             .filter((group) => addon === ALL || group.addon.transportUrl === addon)
             .flatMap((group) => group.content.content.map((stream) => ({ stream, addonName: group.addon.manifest.name })));
         // The runtime gives each file's bitrate (best combination).
-        const analyzed = analyzeAll(entries.map((entry) => entry.stream), detectCapabilities(), preferredLanguages(), { runtimeMs: runtimeMs(meta && meta.runtime) });
+        const analyzed = analyzeAll(entries.map((entry) => entry.stream), detectCapabilities(), preferredLanguages(), { runtimeMs: runtimeMs(meta && meta.runtime), server });
         return sortAnalyzed(analyzed, sort).map((item) => ({
             ...entries[item.index],
             tags: chipsFor(item).map((chip) => (chip.translate ? { ...chip, label: t(chip.label) } : chip)),
         }));
-    }, [ready, addon, sort, meta]);
+    }, [ready, addon, sort, meta, server.kind, server.transcodes]);
     const streamsRef = useRef(streams);
     streamsRef.current = streams;
 

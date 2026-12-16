@@ -3,6 +3,7 @@
 const { analyzeStream } = require('./analyze');
 const { compatibilityIssues } = require('./capabilities');
 const { speedMbps } = require('./networkSpeed');
+const { needsConversion } = require('./serverProfile');
 
 const SORTS = ['addon', 'best', 'recommended', 'quality', 'compatibility', 'seeders', 'size', 'audio'];
 
@@ -105,23 +106,32 @@ const bestScore = (facts, issues, { runtimeMs, internetMbps, preferredLanguages 
     return qualityScore(facts) + 2 * Math.log2(1 + bitrate) + swarm - stalls - 4 * issues.length - foreign + ownLanguage;
 };
 
-// context: { runtimeMs } of the movie or episode, for bitrates.
+// Without a server that converts (the TV's own, a phone's), what this TV
+// cannot decode does not play at all: below everything that does.
+const UNPLAYABLE_PENALTY = 60;
+
+// context: { runtimeMs } of the movie or episode, for bitrates; { server }
+// (serverProfile) that will download it, for its speed and what it converts.
 const analyzeAll = (streams, caps, preferredLanguages = [], context = {}) => streams.map((stream, index) => {
     const facts = analyzeStream(stream);
     const issues = compatibilityIssues(facts, caps);
-    const internetMbps = context.internetMbps ?? speedMbps();
+    const server = context.server ?? { kind: 'pc', transcodes: true };
+    const internetMbps = context.internetMbps ?? speedMbps(server.kind);
+    const unplayable = !server.transcodes && issues.some(needsConversion);
+    const penalty = unplayable ? UNPLAYABLE_PENALTY : 0;
     return {
         stream,
         index,
         facts,
         issues,
+        unplayable,
         scores: {
-            quality: qualityScore(facts),
-            audio: audioScore(facts),
-            compatibility: compatibilityScore(facts, issues),
-            recommended: recommendedScore(facts, issues, preferredLanguages),
-            best: bestScore(facts, issues, { runtimeMs: context.runtimeMs, internetMbps, preferredLanguages }),
-            size: facts.size !== null ? -facts.size : -Infinity,
+            quality: qualityScore(facts) - penalty,
+            audio: audioScore(facts) - penalty,
+            compatibility: compatibilityScore(facts, issues) - penalty,
+            recommended: recommendedScore(facts, issues, preferredLanguages) - penalty,
+            best: bestScore(facts, issues, { runtimeMs: context.runtimeMs, internetMbps, preferredLanguages }) - penalty,
+            size: facts.size !== null ? -facts.size - (unplayable ? 1e15 : 0) : -Infinity,
         },
     };
 });
@@ -154,7 +164,7 @@ const CODEC_LABELS = { av1: 'AV1', hevc: 'HEVC', avc: 'H.264', vp9: 'VP9', legac
 const SOURCE_LABELS = { remux: 'REMUX', bluray: 'BluRay', 'web-dl': 'WEB-DL', webrip: 'WEBRip', hdtv: 'HDTV', dvd: 'DVD', cam: 'CAM' };
 
 // Short chips for the stream row: [{ label, kind }].
-const chipsFor = ({ facts, issues }) => {
+const chipsFor = ({ facts, issues, unplayable }) => {
     const chips = [];
     if (facts.resolution) chips.push({ label: facts.resolution >= 2160 ? '4K' : `${facts.resolution}p`, kind: 'resolution' });
     facts.hdr.forEach((format) => chips.push({ label: format === 'DV' ? 'Dolby Vision' : format, kind: 'hdr' }));
@@ -165,7 +175,9 @@ const chipsFor = ({ facts, issues }) => {
     if (facts.seeders !== null && facts.torrent) chips.push({ label: `👤 ${facts.seeders}`, kind: facts.seeders === 0 ? 'warning' : 'seeders' });
     if (facts.cached) chips.push({ label: '⚡', kind: 'cached' });
     facts.languages.filter((language) => language === 'pt-BR' || language === 'dual').forEach((language) => chips.push({ label: language === 'dual' ? 'Dual' : 'PT-BR', kind: 'language' }));
-    if (issues.length > 0) {
+    if (unplayable) {
+        chips.push({ label: 'SOURCE_ISSUE_UNPLAYABLE', translate: true, kind: 'warning', issues });
+    } else if (issues.length > 0) {
         const key = issues.some((issue) => issue.startsWith('codec') || issue === 'hdr:dv-only') ? 'SOURCE_ISSUE_TRANSCODE' : issues.some((issue) => issue.startsWith('audio')) ? 'SOURCE_ISSUE_AUDIO' : 'SOURCE_ISSUE_TONEMAP';
         chips.push({ label: key, translate: true, kind: 'warning', issues });
     }

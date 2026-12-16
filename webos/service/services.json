@@ -1,0 +1,10 @@
+{
+    "id": "io.github.batatinha.stremiotv.service",
+    "description": "Servidor de streaming da TV",
+    "services": [
+        {
+            "name": "io.github.batatinha.stremiotv.service",
+            "description": "Servidor de streaming da TV"
+        }
+    ]
+}

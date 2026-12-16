@@ -3,6 +3,7 @@
 // lands where focus was.
 import React, { Suspense, useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import classNames from 'classnames';
+import { useTvServer } from './common/tvServer';
 import Home from './screens/Home';
 import Search from './screens/Search';
 import Discover from './screens/Discover';
@@ -51,6 +52,8 @@ const App = () => {
     const [askExit, setAskExit] = useState(false);
     const ctx = useModelState({ model: 'ctx' });
     const streamingServer = useModelState({ model: 'streaming_server' });
+    // The TV's own streaming server runs while it is the selected one.
+    useTvServer(ctx?.profile?.settings?.streamingServerUrl);
     // The fork's live TV addon, installed once when it runs on the server's PC.
     useLiveTvAddon(ctx, streamingServer && streamingServer.selected ? streamingServer.selected.transportUrl : null);
     const user = ctx?.profile?.auth?.user ?? null;

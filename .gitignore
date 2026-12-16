@@ -3,3 +3,4 @@ build/
 dist-tizen/
 dist-webos/
 *.log
+webos/server/target/

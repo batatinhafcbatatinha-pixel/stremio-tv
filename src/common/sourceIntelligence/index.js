@@ -4,5 +4,6 @@ const { analyzeStream } = require('./analyze');
 const { detectCapabilities, compatibilityIssues } = require('./capabilities');
 const { SORTS, analyzeAll, sortAnalyzed, chipsFor, formatSize, runtimeMs } = require('./rank');
 const { recordDownloadSpeed, speedMbps } = require('./networkSpeed');
+const { serverProfile, profileOfModel } = require('./serverProfile');
 
-module.exports = { analyzeStream, detectCapabilities, compatibilityIssues, SORTS, analyzeAll, sortAnalyzed, chipsFor, formatSize, runtimeMs, recordDownloadSpeed, speedMbps };
+module.exports = { analyzeStream, detectCapabilities, compatibilityIssues, SORTS, analyzeAll, sortAnalyzed, chipsFor, formatSize, runtimeMs, recordDownloadSpeed, speedMbps, serverProfile, profileOfModel };

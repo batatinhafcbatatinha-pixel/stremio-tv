@@ -16,9 +16,27 @@ A room on the local service, an invite with a QR code and a short code, and "Joi
 
 ![Cinema room](docs/img/sala-de-cinema.jpg)
 
+## Streaming server
+
+A torrent does not play by itself: a streaming server downloads the pieces from peers and hands the video to the player. The addon (Torrentio etc.) only finds the sources. In Settings › Streaming server you pick which one to use and can switch any time:
+
+| | TV server | PC server |
+| --- | --- | --- |
+| Runs | Inside the app, on the TV itself (LG webOS) | On the PC, from [stremio-painel](https://github.com/batatinhafcbatatinha-pixel/stremio-painel) (Streaming) |
+| Needs the PC on | No | Yes |
+| Scene strip, X-Ray | No (no ffmpeg) | Yes |
+| Converts formats the TV can't play (DTS, 10-bit HEVC on older TVs) | No | Yes |
+| Speed | Lower: the TV's CPU and Wi-Fi, cache limited to free space | Higher |
+
+The TV server is ours, in Rust (`webos/server`), built for the TV: it asks another peer again for the piece the player waits on when the first one is slow, keeps only a window of the film on disk and drops what has played. On a 2020 LG (webOS 5) it starts in 10 to 25 s and jumps to the middle of a film in 4 to 10 s. Samsung has no server of its own yet.
+
+For the PC server the address comes filled in with the PC that built the app; if that PC's IP changes, just fix it. Best match takes the chosen server into account: with the TV's, sources that would need converting move down the list, and the learned internet speed is kept apart for each server.
+
+When a source fails, the app tries the next one in the list. Turn off Settings › If a source fails, try the next one to only see the warning.
+
 ## Scene strip
 
-Left and right pause and open a strip of five frames above the seek bar, Netflix style. OK jumps there and Back cancels. It needs a streaming server with ffmpeg, like Stremio's on a PC; the server that comes on LG TVs doesn't have it.
+Left and right pause and open a strip of five frames above the seek bar, Netflix style. OK jumps there and Back cancels. It needs a streaming server with ffmpeg, like the PC's; the TV server doesn't have it.
 
 ![Scene strip](docs/img/faixa-de-cenas.jpg)
 

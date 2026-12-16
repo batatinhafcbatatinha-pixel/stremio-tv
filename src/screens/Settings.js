@@ -5,6 +5,7 @@ import classNames from 'classnames';
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
 import { readVideoWidth, saveVideoWidth, widthOptions, readPreparation, savePreparation } from '../common/videoWidth';
+import { readAutoFallback, saveAutoFallback } from '../common/sourceIntelligence/sourceQueue';
 import Picker from '../components/Picker';
 import { detectCapabilities } from '../common/sourceIntelligence';
 import Icon from '../components/Icon';
@@ -15,6 +16,7 @@ import { THEMES, currentTheme, setTheme, themeMotion, setThemeMotion, onThemeCha
 import { isUrlTheme } from '../themes/themeSpec';
 import TextPrompt from '../components/TextPrompt';
 import { companionServiceUrl } from '../common/companion';
+import { TV_SERVER_URL, isTvServer, normalizeServerUrl, pcServerUrl, savePcServerUrl, onTvServerState } from '../common/tvServer';
 import page from './Page.less';
 import { COLOR_KEYS, KEY_ACTIONS, readColorKeys, saveColorKey } from '../common/colorKeys';
 import { listExtensions, subscribeExtensions, prepareInstall, confirmInstall, setExtensionEnabled, removeExtension } from '../common/extensions/store';
@@ -88,6 +90,7 @@ const Section = ({ id, title, children, autofocus }) => (
 
 const Settings = ({ active, ctx }) => {
     const [prepare, setPrepare] = useState(readPreparation);
+    const [autoFallback, setAutoFallback] = useState(readAutoFallback);
     const server = useModelState({ model: 'streaming_server' });
     const caps = useMemo(() => detectCapabilities(), []);
     const [picker, setPicker] = useState(null);
@@ -99,6 +102,8 @@ const Settings = ({ active, ctx }) => {
     const closePicker = useCallback(() => setPicker(null), []);
     const [theme, setThemeState] = useState(currentTheme);
     const [motion, setMotion] = useState(themeMotion);
+    const [tvServer, setTvServer] = useState({ running: false, error: null });
+    useEffect(() => onTvServerState(setTvServer), []);
     useEffect(() => onThemeChange((value) => {
         setThemeState(value);
         setMotion(themeMotion());
@@ -136,6 +141,14 @@ const Settings = ({ active, ctx }) => {
             const id = picker.key.slice(10);
             if (value === 'on' || value === 'off') setExtensionEnabled(id, value === 'on');
             else if (value === 'remove') removeExtension(id);
+        } else if (picker.key === 'serverKind') {
+            if (value === 'tv') {
+                update({ streamingServerUrl: TV_SERVER_URL });
+            } else if (pcServerUrl()) {
+                update({ streamingServerUrl: pcServerUrl() });
+            } else {
+                askPcAddress();
+            }
         } else if (picker.key.indexOf('colorKey:') === 0) {
             saveColorKey(picker.key.slice(9), value);
             setColorKeys(readColorKeys());
@@ -145,13 +158,26 @@ const Settings = ({ active, ctx }) => {
     };
 
     const serverReady = server?.settings?.type === 'Ready';
+    const onTv = isTvServer(settings.streamingServerUrl);
+    // The PC's address comes filled in (the last one used, or the PC that
+    // installed the app): OK keeps it, or it is edited.
+    function askPcAddress() {
+        setPrompt({ key: 'server', title: t('SERVER_PC_ADDRESS'), hint: t('SERVER_ADDRESS_HINT'), initial: pcServerUrl() || 'http://192.168.' });
+    }
+    const serverKinds = [
+        { value: 'tv', label: t('SERVER_TV'), detail: t('SERVER_TV_DETAIL') },
+        { value: 'pc', label: t('SERVER_PC'), detail: t('SERVER_PC_DETAIL') },
+    ];
+    const serverState = serverReady ? t('SERVER_ONLINE') : onTv && tvServer.error ? t('SERVER_TV_FAILED') : onTv && !tvServer.running ? t('SERVER_STARTING') : t('SERVER_OFFLINE');
     const onPromptSubmit = (value) => {
         if (prompt.key === 'server') {
-            if (!/^https?:\/\/[^/\s]+/i.test(value)) {
+            const url = normalizeServerUrl(value);
+            if (url === null) {
                 setPromptError(t('ADDRESS_INVALID'));
                 return;
             }
-            update({ streamingServerUrl: value.replace(/\/*$/, '/') });
+            if (!isTvServer(url)) savePcServerUrl(url);
+            update({ streamingServerUrl: url });
             closePrompt();
         } else if (prompt.key === 'extension') {
             setPromptBusy(true);
@@ -212,6 +238,7 @@ const Settings = ({ active, ctx }) => {
                     <Section id={'settings-playback'} title={t('PLAYBACK')}>
                         <Row navKey={'prepareBeforePlay'} label={t('PREPARE_VIDEO')} toggle={prepare} onClick={() => { savePreparation(!prepare); setPrepare(readPreparation()); }} />
                         <Row navKey={'videoWidth'} label={t('MAX_VIDEO_WIDTH')} value={labelOf(widths, width)} onClick={() => setPicker({ key: 'videoWidth', title: t('MAX_VIDEO_WIDTH'), options: widths, selected: width })} />
+                        <Row navKey={'autoFallback'} label={t('SOURCE_AUTO_FALLBACK')} toggle={autoFallback} onClick={() => { saveAutoFallback(!autoFallback); setAutoFallback(readAutoFallback()); }} />
                         <Row navKey={'binge'} label={t('AUTOPLAY_NEXT')} toggle={settings.bingeWatching} onClick={() => update({ bingeWatching: !settings.bingeWatching })} />
                         <Row navKey={'seek-step'} label={t('SEEK_STEP')} value={labelOf(SEEK_STEPS, settings.seekTimeDuration)} onClick={choose('seekTimeDuration', t('SEEK_STEP'), SEEK_STEPS)} />
                         <Row navKey={'audio'} label={t('AUDIO_LANGUAGE')} value={labelOf(MEDIA_LANGUAGES, settings.audioLanguage)} onClick={choose('audioLanguage', t('AUDIO_LANGUAGE'), MEDIA_LANGUAGES)} />
@@ -244,12 +271,19 @@ const Settings = ({ active, ctx }) => {
                     </Section>
                     <Section id={'settings-server'} title={t('STREAMING_SERVER')}>
                         <Row
+                            navKey={'server-kind'}
+                            label={t('SERVER_KIND')}
+                            value={onTv ? t('SERVER_TV') : t('SERVER_PC')}
+                            onClick={() => setPicker({ key: 'serverKind', title: t('SERVER_KIND'), options: serverKinds, selected: onTv ? 'tv' : 'pc' })}
+                        />
+                        <Row
                             navKey={'server'}
                             label={settings.streamingServerUrl}
-                            value={`${serverReady ? t('SERVER_ONLINE') : t('SERVER_OFFLINE')} · ${t('RELOAD')}`}
+                            value={`${serverState} · ${t('RELOAD')}`}
                             onClick={() => core.dispatch({ action: 'StreamingServer', args: { action: 'Reload' } })}
                         />
-                        <Row navKey={'server-address'} label={t('SERVER_ADDRESS')} value={t('CHANGE')} onClick={() => setPrompt({ key: 'server', title: t('SERVER_ADDRESS'), hint: t('SERVER_ADDRESS_HINT'), initial: settings.streamingServerUrl })} />
+                        <Row navKey={'server-address'} label={t('SERVER_PC_ADDRESS')} value={pcServerUrl() || t('CHANGE')} onClick={askPcAddress} />
+                        <Row navKey={'server-about'} label={onTv ? t('SERVER_TV_DETAIL') : t('SERVER_PC_DETAIL')} value={''} dim={true} />
                         <Row navKey={'companion'} label={t('COMPANION')} value={companion || t('COMPANION_NONE')} onClick={() => setPrompt({ key: 'companion', title: t('COMPANION'), hint: t('COMPANION_HINT'), initial: companion || 'http://' })} />
                     </Section>
                     <Section id={'settings-device'} title={t('COMPAT_TITLE')}>

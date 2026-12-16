@@ -17,7 +17,7 @@ import { readColorKeys } from '../common/colorKeys';
 import { PLAYBACK_SPEEDS, AB_OFF, markAB, abLoopTarget, abLabel, frameStepTarget } from './playbackControls';
 import TechPanel from './TechPanel';
 import useSkipSegments from './useSkipSegments';
-import { takeNextSource } from '../common/sourceIntelligence/sourceQueue';
+import { takeNextSource, readAutoFallback } from '../common/sourceIntelligence/sourceQueue';
 import { titlePrefs, saveTitlePref, bestTrack } from '../common/trackPrefs';
 import useSeekFrames from './useSeekFrames';
 import useSpriteFrames from './useSpriteFrames';
@@ -49,6 +49,7 @@ import useHumanSubtitles from './useHumanSubtitles';
 import useSubtitleGeneration from './useSubtitleGeneration';
 import BufferingStatus from './BufferingStatus';
 import useLearnSpeed from './useLearnSpeed';
+import { profileOfModel } from '../common/sourceIntelligence/serverProfile';
 import styles from './Player.less';
 
 // Sala de cinema (Xbox 360 party style): an option of the party, off
@@ -243,7 +244,7 @@ const Player = ({ params }) => {
     }, [state.videoParams]);
 
     const subtitleStream = player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null;
-    useLearnSpeed(subtitleStream, server && server.selected ? server.selected.transportUrl : null);
+    useLearnSpeed(subtitleStream, server && server.selected ? server.selected.transportUrl : null, profileOfModel(server).kind);
     const queueSubtitles = useAutoSubtitles({
         stream: subtitleStream,
         serverUrl: server && server.selected ? server.selected.transportUrl : null,
@@ -836,10 +837,11 @@ const Player = ({ params }) => {
     const error = video.error ?? (stream === false ? { message: 'stream' } : null);
 
     // A source that fails hands over to the next one of the list it was
-    // picked from (the core resumes at the same point: same video id).
+    // picked from (the core resumes at the same point: same video id),
+    // unless the setting is off: then the error only stays on screen.
     const [fallback, setFallback] = useState(null);
     useEffect(() => {
-        if (!error) return undefined;
+        if (!error || !readAutoFallback()) return undefined;
         const next = takeNextSource(params.videoId);
         if (next === null) return undefined;
         setFallback(next);
