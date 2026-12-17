@@ -7,6 +7,7 @@ import { core } from '../core/core';
 import { readVideoWidth, saveVideoWidth, widthOptions, readPreparation, savePreparation } from '../common/videoWidth';
 import { readAutoFallback, saveAutoFallback } from '../common/sourceIntelligence/sourceQueue';
 import Picker from '../components/Picker';
+import SubtitlePreview from '../components/SubtitlePreview';
 import { detectCapabilities } from '../common/sourceIntelligence';
 import Icon from '../components/Icon';
 import { go } from '../router';
@@ -61,6 +62,8 @@ const formatStatus = (caps, key, kind) => (caps[key] ? 'DIRECT' : kind === 'hdr'
 const SUBTITLES_SIZES = [75, 100, 125, 150, 175, 200, 250].map((size) => ({ value: size, label: `${size}%` }));
 // Height of the subtitles above the bottom of the picture, in % (the account's
 // subtitlesOffset, the same on the web).
+// Pickers of these settings show a line of subtitles changing with the focus.
+const SUBTITLE_STYLE_KEYS = ['subtitlesSize', 'subtitlesOffset', 'subtitlesTextColor', 'subtitlesBackgroundColor', 'subtitlesOutlineColor'];
 const SUBTITLES_OFFSETS = [0, 5, 10, 15, 20, 25, 30, 40, 50].map((offset) => ({ value: offset, label: `${offset}%` }));
 
 // Subtitle colours as the account keeps them (#RRGGBBAA, shared with the web
@@ -335,7 +338,23 @@ const Settings = ({ active, ctx }) => {
                 </div>
             </div>
             <TextPrompt open={active && prompt !== null} title={prompt ? prompt.title : ''} hint={prompt ? prompt.hint : null} initial={prompt ? prompt.initial : ''} error={promptError} busy={promptBusy} onSubmit={onPromptSubmit} onCancel={closePrompt} />
-            <Picker open={active && picker !== null} title={picker ? picker.title : ''} options={picker ? picker.options : []} selected={picker ? picker.selected : null} onSelect={onPick} onClose={closePicker} />
+            <Picker
+                open={active && picker !== null}
+                title={picker ? picker.title : ''}
+                options={picker ? picker.options : []}
+                selected={picker ? picker.selected : null}
+                onSelect={onPick}
+                onClose={closePicker}
+                preview={picker && SUBTITLE_STYLE_KEYS.indexOf(picker.key) !== -1 ? (value) => (
+                    <SubtitlePreview
+                        size={picker.key === 'subtitlesSize' ? value : settings.subtitlesSize}
+                        offset={picker.key === 'subtitlesOffset' ? value : settings.subtitlesOffset}
+                        textColor={picker.key === 'subtitlesTextColor' ? value : settings.subtitlesTextColor}
+                        backgroundColor={picker.key === 'subtitlesBackgroundColor' ? value : settings.subtitlesBackgroundColor}
+                        outlineColor={picker.key === 'subtitlesOutlineColor' ? value : settings.subtitlesOutlineColor}
+                    />
+                ) : null}
+            />
         </div>
     );
 };

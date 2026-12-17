@@ -11,6 +11,16 @@
     overflow: hidden;
 }
 
+// The side panel is 34rem (Overlay.less); the preview fills the screen to its
+// left, keeping 4rem on each side. SubtitlePreview sizes its text from this.
+.preview {
+    position: absolute;
+    top: 50%;
+    left: 4rem;
+    width: calc(100vw - 42rem);
+    transform: translateY(-50%);
+}
+
 .list {
     transition: transform var(--scroll-duration) ease-out;
     will-change: transform;
