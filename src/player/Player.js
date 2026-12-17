@@ -44,7 +44,7 @@ import XrayPanel from './xray/XrayPanel';
 import { isDubbedAudio } from './xray/useXray';
 import { companionServiceUrl } from '../common/companion';
 import { streamMediaUrl } from '../common/streamMediaUrl';
-import useAutoSubtitles from './useAutoSubtitles';
+import useAutoSubtitles, { UNVERIFIED_PREFIX } from './useAutoSubtitles';
 import useHumanSubtitles from './useHumanSubtitles';
 import useSubtitleGeneration from './useSubtitleGeneration';
 import BufferingStatus from './BufferingStatus';
@@ -254,10 +254,28 @@ const Player = ({ params }) => {
         tracks: player?.subtitles,
         streamTracks: subtitleStream?.subtitles,
         addTracks: video.addExtraSubtitlesTracks,
+        unverifiedLabel: t('SUBTITLES_UNVERIFIED'),
     });
 
     // The account's subtitle language, chosen once per video.
     const pickedSubtitles = useRef(false);
+    // An unchecked subtitle picked on its own gives way to a lined-up one of
+    // the same language when it comes, unless the viewer chose another.
+    const pickedUnverified = useRef(null);
+    useEffect(() => {
+        const picked = pickedUnverified.current;
+        if (picked === null) return;
+        if (state.selectedExtraSubtitlesTrackId !== picked) {
+            if (state.selectedExtraSubtitlesTrackId !== null && state.selectedExtraSubtitlesTrackId !== undefined) pickedUnverified.current = null;
+            return;
+        }
+        const wanted = titlePrefs(params.id).subtitles || settings.subtitlesLanguage;
+        const checked = bestTrack((state.extraSubtitlesTracks || []).filter((track) => !String(track.id).startsWith(UNVERIFIED_PREFIX)), wanted);
+        if (checked) {
+            pickedUnverified.current = null;
+            video.setExtraSubtitlesTrack(checked.id);
+        }
+    }, [state.extraSubtitlesTracks, state.selectedExtraSubtitlesTrackId]);
     useEffect(() => {
         if (pickedSubtitles.current || state.stream === null) return;
         const remembered = titlePrefs(params.id).subtitles;
@@ -274,6 +292,7 @@ const Player = ({ params }) => {
             video.setSubtitlesTrack(embedded.id);
         } else if (extra) {
             pickedSubtitles.current = true;
+            if (String(extra.id).startsWith(UNVERIFIED_PREFIX)) pickedUnverified.current = extra.id;
             video.setExtraSubtitlesTrack(extra.id);
         }
     }, [state.stream, state.subtitlesTracks, state.extraSubtitlesTracks, settings.subtitlesLanguage]);

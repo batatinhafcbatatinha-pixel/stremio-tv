@@ -14,6 +14,13 @@ const MAX_ATTEMPTS = 16;
 // Speech sampling that failed (torrent still starting) is tried again.
 const SAMPLE_RETRIES = 3;
 const SAMPLE_RETRY_MS = 30000;
+// Lining subtitles up needs the speech of the video, which a torrent can take
+// minutes to give (12 stretches spread over the file). Meanwhile, or when it
+// never comes, the addon's own subtitles are shown as they are, marked as
+// not checked: a film with no subtitles at all is worse than one to adjust.
+const FALLBACK_MS = 30000;
+const FALLBACK_PER_LANGUAGE = 3;
+const UNVERIFIED_PREFIX = 'UNVERIFIED_';
 
 const readText = async (track, signal) => {
     if (typeof track.content === 'string') return track.content;
@@ -32,10 +39,11 @@ const readText = async (track, signal) => {
 };
 
 // One sampler per playback. Every candidate is lined up against the speech
-// of the video and only those that fit are shown, already moved into place:
+// of the video and those that fit are shown, already moved into place:
 // nobody has to touch the delay. Live streams cannot be sampled and keep
-// one unverified subtitle per language.
-const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, streamTracks, addTracks, active }) => {
+// one unverified subtitle per language. A language with nothing lined up
+// (no speech yet, or none of its subtitles fit) gets a few as they are.
+const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, streamTracks, addTracks, active, unverifiedLabel = 'unverified' }) => {
     const mediaUrl = streamMediaUrl(stream, serverUrl);
     const seconds = Number.isFinite(duration) && duration > 0 ? Math.round(duration / 1000) : 0;
     const durationRef = useRef(duration);
@@ -54,6 +62,9 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
         const shown = new Map(); // language -> subtitles published
         const attempts = new Map();
         const pending = [];
+        const candidates = [];
+        const unverified = new Map(); // language -> unverified subtitles published
+        let fallbackOpen = false;
         let timer;
         let sample;
         let sampleTries = 0;
@@ -63,11 +74,38 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
             if (!timer && !signal.aborted) timer = setTimeout(run, ms);
         };
 
+        const priority = (track) => String(track.id).startsWith('HUMAN_EXACT_') ? 2 :
+            String(track.id).startsWith('HUMAN_') ? 1 : 0;
+
+        // The addon's order (best match first), people-made ones ahead, for
+        // each language that has nothing lined up yet.
+        const showUnverified = () => {
+            if (!fallbackOpen || signal.aborted) return;
+            const output = [];
+            candidates.slice().sort((a, b) => priority(b) - priority(a)).forEach((track) => {
+                const lang = language(track);
+                const count = unverified.get(lang) || 0;
+                if ((shown.get(lang) || 0) > 0 || count >= FALLBACK_PER_LANGUAGE || track.unverifiedShown) return;
+                track.unverifiedShown = true;
+                unverified.set(lang, count + 1);
+                const { unverifiedShown, ...rest } = track;
+                output.push({ ...rest, id: UNVERIFIED_PREFIX + track.id, exclusive: true, embedded: false,
+                    label: `${track.label || track.lang} · ${unverifiedLabel}` });
+            });
+            if (output.length) add.current(output);
+        };
+        const openFallback = () => {
+            fallbackOpen = true;
+            showUnverified();
+        };
+        const canSample = !live && Boolean(mediaUrl && serverUrl);
+        const fallbackTimer = live ? null : setTimeout(openFallback, canSample ? FALLBACK_MS : 0);
+
         const run = async () => {
             if (running || signal.aborted) return;
             timer = null;
             running = true;
-            if (!live && !sample && mediaUrl && serverUrl) {
+            if (canSample && !sample) {
                 sampleTries += 1;
                 // Speech found by Subgen on the PC when it runs; else by the TV itself.
                 sample = await companionSpeech({ companionUrl, mediaUrl, durationMs: durationRef.current, signal });
@@ -80,13 +118,12 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
             }
             if (signal.aborted) return;
             if (!live && !sample) {
-                // Unverified subtitles are never shown: keep them for another try.
+                // Keep them for another try; meanwhile they show as they are.
                 running = false;
-                if (sampleTries < SAMPLE_RETRIES) schedule(SAMPLE_RETRY_MS);
+                if (canSample && sampleTries < SAMPLE_RETRIES) schedule(SAMPLE_RETRY_MS);
+                else openFallback();
                 return;
             }
-            const priority = (track) => String(track.id).startsWith('HUMAN_EXACT_') ? 2 :
-                String(track.id).startsWith('HUMAN_') ? 1 : 0;
             pending.sort((a, b) => priority(b) - priority(a));
             const accepted = [];
             const checkTrack = async (track) => {
@@ -139,6 +176,8 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
             });
             if (output.length) add.current(output);
             if (pending.length) schedule(350);
+            // Everything checked: languages where nothing fit show a few as they are.
+            else if (!live) openFallback();
         };
 
         queue.current = (batch) => {
@@ -147,7 +186,9 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
                 if (seen.has(key)) continue;
                 seen.add(key);
                 pending.push(track);
+                candidates.push({ ...track });
             }
+            if (!sample) showUnverified();
             // Without a duration yet (a torrent still starting) this may be a
             // film: the duration restarts the work verified; only a stream that
             // never gets one is treated as live.
@@ -155,10 +196,11 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
         };
         return () => {
             clearTimeout(timer);
+            clearTimeout(fallbackTimer);
             controller.abort();
             queue.current = () => undefined;
         };
-    }, [active, mediaUrl, serverUrl, companionUrl, seconds]);
+    }, [active, mediaUrl, serverUrl, companionUrl, seconds, unverifiedLabel]);
 
     useEffect(() => {
         if (Array.isArray(streamTracks)) queue.current(streamTracks);
@@ -168,3 +210,4 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
 };
 
 module.exports = useAutoSubtitles;
+module.exports.UNVERIFIED_PREFIX = UNVERIFIED_PREFIX;

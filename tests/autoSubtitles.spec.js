@@ -62,17 +62,48 @@ describe('automatic subtitles', () => {
         root.unmount();
     });
 
-    it('never shows unverified subtitles of a film when speech cannot be sampled', async () => {
+    it('shows the subtitles as they are, marked, when speech cannot be sampled', async () => {
         companionSpeech.mockResolvedValue(null);
         sampleSpeech.mockRejectedValue(new Error('no ffmpeg'));
         const added = [];
-        const root = await render({ tracks: [track('a', 'pob', 'good')], duration: 6000000, onAdd: (batch) => added.push(...batch) });
+        const tracks = [track('a', 'pob', 'x'), track('b', 'pob', 'y'), track('c', 'pob', 'z'), track('d', 'pob', 'w'), track('e', 'eng', 'v')];
+        const root = await render({ tracks, duration: 6000000, onAdd: (batch) => added.push(...batch) });
         await settle(400);
+        expect(added).toEqual([]);
+        await settle(30000);
+        expect(added.map((item) => item.id)).toEqual(['UNVERIFIED_a', 'UNVERIFIED_b', 'UNVERIFIED_c', 'UNVERIFIED_e']);
+        expect(added[0].label).toBe('pob · unverified');
         await settle(30000);
         await settle(30000);
         expect(companionSpeech).toHaveBeenCalledTimes(3);
-        expect(added).toEqual([]);
+        expect(added).toHaveLength(4);
         expect(evaluate).not.toHaveBeenCalled();
+        root.unmount();
+    });
+
+    it('shows a language as it is only when none of its subtitles fit', async () => {
+        companionSpeech.mockResolvedValue({ windows: [{ start: 0, speech: new Uint8Array(10) }], durationMs: 6000000 });
+        evaluate.mockImplementation((text) => (text.startsWith('good') ? { score: 1, content: `WEBVTT ${text}` } : null));
+        const added = [];
+        const tracks = [track('a', 'pob', 'good'), track('b', 'eng', 'bad')];
+        const root = await render({ tracks, duration: 6000000, onAdd: (batch) => added.push(...batch) });
+        await settle(400);
+        expect(added.map((item) => item.id)).toEqual(['AUTOSYNC_a', 'UNVERIFIED_b']);
+        root.unmount();
+    });
+
+    it('shows them as they are right away when the stream cannot be sampled', async () => {
+        const added = [];
+        const Bare = ({ onAdd }) => {
+            useAutoSubtitles({ stream: { url: 'x', behaviorHints: { proxyHeaders: {} } }, serverUrl: 'http://pc:11470/', companionUrl: null, duration: 6000000, tracks: [track('a', 'eng', 'x')], addTracks: onAdd, active: true });
+            return null;
+        };
+        const container = document.createElement('div');
+        const root = createRoot(container);
+        await act(async () => root.render(<Bare onAdd={(batch) => added.push(...batch)} />));
+        await settle(10);
+        expect(added.map((item) => item.id)).toEqual(['UNVERIFIED_a']);
+        expect(companionSpeech).not.toHaveBeenCalled();
         root.unmount();
     });
 

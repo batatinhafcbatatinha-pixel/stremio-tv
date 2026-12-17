@@ -88,7 +88,7 @@ const Episodes = ({ meta, libraryItem }) => {
                             badge={`${t('EPISODE_SHORT')} ${video.episode ?? index + 1}`}
                             title={video.title}
                             lines={video.upcoming ? [t('UPCOMING')] : []}
-                            progress={video.watched ? 1 : video.progress}
+                            progress={video.watched ? 1 : (typeof video.progress === 'number' ? video.progress / 100 : null)}
                             dim={video.upcoming}
                             isDefault={video.id === defaultId}
                             onClick={onOpen}

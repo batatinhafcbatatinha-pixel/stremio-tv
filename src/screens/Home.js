@@ -65,7 +65,8 @@ const focused = createStore(null);
 
 const libraryProgress = (item) => {
     const state = item.state ?? {};
-    if (typeof item.progress === 'number') return item.progress;
+    // The core gives a percentage (0-100); the posters draw a fraction.
+    if (typeof item.progress === 'number') return item.progress / 100;
     return state.duration > 0 ? state.timeOffset / state.duration : 0;
 };
 

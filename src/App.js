@@ -26,6 +26,7 @@ import ThemeScene from './themes/ThemeScene';
 import navigation from './nav/navigation';
 import useModelState from './core/useModelState';
 import { MAIN_ROUTES, replace, useRoute } from './router';
+import { repaintImages } from './common/decoded';
 import { exitApp } from './common/platform';
 import { isPortuguese, setLanguage, t } from './common/i18n';
 import { followAccountTheme } from './common/themes';
@@ -109,6 +110,12 @@ const App = () => {
 
     const routeRef = useRef(route);
     routeRef.current = route;
+    // Back from the player or another screen: artwork the TV blanked meanwhile
+    // draws itself again (see common/decoded.js).
+    useEffect(() => {
+        const timer = setTimeout(repaintImages, 0);
+        return () => clearTimeout(timer);
+    }, [route.name]);
     useEffect(() => {
         navigation.onBack(() => {
             const name = routeRef.current.name;

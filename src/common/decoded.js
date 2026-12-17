@@ -64,13 +64,31 @@ export const canUseWorkerImages = (() => {
 })();
 
 // An ImageBitmap of `url` covering width x height; `cancel()` drops interest.
+// A request the worker never answers (the TV can stop it in the background)
+// gives up, so the caller falls back to a plain <img> instead of a blank box.
+const REQUEST_TIMEOUT_MS = 20000;
+
 const requestBitmap = (url, width, height, anchorTop) => {
     const id = nextId++;
+    let timer = null;
     const promise = new Promise((resolve, reject) => {
-        waiting.set(id, { resolve, reject });
+        const settle = (callback) => (value) => {
+            clearTimeout(timer);
+            callback(value);
+        };
+        waiting.set(id, { resolve: settle(resolve), reject: settle(reject) });
+        timer = setTimeout(() => {
+            if (waiting.delete(id)) reject(new Error('timeout'));
+        }, REQUEST_TIMEOUT_MS);
         getWorker().postMessage({ id, url, width, height, anchorTop });
     });
-    return { promise, cancel: () => waiting.delete(id) };
+    return {
+        promise,
+        cancel: () => {
+            clearTimeout(timer);
+            waiting.delete(id);
+        },
+    };
 };
 
 // A canvas ref and the state of its picture: the canvas shows `url` covering
@@ -80,11 +98,52 @@ const requestBitmap = (url, width, height, anchorTop) => {
 // pixels to keep and composite for nothing.
 const RATIO = 1;
 
+// The TV can throw a canvas's pixels away and leave it blank: while a video
+// plays (the hidden home under the player) or while the app sits in the
+// background. Nothing tells the page on the older TVs, so on the way back
+// every live canvas looks at one pixel and draws itself again if it is empty.
+const painters = new Set();
+
+export const repaintImages = () => painters.forEach((repaint) => repaint());
+
+if (typeof document !== 'undefined') {
+    document.addEventListener('visibilitychange', () => {
+        if (!document.hidden) setTimeout(repaintImages, 0);
+    });
+}
+
+const isBlank = (element) => {
+    try {
+        const context = element.getContext('2d');
+        if (!context || (typeof context.isContextLost === 'function' && context.isContextLost())) return true;
+        const pixel = context.getImageData(Math.floor(element.width / 2), Math.floor(element.height / 2), 1, 1).data;
+        return pixel[3] === 0;
+    } catch (error) {
+        return false;
+    }
+};
+
 export const useWorkerImage = (url, { anchorTop = false } = {}) => {
     const canvas = useRef(null);
     const [state, setState] = useState({ url: null, shown: false, failed: false });
+    const [generation, setGeneration] = useState(0);
+    const drawn = useRef(false);
     useLayoutEffect(() => {
         const element = canvas.current;
+        if (!url || !element) return undefined;
+        const repaint = () => {
+            if (drawn.current && isBlank(element)) setGeneration((value) => value + 1);
+        };
+        painters.add(repaint);
+        element.addEventListener('contextrestored', repaint);
+        return () => {
+            painters.delete(repaint);
+            element.removeEventListener('contextrestored', repaint);
+        };
+    }, [url]);
+    useLayoutEffect(() => {
+        const element = canvas.current;
+        drawn.current = false;
         if (!url || !element) return undefined;
         const width = Math.round(element.clientWidth * RATIO);
         const height = Math.round(element.clientHeight * RATIO);
@@ -103,13 +162,14 @@ export const useWorkerImage = (url, { anchorTop = false } = {}) => {
             // Drawn at the box size: older TVs (Chrome 68) ignore resizeWidth/Height.
             element.getContext('2d').drawImage(bitmap, 0, 0, width, height);
             bitmap.close();
+            drawn.current = true;
             setState({ url, shown: true, failed: false });
         }, () => alive && setState({ url, shown: false, failed: true }));
         return () => {
             alive = false;
             request.cancel();
         };
-    }, [url]);
+    }, [url, generation]);
     const current = state.url === url ? state : { shown: false, failed: false };
     return { canvas, shown: current.shown, failed: current.failed };
 };

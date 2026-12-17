@@ -50,6 +50,8 @@ const ItemMenu = ({ item, onClose, withInfo }) => {
                 {withInfo ? <Info item={item} /> : null}
                 <div className={styles.actions} data-nav={'item-menu'} data-nav-autofocus={''}>
                     {watchHref ? <Button icon={'play'} label={resume ? t('RESUME') : t('PLAY')} isDefault={true} onClick={open_(watchHref)} /> : null}
+                    {/* Resuming skips the sources: they stay one step away, to pick another. */}
+                    {resume && typeof links.metaDetailsStreams === 'string' ? <Button icon={'link'} label={t('CHOOSE_SOURCE')} onClick={open_(links.metaDetailsStreams)} navKey={'sources'} /> : null}
                     {isSeries ? <Button icon={'episodes'} label={t('EPISODES')} onClick={open_(links.metaDetailsVideos)} /> : null}
                     {item.type !== 'other' ? <Button icon={inLibrary ? 'remove' : 'add'} label={inLibrary ? t('REMOVE_FROM_LIBRARY') : t('ADD_TO_LIBRARY')} onClick={toggleLibrary} /> : null}
                     {item.type === 'movie' || item.type === 'series' ? LISTS.map((name) => {

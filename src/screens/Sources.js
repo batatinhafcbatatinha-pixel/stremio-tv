@@ -117,7 +117,7 @@ const Sources = ({ meta, videoId, groups }) => {
                 {ready.length > 1 ? <div className={styles.chips}><Chips id={'addons'} options={chips} selected={addon} onSelect={setAddon} delay={300} /></div> : <div className={styles.chips} />}
                 {streams.length > 1 ?
                     <div className={styles.sort} data-nav={'sources-sort'}>
-                        <FilterButton navKey={'sort'} label={t('SOURCES_SORT')} value={sortLabel(sort)} onClick={() => setPicking(true)} />
+                        <FilterButton navKey={'sort'} className={styles.sortButton} label={t('SOURCES_SORT')} value={sortLabel(sort)} onClick={() => setPicking(true)} />
                     </div>
                     :
                     null}

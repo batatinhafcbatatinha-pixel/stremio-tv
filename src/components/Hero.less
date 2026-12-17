@@ -7,8 +7,11 @@
     position: fixed;
     top: 0;
     right: 0;
-    width: 72%;
-    height: 78%;
+    // In viewport units: on a title page the box is fixed to the scrolling
+    // column (it has will-change: transform), which grows with "More like
+    // this"; a percentage there stretched the picture down the whole page.
+    width: 72vw;
+    height: 78vh;
     z-index: -1;
 
     .layer {

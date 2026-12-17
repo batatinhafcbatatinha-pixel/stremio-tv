@@ -51,6 +51,8 @@
     display: flex;
     align-items: center;
     padding-right: var(--page-x);
+    // The addon chips and the sort sit over the artwork, which can be light.
+    text-shadow: 0 0.1rem 0.5rem rgba(var(--bg-rgb), 0.9);
 }
 
 .chips {
@@ -61,4 +63,13 @@
 .sort {
     flex: none;
     margin-left: 1.5rem;
+}
+
+// A solid pill: the see-through chip colour vanished over a light picture.
+.sortButton:not([data-focused]) {
+    background-color: rgba(var(--bg-rgb), 0.78);
+
+    > span:first-child {
+        color: var(--text-dim);
+    }
 }
