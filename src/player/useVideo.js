@@ -91,6 +91,23 @@ const useVideo = () => {
         },
         setMuted: (muted) => setProp('muted', muted),
         setSubtitlesDelay: (delay) => setProp('extraSubtitlesDelay', delay),
+        // The account's look for subtitles, on the file's own tracks and on
+        // the added ones (the TV's player may ignore what it cannot draw).
+        setSubtitlesStyle: ({ size, offset, textColor, backgroundColor, outlineColor }) => {
+            if (typeof size === 'number') {
+                setProp('subtitlesSize', size);
+                setProp('extraSubtitlesSize', size);
+            }
+            if (typeof offset === 'number') {
+                setProp('subtitlesOffset', offset);
+                setProp('extraSubtitlesOffset', offset);
+            }
+            [['TextColor', textColor], ['BackgroundColor', backgroundColor], ['OutlineColor', outlineColor]].forEach(([name, value]) => {
+                if (typeof value !== 'string') return;
+                setProp(`subtitles${name}`, value);
+                setProp(`extraSubtitles${name}`, value);
+            });
+        },
     };
 };
 

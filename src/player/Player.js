@@ -257,6 +257,19 @@ const Player = ({ params }) => {
         unverifiedLabel: t('SUBTITLES_UNVERIFIED'),
     });
 
+    // The account's subtitle size and colours, once the video is there and
+    // whenever they change (Settings, or another device of the account).
+    useEffect(() => {
+        if (state.stream === null) return;
+        video.setSubtitlesStyle({
+            size: settings.subtitlesSize,
+            offset: settings.subtitlesOffset,
+            textColor: settings.subtitlesTextColor,
+            backgroundColor: settings.subtitlesBackgroundColor,
+            outlineColor: settings.subtitlesOutlineColor,
+        });
+    }, [state.stream, settings.subtitlesSize, settings.subtitlesOffset, settings.subtitlesTextColor, settings.subtitlesBackgroundColor, settings.subtitlesOutlineColor]);
+
     // The account's subtitle language, chosen once per video.
     const pickedSubtitles = useRef(false);
     // An unchecked subtitle picked on its own gives way to a lined-up one of

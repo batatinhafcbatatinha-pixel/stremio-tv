@@ -59,6 +59,38 @@ const FORMATS = [
 const formatStatus = (caps, key, kind) => (caps[key] ? 'DIRECT' : kind === 'hdr' ? 'TONEMAP' : 'CONVERTED');
 
 const SUBTITLES_SIZES = [75, 100, 125, 150, 175, 200, 250].map((size) => ({ value: size, label: `${size}%` }));
+// Height of the subtitles above the bottom of the picture, in % (the account's
+// subtitlesOffset, the same on the web).
+const SUBTITLES_OFFSETS = [0, 5, 10, 15, 20, 25, 30, 40, 50].map((offset) => ({ value: offset, label: `${offset}%` }));
+
+// Subtitle colours as the account keeps them (#RRGGBBAA, shared with the web
+// and phone apps). A colour chosen elsewhere that is not listed shows as
+// "Custom" and stays selectable.
+const SUBTITLES_COLORS = {
+    subtitlesTextColor: [
+        ['#FFFFFFFF', 'COLOR_WHITE'], ['#FFFF00FF', 'COLOR_YELLOW'], ['#00FFFFFF', 'COLOR_CYAN'],
+        ['#00FF00FF', 'COLOR_GREEN'], ['#FF8800FF', 'COLOR_ORANGE'], ['#000000FF', 'COLOR_BLACK'],
+    ],
+    subtitlesBackgroundColor: [
+        ['#00000000', 'COLOR_NONE'], ['#00000080', 'COLOR_BLACK_TRANSLUCENT'], ['#000000FF', 'COLOR_BLACK'],
+        ['#FFFFFF80', 'COLOR_WHITE_TRANSLUCENT'],
+    ],
+    subtitlesOutlineColor: [
+        ['#000000FF', 'COLOR_BLACK'], ['#00000000', 'COLOR_NONE'], ['#FFFFFFFF', 'COLOR_WHITE'],
+    ],
+};
+const sameColor = (a, b) => {
+    const full = (value) => {
+        const hex = String(value || '').trim().toUpperCase();
+        return /^#[0-9A-F]{6}$/.test(hex) ? `${hex}FF` : hex;
+    };
+    return full(a) === full(b);
+};
+const colorOptions = (key, current) => {
+    const options = SUBTITLES_COLORS[key].map(([value, label]) => ({ value, label: t(label) }));
+    const listed = options.find((option) => sameColor(option.value, current));
+    return { options: listed || !current ? options : options.concat({ value: current, label: t('COLOR_CUSTOM') }), selected: listed ? listed.value : current };
+};
 
 // Older profiles keep ISO 639-2 codes (eng, por) for the interface.
 const SAME_LANGUAGE = { eng: 'en-US', por: 'pt-BR' };
@@ -244,6 +276,11 @@ const Settings = ({ active, ctx }) => {
                         <Row navKey={'audio'} label={t('AUDIO_LANGUAGE')} value={labelOf(MEDIA_LANGUAGES, settings.audioLanguage)} onClick={choose('audioLanguage', t('AUDIO_LANGUAGE'), MEDIA_LANGUAGES)} />
                         <Row navKey={'subtitles'} label={t('SUBTITLES_LANGUAGE')} value={labelOf(subtitlesOptions, settings.subtitlesLanguage)} onClick={choose('subtitlesLanguage', t('SUBTITLES_LANGUAGE'), subtitlesOptions)} />
                         <Row navKey={'size'} label={t('SUBTITLES_SIZE')} value={`${settings.subtitlesSize}%`} onClick={choose('subtitlesSize', t('SUBTITLES_SIZE'), SUBTITLES_SIZES)} />
+                        <Row navKey={'subtitlesOffset'} label={t('SUBTITLES_OFFSET')} value={`${settings.subtitlesOffset ?? 5}%`} onClick={choose('subtitlesOffset', t('SUBTITLES_OFFSET'), SUBTITLES_OFFSETS)} />
+                        {[['subtitlesTextColor', 'SUBTITLES_TEXT_COLOR'], ['subtitlesBackgroundColor', 'SUBTITLES_BACKGROUND_COLOR'], ['subtitlesOutlineColor', 'SUBTITLES_OUTLINE_COLOR']].map(([key, label]) => {
+                            const { options, selected } = colorOptions(key, settings[key]);
+                            return <Row key={key} navKey={key} label={t(label)} value={labelOf(options, selected)} onClick={() => setPicker({ key, title: t(label), options, selected })} />;
+                        })}
                     </Section>
                     <Section id={'settings-extensions'} title={t('EXTENSIONS')}>
                         {extensions.map((item) => (
