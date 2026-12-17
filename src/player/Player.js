@@ -19,6 +19,7 @@ import TechPanel from './TechPanel';
 import useSkipSegments from './useSkipSegments';
 import { takeNextSource, readAutoFallback } from '../common/sourceIntelligence/sourceQueue';
 import { titlePrefs, saveTitlePref, bestTrack } from '../common/trackPrefs';
+import { cachedSubtitle, saveSubtitle, subtitleCacheKey } from '../common/subtitleCache';
 import useSeekFrames from './useSeekFrames';
 import useSpriteFrames from './useSpriteFrames';
 import useExtensionsBridge, { useExtensionButtons } from './useExtensionsBridge';
@@ -244,6 +245,38 @@ const Player = ({ params }) => {
     }, [state.videoParams]);
 
     const subtitleStream = player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null;
+    // The subtitle chosen last time for this file, already in time (see
+    // common/subtitleCache.js): shown and selected as soon as the video is
+    // there; the same text lined up again later is not listed twice.
+    const pickedSubtitles = useRef(false);
+    const cacheKey = subtitleCacheKey(params.videoId || params.id, subtitleStream);
+    const cached = useRef({ key: null, track: null });
+    if (cached.current.key !== cacheKey) cached.current = { key: cacheKey, track: cachedSubtitle(cacheKey) };
+    const addedTracks = useRef(new Map());
+    const addTracks = useCallback((tracks) => {
+        const cachedContent = cached.current.track ? cached.current.track.content : null;
+        const fresh = tracks.filter((track) => cachedContent === null || track.content !== cachedContent);
+        fresh.forEach((track) => addedTracks.current.set(track.id, track));
+        if (fresh.length) video.addExtraSubtitlesTracks(fresh);
+    }, [video.addExtraSubtitlesTracks]);
+    const cacheShown = useRef(null);
+    useEffect(() => {
+        const track = cached.current.track;
+        if (state.stream === null || !track || cacheShown.current === cacheKey) return;
+        cacheShown.current = cacheKey;
+        if (titlePrefs(params.id).subtitles === 'off') return;
+        const id = `CACHED_${track.id}`;
+        addedTracks.current.set(id, { ...track, id });
+        video.addExtraSubtitlesTracks([{ ...track, id, exclusive: true, embedded: false }]);
+        pickedSubtitles.current = true;
+        video.setExtraSubtitlesTrack(id);
+    }, [state.stream, cacheKey]);
+    // A lined-up subtitle on screen is kept for next time.
+    useEffect(() => {
+        const id = state.selectedExtraSubtitlesTrackId;
+        const track = typeof id === 'string' ? addedTracks.current.get(id) : null;
+        if (track && typeof track.content === 'string') saveSubtitle(cacheKey, track);
+    }, [state.selectedExtraSubtitlesTrackId, cacheKey]);
     useLearnSpeed(subtitleStream, server && server.selected ? server.selected.transportUrl : null, profileOfModel(server).kind);
     const queueSubtitles = useAutoSubtitles({
         stream: subtitleStream,
@@ -253,7 +286,7 @@ const Player = ({ params }) => {
         active: state.stream !== null,
         tracks: player?.subtitles,
         streamTracks: subtitleStream?.subtitles,
-        addTracks: video.addExtraSubtitlesTracks,
+        addTracks,
         unverifiedLabel: t('SUBTITLES_UNVERIFIED'),
     });
 
@@ -270,8 +303,7 @@ const Player = ({ params }) => {
         });
     }, [state.stream, settings.subtitlesSize, settings.subtitlesOffset, settings.subtitlesTextColor, settings.subtitlesBackgroundColor, settings.subtitlesOutlineColor]);
 
-    // The account's subtitle language, chosen once per video.
-    const pickedSubtitles = useRef(false);
+    // The account's subtitle language, chosen once per video (pickedSubtitles, above).
     // An unchecked subtitle picked on its own gives way to a lined-up one of
     // the same language when it comes, unless the viewer chose another.
     const pickedUnverified = useRef(null);

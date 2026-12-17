@@ -16,9 +16,9 @@ const SAMPLE_RETRIES = 3;
 const SAMPLE_RETRY_MS = 30000;
 // Lining subtitles up needs the speech of the video, which a torrent can take
 // minutes to give (12 stretches spread over the file). Meanwhile, or when it
-// never comes, the addon's own subtitles are shown as they are, marked as
-// not checked: a film with no subtitles at all is worse than one to adjust.
-const FALLBACK_MS = 30000;
+// never comes, the addon's own subtitles are shown as they are, at once,
+// marked as not checked; the lined-up ones join them as they are ready.
+const FALLBACK_MS = 0;
 const FALLBACK_PER_LANGUAGE = 3;
 const UNVERIFIED_PREFIX = 'UNVERIFIED_';
 
