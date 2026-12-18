@@ -1,0 +1,181 @@
+// Entry point of the Samsung Web Service. Only one active torrent per TV.
+const http = require('http');
+// Tizen 3 ships Node 4.4, where Buffer inherits an incompatible TypedArray.from.
+if (!Buffer.alloc) {
+    Object.defineProperty(Buffer, 'from', { value(data, encoding) {
+        if (typeof data === 'number') throw new TypeError('Expected buffer data');
+        return new Buffer(data, encoding);
+    } });
+    Buffer.alloc = (size, fill) => new Buffer(size).fill(fill || 0);
+    Buffer.allocUnsafe = (size) => new Buffer(size);
+}
+const { openTorrent, streamFile } = require('./engine');
+
+const settings = {
+    baseUrl: 'http://127.0.0.1:11470',
+    options: [],
+    values: {
+        serverVersion: 'tv-tizen-0.1.0', appPath: 'memory', cacheRoot: 'memory', cacheSize: null,
+        remoteHttps: '', localAddonEnabled: false, transcodeProfile: null, allTranscodeProfiles: [],
+        proxyStreamsEnabled: false, btMaxConnections: 25, btHandshakeTimeout: 20000,
+        btRequestTimeout: 30000, btDownloadSpeedSoftLimit: 2621440, btDownloadSpeedHardLimit: 3670016,
+        btMinPeersForStable: 5,
+    },
+};
+
+function stats(engine, index) {
+    if (!engine || !engine.torrent) return null;
+    const { swarm, torrent, files } = engine;
+    const file = files[index];
+    return {
+        infoHash: engine.infoHash, name: torrent.name, peers: swarm.wires.length,
+        unchoked: swarm.wires.filter((wire) => !wire.peerChoking).length,
+        downloadSpeed: swarm.downloadSpeed(), uploadSpeed: swarm.uploadSpeed(),
+        downloaded: swarm.downloaded, uploaded: swarm.uploaded,
+        files: files.map(({ path, name, length, offset }) => ({ path, name, length, offset })),
+        streamName: file ? file.name : null, streamLen: file ? file.length : null,
+        streamProgress: Math.min(1, swarm.downloaded / torrent.length),
+        swarmPaused: false, sources: [], selections: [], wires: null, opts: {},
+    };
+}
+
+// Node 4 does not return the response from writeHead.
+function reply(res, code, headers, body) {
+    res.writeHead(code, headers || {});
+    res.end(body);
+}
+
+function serve(req, res, file) {
+    if (!file) return reply(res, 404);
+    const size = file.length;
+    let start = 0;
+    let end = size - 1;
+    const range = req.headers.range;
+    if (range) {
+        const match = /^bytes=(\d*)-(\d*)$/.exec(range);
+        if (match && match[1]) {
+            start = Number(match[1]);
+            if (match[2]) end = Math.min(end, Number(match[2]));
+        } else if (match) start = Math.max(0, size - Number(match[2]));
+        if (!match || start > end) return reply(res, 416, { 'Content-Range': 'bytes */' + size });
+        res.setHeader('Content-Range', 'bytes ' + start + '-' + end + '/' + size);
+    }
+    const types = { mp4: 'video/mp4', m4v: 'video/mp4', mkv: 'video/x-matroska', webm: 'video/webm', avi: 'video/x-msvideo', ts: 'video/mp2t' };
+    res.writeHead(range ? 206 : 200, {
+        'Accept-Ranges': 'bytes', 'Content-Length': end - start + 1, 'Cache-Control': 'no-cache',
+        'Content-Type': types[file.name.split('.').pop().toLowerCase()] || 'application/octet-stream',
+    });
+    if (req.method === 'HEAD' || !size) return res.end();
+    streamFile(file, start, end, res);
+}
+
+function createServer(open = openTorrent) {
+    let engine;
+    let announced;
+    let lastUse = Date.now();
+    let lastProbe = lastUse;
+    const clients = new Set();
+    function reset() {
+        const previous = engine;
+        engine = null;
+        clients.forEach((res) => res.destroy());
+        clients.clear();
+        if (previous) previous.destroy();
+    }
+    const server = http.createServer((req, res) => {
+        const path = req.url.split('?')[0];
+        res.setHeader('Access-Control-Allow-Origin', '*');
+        res.setHeader('Access-Control-Allow-Methods', 'GET, HEAD, POST, OPTIONS');
+        res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Range');
+        res.setHeader('Access-Control-Expose-Headers', 'Content-Range, Content-Length, Accept-Ranges');
+        if (req.method === 'OPTIONS') return reply(res, 204);
+        const json = (value) => reply(res, 200, { 'Content-Type': 'application/json' }, JSON.stringify(value));
+        const ok = () => json({ success: true });
+        if (path === '/settings') {
+            lastProbe = Date.now();
+            return req.method === 'POST' ? ok() : json(settings);
+        }
+        if (path === '/network-info') return json({ availableInterfaces: [] });
+        if (path === '/device-info') return json({ availableHardwareAccelerations: [] });
+        if (path === '/casting') return json([]);
+        if (path === '/heartbeat') return ok();
+        if (path === '/release' && req.method === 'POST') {
+            reset();
+            announced = null;
+            lastProbe = 0;
+            return ok();
+        }
+        const match = /^\/([a-f0-9]{40})\/(?:(\d+)\/)?(create|stats\.json|\d+)$/i.exec(path);
+        if (!match) return reply(res, 404);
+        const [, id, index, action] = match;
+        const hash = id.toLowerCase();
+        if (action === 'create' && req.method === 'POST') {
+            let body = '';
+            req.setEncoding('utf8');
+            req.on('data', (data) => {
+                body += data;
+                if (body.length > 65536) req.socket.destroy();
+            });
+            return req.on('end', () => {
+                let sources;
+                try { sources = JSON.parse(body).peerSearch.sources; } catch (_) { sources = []; }
+                const trackers = (Array.isArray(sources) ? sources : [])
+                    .filter((s) => typeof s === 'string' && /^tracker:(udp|https?):\/\//.test(s))
+                    .slice(0, 20).map((s) => s.slice(8));
+                announced = { hash, trackers };
+                json({ infoHash: hash });
+            });
+        }
+        if (action === 'stats.json') return json(stats(engine && engine.infoHash === hash ? engine : null, index));
+        if (index || action === 'create' || !/^(GET|HEAD)$/.test(req.method)) return reply(res, 404);
+        if (!engine || engine.infoHash !== hash) {
+            reset();
+            engine = open(hash, announced && announced.hash === hash ? announced.trackers : []);
+            engine.on('error', function () { if (this === engine) reset(); });
+        }
+        if (clients.size >= 4) return reply(res, 503);
+        const current = engine;
+        const ready = () => serve(req, res, current.files[Number(action)]);
+        clients.add(res);
+        const cleanup = () => {
+            current.removeListener('ready', ready);
+            clients.delete(res);
+            lastUse = Date.now();
+        };
+        res.once('close', cleanup);
+        res.once('finish', cleanup);
+        if (current.torrent) ready();
+        else current.once('ready', ready);
+    });
+    const timer = setInterval(() => {
+        if (clients.size) return;
+        if (engine && Date.now() - lastUse > 180000) reset();
+        // Allow a quick switch back to TV, then free the Node process.
+        if (!engine && Date.now() - lastProbe > 180000 && typeof tizen !== 'undefined') {
+            tizen.application.getCurrentApplication().exit();
+        }
+    }, 30000);
+    server.release = reset;
+    server.once('close', () => {
+        clearInterval(timer);
+        reset();
+    });
+    return server;
+}
+
+let service;
+module.exports = {
+    createServer,
+    onStart() {
+        if (service) return;
+        service = createServer();
+        service.on('error', () => module.exports.onExit());
+        service.listen(11470, '127.0.0.1');
+    },
+    onExit() {
+        if (!service) return;
+        service.release();
+        service.close();
+        service = null;
+    },
+};

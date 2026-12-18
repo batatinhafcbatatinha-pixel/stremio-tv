@@ -37,9 +37,10 @@ const zipApp = (target) => {
     fs.renameSync(`${target}.zip`, target);
 };
 
-const main = () => {
+const main = async () => {
     build({ skip: args.includes('--skip-build'), chrome: '47' });
     copyTo(APP);
+    await require('./build-tizen-service')(APP);
     // The Samsung APIs (AVPlay player, keys) only exist on the TV.
     addScript(APP, '<script src="$WEBAPIS/webapis/webapis.js"></script>');
     fs.copyFileSync(path.join(ROOT, 'tizen', 'config.xml'), path.join(APP, 'config.xml'));
@@ -57,9 +58,7 @@ const main = () => {
     console.log(`Package: ${path.relative(ROOT, signed)}`);
 };
 
-try {
-    main();
-} catch (error) {
+main().catch((error) => {
     console.error(error.message);
     process.exit(1);
-}
+});

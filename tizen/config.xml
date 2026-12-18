@@ -3,6 +3,12 @@
 <widget xmlns="http://www.w3.org/ns/widgets" xmlns:tizen="http://tizen.org/ns/widgets" id="http://github.com/batatinhafcbatatinha-pixel/stremio-tv" version="0.1.0" viewmodes="maximized">
     <tizen:application id="StrmTvApp1.StremioTV" package="StrmTvApp1" required_version="3.0"/>
     <tizen:profile name="tv-samsung"/>
+    <feature name="http://tizen.org/feature/web.service"/>
+    <tizen:service id="StrmTvApp1.StreamingService">
+        <tizen:content src="service.js"/>
+        <tizen:name>Stremio Streaming</tizen:name>
+        <tizen:description>Local torrent streaming</tizen:description>
+    </tizen:service>
     <name>Stremio TV</name>
     <icon src="icon.png"/>
     <content src="index.html"/>

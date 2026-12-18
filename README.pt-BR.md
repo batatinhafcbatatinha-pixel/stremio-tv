@@ -22,13 +22,15 @@ Torrent não toca sozinho: um servidor de streaming baixa os pedaços dos peers 
 
 | | Servidor da TV | Servidor do PC |
 | --- | --- | --- |
-| Onde roda | Dentro do app, na própria TV (LG webOS) | No PC, pelo [stremio-painel](https://github.com/batatinhafcbatatinha-pixel/stremio-painel/blob/main/README.pt-BR.md) (Streaming) |
+| Onde roda | Dentro do app, na própria TV (LG webOS e Samsung Tizen) | No PC, pelo [stremio-painel](https://github.com/batatinhafcbatatinha-pixel/stremio-painel/blob/main/README.pt-BR.md) (Streaming) |
 | Precisa do PC ligado | Não | Sim |
 | Faixa de cenas, X-Ray | Não (sem ffmpeg) | Sim |
 | Converte formatos que a TV não toca (DTS, HEVC 10 bits em TVs antigas) | Não | Sim |
-| Velocidade | Menor: processador e Wi-Fi da TV, cache limitado ao espaço livre | Maior |
+| Velocidade | Menor: processador e Wi-Fi da TV, cache limitado | Maior |
 
-O servidor da TV é nosso, em Rust (`webos/server`), feito para a TV: pede de novo, a outro peer, o pedaço que o player espera quando o primeiro demora, mantém só uma janela do filme no disco e apaga o que já passou. Numa LG de 2020 (webOS 5) começa em 10 a 25 s e pula para o meio do filme em 4 a 10 s. Samsung ainda não tem servidor próprio.
+O servidor da LG é nosso, em Rust (`webos/server`), feito para a TV: pede de novo, a outro peer, o pedaço que o player espera quando o primeiro demora, mantém só uma janela do filme no disco e apaga o que já passou. Numa LG de 2020 (webOS 5) começa em 10 a 25 s e pula para o meio do filme em 4 a 10 s.
+
+Na Samsung, escolha **Configurações › Onde baixar os torrents › Nesta TV**. O pacote `.wgt` inclui um serviço JavaScript do Tizen (`tizen/service.js`) que atende em `127.0.0.1:11470`. Ele usa `torrent-stream`, mantém um torrent ativo por vez e descarta pedaços antigos para manter o cache em torno de 32 MiB de RAM. Ao mudar para **No PC**, o app encerra as conexões do torrent. O modelo e o firmware precisam permitir serviços web do Tizen.
 
 No servidor do PC o endereço já vem preenchido com o do PC que montou o app; se o PC mudar de IP, é só corrigir. A Melhor combinação leva em conta o servidor escolhido: com o da TV, fontes que precisariam de conversão descem na lista, e a velocidade de internet aprendida é guardada separada para cada servidor.
 

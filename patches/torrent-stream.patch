@@ -1,0 +1,50 @@
+diff --git a/index.js b/index.js
+--- a/index.js
++++ b/index.js
+@@ -117,6 +117,10 @@
+   })
+   var blocked = blocklist(opts.blocklist)
+ 
++  discovery.on('error', function (err) {
++    engine.emit('error', err)
++  })
++
+   discovery.on('peer', function (addr) {
+     if (blocked.contains(addr.split(':')[0])) {
+       engine.emit('blocked-peer', addr)
+@@ -156,6 +160,14 @@
+       discovery.setTorrent(torrent)
+     })
+ 
++    // An evicted piece must be downloadable again after a backwards seek.
++    engine.forget = function (index) {
++      if (pieces[index]) return
++      pieces[index] = piece(index === pieces.length - 1 ? pieceRemainder : pieceLength)
++      reservations[index] = []
++      engine.bitfield.set(index, false)
++    }
++
+     engine.files = torrent.files.map(function (file) {
+       file = Object.create(file)
+       var offsetPiece = (file.offset / torrent.pieceLength) | 0
+@@ -590,6 +602,7 @@
+ 
+     ontorrent(parseTorrent(buf))
+ 
++    if (opts.memoryOnly) return
+     mkdirp(path.dirname(torrentPath), function (err) {
+       if (err) return engine.emit('error', err)
+       fs.writeFile(torrentPath, buf, function (err) {
+@@ -609,6 +622,12 @@
+   if (link.files && engine.metadata) {
+     swarm.resume()
+     ontorrent(link)
++  } else if (opts.memoryOnly) {
++    process.nextTick(function () {
++      if (destroyed) return
++      swarm.resume()
++      discovery.setTorrent(link)
++    })
+   } else {
+     fs.readFile(torrentPath, function (_, buf) {
+       if (destroyed) return

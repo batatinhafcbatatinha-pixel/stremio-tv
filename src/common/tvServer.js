@@ -1,10 +1,11 @@
 // Where the TV's torrents are downloaded: on the TV itself (the app's own
-// server, a webOS service, http://127.0.0.1:11470/) or on a PC running
+// server, a webOS or Tizen service, http://127.0.0.1:11470/) or on a PC running
 // Stremio's server (faster, converts formats, frame strip). The setting is
 // the core's streamingServerUrl; the PC's address is remembered here so
 // switching back and forth needs no typing. The Control Center fills it in
 // when it installs the app (PC_SERVER_URL), from the PC it runs on.
 import { useEffect } from 'react';
+import { startTizenServer } from './tizenServer';
 import { core } from '../core/core';
 import { isTvServer } from './serverAddress';
 
@@ -12,8 +13,7 @@ export { TV_SERVER_URL, isTvServer, normalizeServerUrl, pcServerUrl, savePcServe
 
 const SERVICE = 'luna://io.github.batatinha.stremiotv.service';
 
-// Only on LG: Samsung has no services for web apps.
-const canRunService = () => typeof window !== 'undefined' && typeof window.PalmServiceBridge === 'function' && window.webOS && window.webOS.service;
+const canRunWebOSService = () => typeof window !== 'undefined' && typeof window.PalmServiceBridge === 'function' && window.webOS && window.webOS.service;
 
 let subscription = null;
 let listeners = [];
@@ -34,7 +34,12 @@ export const onTvServerState = (listener) => {
 
 // Starts the service and keeps it alive (a subscription) until stopTvServer.
 const startTvServer = () => {
-    if (subscription !== null || !canRunService()) return;
+    if (subscription !== null || typeof window === 'undefined') return;
+    if (window.tizen) {
+        subscription = startTizenServer(publish, () => core.dispatch({ action: 'StreamingServer', args: { action: 'Reload' } }));
+        return;
+    }
+    if (!canRunWebOSService()) return;
     let announced = false;
     subscription = window.webOS.service.request(SERVICE, {
         method: 'start',
@@ -62,7 +67,7 @@ const stopTvServer = () => {
         // already gone
     }
     subscription = null;
-    if (canRunService()) window.webOS.service.request(SERVICE, { method: 'stop' });
+    if (canRunWebOSService()) window.webOS.service.request(SERVICE, { method: 'stop' });
     publish({ running: false, error: null });
 };
 
@@ -71,6 +76,6 @@ export const useTvServer = (streamingServerUrl) => {
     const local = isTvServer(streamingServerUrl);
     useEffect(() => {
         if (local) startTvServer();
-        else stopTvServer();
+        return stopTvServer;
     }, [local]);
 };

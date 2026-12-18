@@ -22,13 +22,15 @@ A torrent does not play by itself: a streaming server downloads the pieces from 
 
 | | TV server | PC server |
 | --- | --- | --- |
-| Runs | Inside the app, on the TV itself (LG webOS) | On the PC, from [stremio-painel](https://github.com/batatinhafcbatatinha-pixel/stremio-painel) (Streaming) |
+| Runs | Inside the app, on the TV itself (LG webOS and Samsung Tizen) | On the PC, from [stremio-painel](https://github.com/batatinhafcbatatinha-pixel/stremio-painel) (Streaming) |
 | Needs the PC on | No | Yes |
 | Scene strip, X-Ray | No (no ffmpeg) | Yes |
 | Converts formats the TV can't play (DTS, 10-bit HEVC on older TVs) | No | Yes |
-| Speed | Lower: the TV's CPU and Wi-Fi, cache limited to free space | Higher |
+| Speed | Lower: the TV's CPU and Wi-Fi, limited cache | Higher |
 
-The TV server is ours, in Rust (`webos/server`), built for the TV: it asks another peer again for the piece the player waits on when the first one is slow, keeps only a window of the film on disk and drops what has played. On a 2020 LG (webOS 5) it starts in 10 to 25 s and jumps to the middle of a film in 4 to 10 s. Samsung has no server of its own yet.
+The LG server is ours, in Rust (`webos/server`), built for the TV: it asks another peer again for the piece the player waits on when the first one is slow, keeps only a window of the film on disk and drops what has played. On a 2020 LG (webOS 5) it starts in 10 to 25 s and jumps to the middle of a film in 4 to 10 s.
+
+On Samsung, select **On this TV** in Settings. The `.wgt` includes a Tizen JavaScript service (`tizen/service.js`) listening on `127.0.0.1:11470`. It uses `torrent-stream`, handles one torrent at a time and evicts old pieces to keep the cache around 32 MiB of RAM. Switching to the PC closes the torrent connections. The TV model and firmware must support Tizen Web Services.
 
 For the PC server the address comes filled in with the PC that built the app; if that PC's IP changes, just fix it. Best match takes the chosen server into account: with the TV's, sources that would need converting move down the list, and the learned internet speed is kept apart for each server.
 

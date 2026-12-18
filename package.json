@@ -39,6 +39,7 @@
         "less-loader": "12.3.2",
         "mini-css-extract-plugin": "2.10.2",
         "terser-webpack-plugin": "5.5.0",
+        "torrent-stream": "1.2.1",
         "ts-loader": "9.5.7",
         "typescript": "5.9.3",
         "webpack": "5.106.2",

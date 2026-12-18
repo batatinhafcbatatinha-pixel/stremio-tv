@@ -4,6 +4,7 @@ minimumReleaseAgeExclude:
 blockExoticSubdeps: false
 
 patchedDependencies:
+  'torrent-stream@1.2.1': patches/torrent-stream.patch
   '@stremio/stremio-video@0.3.0': patches/@stremio__stremio-video@0.3.0.patch
 
 allowBuilds:
