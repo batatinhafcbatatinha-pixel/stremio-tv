@@ -15,9 +15,11 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 
 const stream = { infoHash: '6a24e260ee9c435854793bed122fde3f44444193', fileIdx: 0 };
 const track = (id, lang, content) => ({ id, lang, label: lang, origin: 'Addon', content });
+const sample = { windows: [0, 30000, 60000].map(start => ({ start, speech: new Uint8Array([1]) })), durationMs: 6000000 };
 
-const Harness = ({ tracks, duration, onAdd }) => {
-    useAutoSubtitles({ stream, serverUrl: 'http://pc:11470/', companionUrl: 'http://pc:7861', duration, tracks, addTracks: onAdd, active: true });
+const Harness = ({ tracks, duration, onAdd, buffering, positionMs, preferredLanguage = 'por', secondaryLanguage = 'eng', requestedLanguage }) => {
+    useAutoSubtitles({ stream, serverUrl: 'http://pc:11470/', companionUrl: 'http://pc:7861', duration, tracks,
+        addTracks: onAdd, active: true, buffering, positionMs, preferredLanguage, secondaryLanguage, requestedLanguage });
     return null;
 };
 
@@ -50,15 +52,103 @@ describe('automatic subtitles', () => {
     });
     afterEach(() => jest.useRealTimers());
 
+    it('waits for a manual language when neither preference exists, then only evaluates that choice', async () => {
+        companionSpeech.mockResolvedValue(sample);
+        const props = { duration: 6000000, tracks: [track('a', 'fra', 'fr'), track('b', 'spa', 'es')],
+            onAdd: jest.fn() };
+        const root = await render(props);
+        await settle(600);
+        expect(companionSpeech).not.toHaveBeenCalled();
+        expect(evaluate).not.toHaveBeenCalled();
+        await act(async () => root.render(<Harness {...props} requestedLanguage="spa" />));
+        await settle(600);
+        expect(evaluate.mock.calls.map(([text]) => text)).toEqual(['es']);
+        await act(async () => root.unmount());
+    });
+
+    it('does not sync English implicitly and reuses speech when another language is requested', async () => {
+        companionSpeech.mockResolvedValue(sample);
+        evaluate.mockImplementation(text => ({ score: 1, content: text }));
+        const props = { duration: 6000000, secondaryLanguage: 'spa', onAdd: jest.fn(),
+            tracks: [track('a', 'eng', 'en'), track('b', 'spa', 'es')] };
+        const root = await render(props);
+        await settle(500);
+        expect(evaluate.mock.calls.map(([text]) => text)).toEqual(['es']);
+        await act(async () => root.render(<Harness {...props} requestedLanguage="eng" />));
+        await settle(500);
+        expect(evaluate.mock.calls.map(([text]) => text)).toEqual(['es', 'en']);
+        expect(companionSpeech).toHaveBeenCalledTimes(1);
+        await act(async () => root.unmount());
+    });
+
+    it('samples fresh dialogue only for the preferred language', async () => {
+        companionSpeech.mockResolvedValueOnce(sample).mockResolvedValue({ ...sample, later: true });
+        evaluate.mockImplementation((text, audio) => text === 'fr' || audio.later ? { content: text, score: 1 } : null);
+        const added = [];
+        const root = await render({ preferredLanguage: 'por', duration: 6000000,
+            tracks: [track('a', 'fra', 'fr'), track('b', 'pob', 'br')], onAdd: batch => added.push(...batch) });
+        await settle(500);
+        expect(added.filter(t => t.id.startsWith('AUTOSYNC_')).map(t => t.id)).toEqual([]);
+        await settle(31000);
+        expect(companionSpeech.mock.calls[1][0].positionMs).toBe(120000);
+        expect(added.filter(t => t.id.startsWith('AUTOSYNC_')).map(t => t.id)).toEqual(['AUTOSYNC_b']);
+        await act(async () => root.unmount());
+    });
+
+    it('waits for playback and samples at the latest playhead', async () => {
+        companionSpeech.mockResolvedValue(sample);
+        const props = { tracks: [track('a', 'pob', 'text')], duration: 6000000, onAdd: jest.fn() };
+        const root = await render({ ...props, buffering: true });
+        await settle(4000);
+        expect(companionSpeech).not.toHaveBeenCalled();
+        await act(async () => root.render(<Harness {...props} buffering={false} positionMs={321983} />));
+        await settle(3000);
+        expect(companionSpeech).toHaveBeenCalledWith(expect.objectContaining({ positionMs: 321983 }));
+        await act(async () => root.unmount());
+    });
+
+    it('backs off a rate-limited host while still checking mirrors', async () => {
+        const originalFetch = global.fetch;
+        companionSpeech.mockResolvedValue(sample);
+        global.fetch = jest.fn(async url => url.includes('mirror') ? { ok: true, text: async () => 'test' }
+            : { status: 429, headers: { get: () => '30' } });
+        const tracks = Array.from({ length: 8 }, (_, i) => ({ id: i, lang: 'pob',
+            url: 'https://primary.test/' + i, fallbackUrl: 'https://mirror.test/' + i }));
+        const root = await render({ tracks, duration: 6000000, onAdd: jest.fn() });
+        try {
+            await settle(500);
+            expect(global.fetch.mock.calls.filter(([url]) => url.includes('primary')).length).toBeLessThanOrEqual(3);
+            expect(evaluate).toHaveBeenCalledTimes(8);
+        } finally {
+            global.fetch = originalFetch;
+            await act(async () => root.unmount());
+        }
+    });
+
+    it('retries incomplete speech without losing pending subtitles', async () => {
+        const window = { start: 0, speech: new Uint8Array([1]) };
+        companionSpeech.mockResolvedValueOnce({ windows: [window] })
+            .mockResolvedValue({ windows: [window, { ...window, start: 30000 }, { ...window, start: 60000 }] });
+        evaluate.mockReturnValue({ score: 1, content: 'WEBVTT' });
+        const added = [];
+        const root = await render({ tracks: [track('a', 'pob', 'text')], duration: 6000000, onAdd: batch => added.push(...batch) });
+        await settle(400);
+        expect(evaluate).not.toHaveBeenCalled();
+        expect(added.map(t => t.id)).toEqual(['UNVERIFIED_a']);
+        await settle(30000);
+        expect(added.map(t => t.id)).toEqual(['UNVERIFIED_a', 'AUTOSYNC_a']);
+        await act(async () => root.unmount());
+    });
+
     it('shows every subtitle that fits, moved into place, and none that does not', async () => {
-        companionSpeech.mockResolvedValue({ windows: [{ start: 0, speech: new Uint8Array(10) }], durationMs: 6000000 });
+        companionSpeech.mockResolvedValue(sample);
         evaluate.mockImplementation((text) => (text.startsWith('good') ? { score: text.length, content: `WEBVTT ${text}` } : null));
         const added = [];
         const tracks = [track('a', 'pob', 'good one'), track('b', 'pob', 'bad'), track('c', 'pob', 'good longer'), track('d', 'por', 'good'), track('e', 'eng', 'good one')];
         const root = await render({ tracks, duration: 6000000, onAdd: (batch) => added.push(...batch) });
         await settle(400);
         const synced = added.filter((item) => item.id.startsWith('AUTOSYNC_'));
-        expect(synced.map((item) => item.id)).toEqual(['AUTOSYNC_c', 'AUTOSYNC_a', 'AUTOSYNC_e', 'AUTOSYNC_d']);
+        expect(synced.map((item) => item.id)).toEqual(['AUTOSYNC_c', 'AUTOSYNC_a']);
         expect(synced.every((item) => item.content.startsWith('WEBVTT'))).toBe(true);
         root.unmount();
     });
@@ -82,7 +172,7 @@ describe('automatic subtitles', () => {
     });
 
     it('shows them as they are at once, then the ones that fit', async () => {
-        companionSpeech.mockResolvedValue({ windows: [{ start: 0, speech: new Uint8Array(10) }], durationMs: 6000000 });
+        companionSpeech.mockResolvedValue(sample);
         evaluate.mockImplementation((text) => (text.startsWith('good') ? { score: 1, content: `WEBVTT ${text}` } : null));
         const added = [];
         const tracks = [track('a', 'pob', 'good'), track('b', 'eng', 'bad')];
@@ -109,7 +199,7 @@ describe('automatic subtitles', () => {
     });
 
     it('drops mirrors of one file and waits for the duration before deciding it is live', async () => {
-        companionSpeech.mockResolvedValue({ windows: [{ start: 0, speech: new Uint8Array(10) }], durationMs: 6000000 });
+        companionSpeech.mockResolvedValue(sample);
         evaluate.mockImplementation(() => ({ score: 1, content: 'WEBVTT same' }));
         const added = [];
         const tracks = [track('a', 'eng', 'x'), track('b', 'eng', 'y')];

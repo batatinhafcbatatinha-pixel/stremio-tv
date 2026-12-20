@@ -45,7 +45,8 @@ import XrayPanel from './xray/XrayPanel';
 import { isDubbedAudio } from './xray/useXray';
 import { companionServiceUrl } from '../common/companion';
 import { streamMediaUrl } from '../common/streamMediaUrl';
-import useAutoSubtitles, { UNVERIFIED_PREFIX } from './useAutoSubtitles';
+import useAutoSubtitles from './useAutoSubtitles';
+import { automaticSubtitle, languageRank, readSecondary } from './subtitlePriority';
 import useHumanSubtitles from './useHumanSubtitles';
 import useSubtitleGeneration from './useSubtitleGeneration';
 import BufferingStatus from './BufferingStatus';
@@ -249,6 +250,11 @@ const Player = ({ params }) => {
     // common/subtitleCache.js): shown and selected as soon as the video is
     // there; the same text lined up again later is not listed twice.
     const pickedSubtitles = useRef(false);
+    const subtitlePreference = settings.subtitlesLanguage;
+    const secondaryLanguage = useMemo(readSecondary, [params.videoId]);
+    const [requestedLanguage, requestLanguage] = useState(null);
+    const manualTrack = useRef(null);
+    const autoTrack = useRef(null);
     const cacheKey = subtitleCacheKey(params.videoId || params.id, subtitleStream);
     const cached = useRef({ key: null, track: null });
     if (cached.current.key !== cacheKey) cached.current = { key: cacheKey, track: cachedSubtitle(cacheKey) };
@@ -268,8 +274,6 @@ const Player = ({ params }) => {
         const id = `CACHED_${track.id}`;
         addedTracks.current.set(id, { ...track, id });
         video.addExtraSubtitlesTracks([{ ...track, id, exclusive: true, embedded: false }]);
-        pickedSubtitles.current = true;
-        video.setExtraSubtitlesTrack(id);
     }, [state.stream, cacheKey]);
     // A lined-up subtitle on screen is kept for next time.
     useEffect(() => {
@@ -279,6 +283,12 @@ const Player = ({ params }) => {
     }, [state.selectedExtraSubtitlesTrackId, cacheKey]);
     useLearnSpeed(subtitleStream, server && server.selected ? server.selected.transportUrl : null, profileOfModel(server).kind);
     const queueSubtitles = useAutoSubtitles({
+        positionMs: state.time,
+        buffering: state.buffering,
+        preferredLanguage: subtitlePreference,
+        secondaryLanguage,
+        requestedLanguage,
+        embeddedTracks: state.subtitlesTracks,
         stream: subtitleStream,
         serverUrl: server && server.selected ? server.selected.transportUrl : null,
         companionUrl: companionServiceUrl(server && server.selected ? server.selected.transportUrl : null),
@@ -303,44 +313,32 @@ const Player = ({ params }) => {
         });
     }, [state.stream, settings.subtitlesSize, settings.subtitlesOffset, settings.subtitlesTextColor, settings.subtitlesBackgroundColor, settings.subtitlesOutlineColor]);
 
-    // The account's subtitle language, chosen once per video (pickedSubtitles, above).
-    // An unchecked subtitle picked on its own gives way to a lined-up one of
-    // the same language when it comes, unless the viewer chose another.
-    const pickedUnverified = useRef(null);
+    // Follow the configured order as sources arrive. A manual selection
+    // may only be upgraded to a synchronized copy of that exact release.
     useEffect(() => {
-        const picked = pickedUnverified.current;
-        if (picked === null) return;
-        if (state.selectedExtraSubtitlesTrackId !== picked) {
-            if (state.selectedExtraSubtitlesTrackId !== null && state.selectedExtraSubtitlesTrackId !== undefined) pickedUnverified.current = null;
+        if (state.stream === null) {
+            autoTrack.current = null;
+            cacheShown.current = null;
             return;
         }
-        const wanted = titlePrefs(params.id).subtitles || settings.subtitlesLanguage;
-        const checked = bestTrack((state.extraSubtitlesTracks || []).filter((track) => !String(track.id).startsWith(UNVERIFIED_PREFIX)), wanted);
-        if (checked) {
-            pickedUnverified.current = null;
-            video.setExtraSubtitlesTrack(checked.id);
-        }
-    }, [state.extraSubtitlesTracks, state.selectedExtraSubtitlesTrackId]);
-    useEffect(() => {
-        if (pickedSubtitles.current || state.stream === null) return;
-        const remembered = titlePrefs(params.id).subtitles;
-        if (remembered === 'off') {
-            pickedSubtitles.current = true;
+        if (pickedSubtitles.current) {
+            const id = manualTrack.current;
+            if (id && id.startsWith('UNVERIFIED_')) {
+                const synced = 'AUTOSYNC_' + id.slice('UNVERIFIED_'.length);
+                if (state.extraSubtitlesTracks.some(track => track.id === synced)) {
+                    manualTrack.current = synced;
+                    video.setExtraSubtitlesTrack(synced);
+                }
+            }
             return;
         }
-        const wanted = remembered || settings.subtitlesLanguage;
-        if (!wanted) return;
-        const embedded = bestTrack(state.subtitlesTracks, wanted);
-        const extra = bestTrack(state.extraSubtitlesTracks, wanted);
-        if (embedded) {
-            pickedSubtitles.current = true;
-            video.setSubtitlesTrack(embedded.id);
-        } else if (extra) {
-            pickedSubtitles.current = true;
-            if (String(extra.id).startsWith(UNVERIFIED_PREFIX)) pickedUnverified.current = extra.id;
-            video.setExtraSubtitlesTrack(extra.id);
-        }
-    }, [state.stream, state.subtitlesTracks, state.extraSubtitlesTracks, settings.subtitlesLanguage]);
+        if (titlePrefs(params.id).subtitles === 'off') return;
+        const choice = automaticSubtitle(state.subtitlesTracks, state.extraSubtitlesTracks, subtitlePreference, secondaryLanguage);
+        if (!choice || autoTrack.current === choice.id) return;
+        autoTrack.current = choice.id;
+        if (choice.internal) video.setSubtitlesTrack(choice.id);
+        else video.setExtraSubtitlesTrack(choice.id);
+    }, [state.stream, state.subtitlesTracks, state.extraSubtitlesTracks, subtitlePreference, secondaryLanguage]);
 
     // Progress to the core (library, continue watching).
     const lastSync = useRef(0);
@@ -394,6 +392,7 @@ const Player = ({ params }) => {
         interfaceLanguage: settings.interfaceLanguage || null,
         addExtraSubtitlesTracks: video.addExtraSubtitlesTracks,
         onTrackSelected: (track) => {
+            manualTrack.current = null;
             pickedSubtitles.current = true;
             video.setExtraSubtitlesTrack(track.id);
         },
@@ -548,8 +547,8 @@ const Player = ({ params }) => {
     const serverUrl = server && server.selected ? server.selected.transportUrl : null;
     // Sheets of the whole video from the local service when it has them;
     // otherwise one frame at a time from the streaming server.
-    const sprites = useSpriteFrames(readyStream, serverUrl, state.duration);
-    const single = useSeekFrames(readyStream, serverUrl, sprites.available ? [] : [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead, background));
+    const sprites = useSpriteFrames(isTorrent ? null : readyStream, serverUrl, state.duration);
+    const single = useSeekFrames(readyStream, serverUrl, sprites.available || state.buffering ? [] : [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead, background));
     const frames = sprites.available ? sprites : single;
 
     const togglePaused = useCallback(() => {
@@ -695,14 +694,15 @@ const Player = ({ params }) => {
     openingLanguage.current = () => {
         const playing = subtitleTracks.find((track) => track.selected);
         if (playing) return playing.key;
-        const preferred = preferredLanguage(titlePrefs(params.id).subtitles || settings.subtitlesLanguage);
+        const preferred = preferredLanguage(subtitlePreference);
         return preferred && subtitleTracks.some((track) => track.key === preferred) ? preferred : null;
     };
     const subtitleGroups = subtitleLanguage === null ? [] : providerGroups(subtitleTracks, subtitleLanguage, portuguese);
     const languageHasSelection = subtitleGroups.some((group) => group.tracks.some((track) => track.selected));
     const subtitleOptions = subtitleLanguage === null ?
         [{ id: null, label: t('OFF'), selected: state.selectedSubtitlesTrackId === null && state.selectedExtraSubtitlesTrackId === null }]
-            .concat(languageRows(subtitleTracks, portuguese).map((row) => ({
+            .concat(languageRows(subtitleTracks, portuguese).sort((a, b) =>
+                languageRank({ lang: b.key }, subtitlePreference, secondaryLanguage) - languageRank({ lang: a.key }, subtitlePreference, secondaryLanguage)).map((row) => ({
                 id: `lang:${row.key}`, label: row.name, detail: t(row.count === 1 ? 'SUBTITLES_COUNT_ONE' : 'SUBTITLES_COUNT', { count: row.count }), selected: row.selected,
             })))
         : [{ id: 'languages', label: `‹  ${t('SUBTITLES_LANGUAGES')}` }].concat(...subtitleGroups.map((group, groupIndex) => [{ header: group.provider || t('SUBTITLES_OTHER_PROVIDER') }]
@@ -717,6 +717,7 @@ const Player = ({ params }) => {
     }, [subtitleLanguage]);
     const onSubtitle = (id) => {
         if (typeof id === 'string' && id.startsWith('lang:')) {
+            requestLanguage(id.slice(5));
             setSubtitleLanguage(id.slice(5));
             return;
         }
@@ -724,6 +725,9 @@ const Player = ({ params }) => {
             setSubtitleLanguage(null);
             return;
         }
+        manualTrack.current = id && id.startsWith('x:') ? id.slice(2) : null;
+        const chosen = subtitleTracks.find(track => track.id === id);
+        requestLanguage(chosen ? chosen.key : 'off');
         if (id === null) {
             video.setSubtitlesTrack(null);
             video.setExtraSubtitlesTrack(null);
@@ -816,7 +820,7 @@ const Player = ({ params }) => {
     // X-Ray: on pause with the controls up, who is on screen (faces, by the
     // companion service next to the streaming server).
     const xrayServer = server && server.selected ? server.selected.transportUrl : null;
-    const xrayActive = state.paused === true && visible && !scrubbing && menu === null && !video.error && stream !== false && !theaterActive;
+    const xrayActive = state.paused === true && !state.buffering && stripTime === null && visible && !scrubbing && menu === null && !video.error && stream !== false && !theaterActive;
     // Animation: the selected subtitle names the characters; a Portuguese
     // audio shows the Brazilian voices.
     const xraySubtitle = state.extraSubtitlesTracks.find((track) => track.id === state.selectedExtraSubtitlesTrackId);

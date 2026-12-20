@@ -6,6 +6,7 @@ import useModelState from '../core/useModelState';
 import { core } from '../core/core';
 import { readVideoWidth, saveVideoWidth, widthOptions, readPreparation, savePreparation } from '../common/videoWidth';
 import { readAutoFallback, saveAutoFallback } from '../common/sourceIntelligence/sourceQueue';
+import { readSecondary, saveSecondary } from '../player/subtitlePriority';
 import Picker from '../components/Picker';
 import SubtitlePreview from '../components/SubtitlePreview';
 import { detectCapabilities } from '../common/sourceIntelligence';
@@ -126,6 +127,7 @@ const Section = ({ id, title, children, autofocus }) => (
 const Settings = ({ active, ctx }) => {
     const [prepare, setPrepare] = useState(readPreparation);
     const [autoFallback, setAutoFallback] = useState(readAutoFallback);
+    const [secondary, setSecondary] = useState(readSecondary);
     const server = useModelState({ model: 'streaming_server' });
     const caps = useMemo(() => detectCapabilities(), []);
     const [picker, setPicker] = useState(null);
@@ -167,6 +169,9 @@ const Settings = ({ active, ctx }) => {
     const onPick = (value) => {
         if (picker.key === 'theme') {
             setTheme(value);
+        } else if (picker.key === 'secondarySubtitles') {
+            saveSecondary(value);
+            setSecondary(readSecondary());
         } else if (picker.key === 'videoWidth') {
             saveVideoWidth(value);
         } else if (picker.key === 'extension-install') {
@@ -278,6 +283,10 @@ const Settings = ({ active, ctx }) => {
                         <Row navKey={'seek-step'} label={t('SEEK_STEP')} value={labelOf(SEEK_STEPS, settings.seekTimeDuration)} onClick={choose('seekTimeDuration', t('SEEK_STEP'), SEEK_STEPS)} />
                         <Row navKey={'audio'} label={t('AUDIO_LANGUAGE')} value={labelOf(MEDIA_LANGUAGES, settings.audioLanguage)} onClick={choose('audioLanguage', t('AUDIO_LANGUAGE'), MEDIA_LANGUAGES)} />
                         <Row navKey={'subtitles'} label={t('SUBTITLES_LANGUAGE')} value={labelOf(subtitlesOptions, settings.subtitlesLanguage)} onClick={choose('subtitlesLanguage', t('SUBTITLES_LANGUAGE'), subtitlesOptions)} />
+                        <Row navKey={'secondarySubtitles'} label={t('SUBTITLES_SECOND_LANGUAGE')} value={labelOf(subtitlesOptions, secondary)} onClick={() => setPicker({
+                            key: 'secondarySubtitles', title: t('SUBTITLES_SECOND_LANGUAGE'), selected: secondary,
+                            options: subtitlesOptions.filter(option => !option.value || option.value !== settings.subtitlesLanguage),
+                        })} />
                         <Row navKey={'size'} label={t('SUBTITLES_SIZE')} value={`${settings.subtitlesSize}%`} onClick={choose('subtitlesSize', t('SUBTITLES_SIZE'), SUBTITLES_SIZES)} />
                         <Row navKey={'subtitlesOffset'} label={t('SUBTITLES_OFFSET')} value={`${settings.subtitlesOffset ?? 5}%`} onClick={choose('subtitlesOffset', t('SUBTITLES_OFFSET'), SUBTITLES_OFFSETS)} />
                         {[['subtitlesTextColor', 'SUBTITLES_TEXT_COLOR'], ['subtitlesBackgroundColor', 'SUBTITLES_BACKGROUND_COLOR'], ['subtitlesOutlineColor', 'SUBTITLES_OUTLINE_COLOR']].map(([key, label]) => {

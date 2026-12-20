@@ -3,8 +3,10 @@ const { streamMediaUrl } = require('../common/streamMediaUrl');
 const { sampleSpeech } = require('./subtitleSync/audioReference');
 const { companionSpeech } = require('./subtitleSync/companionSpeech');
 const { evaluate } = require('./subtitleSync/auto');
+const { DEFAULTS } = require('./subtitleSync/consensus');
 
 const { trackLanguage } = require('./subtitleMenu');
+const { languageRank } = require('./subtitlePriority');
 
 const language = (track) => trackLanguage(track);
 // Shown per language at most, best timing first; more is noise in the menu.
@@ -22,14 +24,20 @@ const FALLBACK_MS = 0;
 const FALLBACK_PER_LANGUAGE = 3;
 const UNVERIFIED_PREFIX = 'UNVERIFIED_';
 
-const readText = async (track, signal) => {
+const readText = async (track, signal, blocked) => {
     if (typeof track.content === 'string') return track.content;
     for (const url of [track.url, track.fallbackUrl]) {
         if (!url || signal.aborted) continue;
         try {
+            const origin = new URL(url, location.href).origin;
+            if (blocked.get(origin) > Date.now()) continue;
             const timeout = typeof AbortSignal !== 'undefined' && AbortSignal.any && AbortSignal.timeout;
             const requestSignal = timeout ? AbortSignal.any([signal, AbortSignal.timeout(8000)]) : signal;
             const response = await fetch(url, { signal: requestSignal });
+            if (response.status === 429) {
+                const seconds = Number(response.headers?.get('Retry-After')) || 60;
+                blocked.set(origin, Date.now() + Math.max(1, seconds) * 1000);
+            }
             if (response.ok) return await response.text();
         } catch {
             // A failed mirror should not exclude the remaining candidates.
@@ -43,7 +51,11 @@ const readText = async (track, signal) => {
 // nobody has to touch the delay. Live streams cannot be sampled and keep
 // one unverified subtitle per language. A language with nothing lined up
 // (no speech yet, or none of its subtitles fit) gets a few as they are.
-const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, streamTracks, addTracks, active, unverifiedLabel = 'unverified' }) => {
+const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, positionMs, buffering, preferredLanguage, secondaryLanguage,
+    requestedLanguage, embeddedTracks, tracks, streamTracks, addTracks, active, unverifiedLabel = 'unverified' }) => {
+    const playback = useRef({});
+    playback.current = { positionMs, buffering };
+    const torrent = Boolean(stream?.infoHash);
     const mediaUrl = streamMediaUrl(stream, serverUrl);
     const seconds = Number.isFinite(duration) && duration > 0 ? Math.round(duration / 1000) : 0;
     const durationRef = useRef(duration);
@@ -51,6 +63,8 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
     const add = useRef(addTracks);
     add.current = addTracks;
     const queue = useRef(() => undefined);
+    const selection = useRef({});
+    selection.current = { requestedLanguage, embeddedTracks };
     useEffect(() => {
         if (!active) return undefined;
         const controller = typeof AbortController === 'function' ? new AbortController() :
@@ -61,6 +75,21 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
         const contents = new Set();
         const shown = new Map(); // language -> subtitles published
         const attempts = new Map();
+        const blocked = new Map();
+        let selected = null;
+        const preferred = track => language(track) === selected;
+        const chooseLanguage = () => {
+            const { requestedLanguage: requested, embeddedTracks: embedded } = selection.current;
+            if (requested) return requested === 'off' ? null : requested;
+            const available = candidates.concat(embedded || []);
+            for (const rank of [2, 1]) {
+                const match = available.find(track => languageRank(track, preferredLanguage, secondaryLanguage) === rank);
+                if (match) return language(match);
+            }
+            return null;
+        };
+        const texts = new Map();
+        let nextPosition = 0;
         const pending = [];
         const candidates = [];
         const unverified = new Map(); // language -> unverified subtitles published
@@ -104,20 +133,27 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
         const run = async () => {
             if (running || signal.aborted) return;
             timer = null;
+            if (!pending.length) return;
+            if (canSample && torrent && playback.current.buffering) {
+                schedule(3000);
+                return;
+            }
             running = true;
             if (canSample && !sample) {
                 sampleTries += 1;
                 // Speech found by Subgen on the PC when it runs; else by the TV itself.
-                sample = await companionSpeech({ companionUrl, mediaUrl, durationMs: durationRef.current, signal });
-                if (sample === null && !signal.aborted) {
+                sample = await companionSpeech({ companionUrl, mediaUrl, durationMs: durationRef.current,
+                    positionMs: Math.max(nextPosition, playback.current.positionMs || 0), signal });
+                if (sample === null && !signal.aborted && (!torrent || !companionUrl || sampleTries === SAMPLE_RETRIES)) {
                     sample = await sampleSpeech({ mediaUrl, streamingServerUrl: serverUrl, durationMs: durationRef.current,
-                        signal, windowCount: 12, windowMs: 30000 })
+                        signal, windowCount: torrent ? 5 : 12, windowMs: 30000 })
                         .then(({ windows, durationMs }) => ({ windows, durationMs }))
                         .catch(() => null);
                 }
             }
             if (signal.aborted) return;
-            if (!live && !sample) {
+            if (!live && (!sample || sample.windows.length < DEFAULTS.minVotes)) {
+                sample = null;
                 // Keep them for another try; meanwhile they show as they are.
                 running = false;
                 if (canSample && sampleTries < SAMPLE_RETRIES) schedule(SAMPLE_RETRY_MS);
@@ -142,8 +178,10 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
                     attempts.set(lang, count + 1);
                 }
                 try {
-                    const text = await readText(track, signal);
-                    if (signal.aborted) return;
+                    const key = track.url || track.id;
+                    const text = texts.get(key) || await readText(track, signal, blocked);
+                    if (preferred(track) && text && texts.size < MAX_ATTEMPTS) texts.set(key, text);
+                    if (signal.aborted || !preferred(track)) return;
                     const result = text && evaluate(text, sample);
                     // Mirrors of one file end up identical once in place.
                     if (result && !contents.has(`${lang}\n${result.content}`)) {
@@ -175,6 +213,21 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
                     content, exclusive: true, embedded: false, label: (track.label || track.lang) + ' · sync' });
             });
             if (output.length) add.current(output);
+            // A match in another language doesn't help the viewer. Try the
+            // next stretch of dialogue without downloading all tracks again.
+            if (torrent && companionUrl && !live && selected && sampleTries < SAMPLE_RETRIES && !shown.has(selected)) {
+                const retry = candidates.filter(preferred);
+                if (retry.length) {
+                    nextPosition = Math.max(...sample.windows.map(w => w.start)) + 60000;
+                    if (nextPosition < durationRef.current) {
+                        sample = null;
+                        attempts.clear();
+                        pending.push(...retry);
+                        schedule(SAMPLE_RETRY_MS);
+                        return;
+                    }
+                }
+            }
             if (pending.length) schedule(350);
             // Everything checked: languages where nothing fit show a few as they are.
             else if (!live) openFallback();
@@ -185,10 +238,22 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
                 const key = track.url || track.id;
                 if (seen.has(key)) continue;
                 seen.add(key);
-                pending.push(track);
-                candidates.push({ ...track });
+                const candidate = { ...track };
+                candidates.push(candidate);
+                if (preferred(candidate)) pending.push(candidate);
             }
-            if (!sample) showUnverified();
+            const next = chooseLanguage();
+            if (next !== selected) {
+                selected = next;
+                pending.length = 0;
+                clearTimeout(timer);
+                timer = null;
+                if (selected && !shown.has(selected)) {
+                    attempts.delete(selected);
+                    pending.push(...candidates.filter(preferred));
+                }
+            }
+            showUnverified();
             // Without a duration yet (a torrent still starting) this may be a
             // film: the duration restarts the work verified; only a stream that
             // never gets one is treated as live.
@@ -200,12 +265,14 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, tracks, s
             controller.abort();
             queue.current = () => undefined;
         };
-    }, [active, mediaUrl, serverUrl, companionUrl, seconds, unverifiedLabel]);
+    }, [active, mediaUrl, serverUrl, companionUrl, seconds, unverifiedLabel, torrent, preferredLanguage, secondaryLanguage]);
 
     useEffect(() => {
         if (Array.isArray(streamTracks)) queue.current(streamTracks);
         if (Array.isArray(tracks)) queue.current(tracks);
-    }, [active, mediaUrl, serverUrl, seconds, tracks, streamTracks]);
+        queue.current([]);
+    }, [active, mediaUrl, serverUrl, companionUrl, seconds, tracks, streamTracks, unverifiedLabel, torrent,
+        preferredLanguage, secondaryLanguage, requestedLanguage, embeddedTracks]);
     return (batch) => queue.current(batch);
 };
 

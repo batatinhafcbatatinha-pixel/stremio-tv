@@ -36,8 +36,7 @@ const shrink = (blob) => {
     });
 };
 
-const fetchFrame = (url) => {
-    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+const fetchFrame = (url, controller) => {
     const timer = setTimeout(() => controller && controller.abort(), TIMEOUT);
     return fetch(url, controller ? { signal: controller.signal } : undefined)
         .then((response) => {
@@ -65,7 +64,7 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
     const [failed, setFailed] = useState(false);
     const [, setVersion] = useState(0);
     const cache = useRef(new Map());
-    const busy = useRef(new Set());
+    const busy = useRef(new Map());
     const failures = useRef(0);
     const wantedRef = useRef([]);
     wantedRef.current = wanted.filter((time) => typeof time === 'number').map(toBucket);
@@ -75,9 +74,14 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
         if (build === null || failed || busy.current.size >= PARALLEL) return;
         const bucket = wantedRef.current.find((value) => !cache.current.has(value) && !busy.current.has(value));
         if (bucket === undefined) return;
-        busy.current.add(bucket);
-        fetchFrame(build(Math.round((bucket + BUCKET_MS / 2) / 1000)))
+        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        busy.current.set(bucket, controller);
+        fetchFrame(build(Math.round((bucket + BUCKET_MS / 2) / 1000)), controller)
             .then((src) => {
+                if (controller && controller.signal.aborted) {
+                    URL.revokeObjectURL(src);
+                    return;
+                }
                 failures.current = 0;
                 cache.current.set(bucket, src);
                 while (cache.current.size > MAX_CACHE) {
@@ -87,6 +91,7 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
                 }
                 setVersion((value) => value + 1);
             }, () => {
+                if (!wantedRef.current.includes(bucket)) return;
                 failures.current += 1;
                 if (failures.current >= MAX_FAILURES) setFailed(true);
                 else cache.current.set(bucket, null); // do not ask for this one again
@@ -100,6 +105,11 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
 
     const key = wantedRef.current.join(',');
     useEffect(() => {
+        // Free slots for the new seek target. A discarded request isn't a
+        // failure of the streaming server.
+        busy.current.forEach((controller, bucket) => {
+            if (controller && !wantedRef.current.includes(bucket)) controller.abort();
+        });
         const timer = setTimeout(() => pump.current(), 120);
         return () => clearTimeout(timer);
     }, [key, build, failed]);
@@ -110,6 +120,8 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
     }, [build]);
 
     useEffect(() => () => {
+        wantedRef.current = [];
+        busy.current.forEach(controller => controller && controller.abort());
         cache.current.forEach((src) => src && URL.revokeObjectURL(src));
         cache.current.clear();
     }, []);

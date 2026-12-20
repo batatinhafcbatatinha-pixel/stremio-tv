@@ -5,7 +5,7 @@ settings:
   excludeLinksFromLockfile: false
 
 patchedDependencies:
-  '@stremio/stremio-video@0.3.0': 0ef9044b523a7f5b6a6edf72e0485179e673ac42b30dfa1cfe02772aee61ca3d
+  '@stremio/stremio-video@0.3.0': aa407d585d1814e38400990b948c9156f134e6ac74a322151898f477856768ee
   torrent-stream@1.2.1: 64d5c08578a7ad510f2de675dc8641e610631358d45ca72263ec9612f0ec8bd7
 
 importers:
@@ -23,7 +23,7 @@ importers:
         version: 5.18.0
       '@stremio/stremio-video':
         specifier: 0.3.0
-        version: 0.3.0(patch_hash=0ef9044b523a7f5b6a6edf72e0485179e673ac42b30dfa1cfe02772aee61ca3d)
+        version: 0.3.0(patch_hash=aa407d585d1814e38400990b948c9156f134e6ac74a322151898f477856768ee)
       buffer:
         specifier: 6.0.3
         version: 6.0.3
@@ -4984,7 +4984,7 @@ snapshots:
 
   '@stremio/stremio-icons@5.18.0': {}
 
-  '@stremio/stremio-video@0.3.0(patch_hash=0ef9044b523a7f5b6a6edf72e0485179e673ac42b30dfa1cfe02772aee61ca3d)':
+  '@stremio/stremio-video@0.3.0(patch_hash=aa407d585d1814e38400990b948c9156f134e6ac74a322151898f477856768ee)':
     dependencies:
       '@stremio/libass-wasm': https://github.com/Stremio/JavascriptSubtitlesOctopus/releases/download/v4.2.7/stremio-libass-wasm-4.2.7.tgz
       buffer: 6.0.3

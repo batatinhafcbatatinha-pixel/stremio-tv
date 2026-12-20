@@ -2,6 +2,7 @@
 // on LG, <video> elsewhere) and its state.
 import { useCallback, useEffect, useRef, useState } from 'react';
 import Video from '@stremio/stremio-video';
+import torrentRecovery from './torrentRecovery';
 
 const INITIAL = {
     stream: null,
@@ -24,6 +25,8 @@ const INITIAL = {
 
 const useVideo = () => {
     const video = useRef(null);
+    const recovery = useRef(null);
+    const retryTimer = useRef(null);
     const containerRef = useRef(null);
     const [state, setState] = useState(INITIAL);
     const [error, setError] = useState(null);
@@ -41,19 +44,36 @@ const useVideo = () => {
     useEffect(() => {
         const instance = new Video();
         video.current = instance;
-        const onPropChanged = (name, value) => setState((current) => (current[name] === value ? current : { ...current, [name]: value }));
+        const onPropChanged = (name, value) => {
+            if (name === 'time') recovery.current?.position(value);
+            setState((current) => (current[name] === value ? current : { ...current, [name]: value }));
+        };
         instance.on('propChanged', onPropChanged);
         instance.on('propValue', onPropChanged);
         // Only critical errors stop playback (a subtitle that failed to load does not).
         instance.on('error', (failure) => {
-            if (failure && failure.critical) setError(failure);
-            else console.warn('Video:', failure && failure.message);
+            if (!failure?.critical) {
+                console.warn('Video:', failure && failure.message);
+                return;
+            }
+            if (retryTimer.current !== null) return;
+            const args = recovery.current?.retry(failure);
+            if (!args) {
+                setError(failure);
+                return;
+            }
+            retryTimer.current = setTimeout(() => {
+                retryTimer.current = null;
+                dispatch({ type: 'command', commandName: 'load', commandArgs: args });
+            }, 3000);
         });
         instance.on('ended', () => setEnded(true));
         instance.on('implementationChanged', (manifest) => {
             manifest.props.forEach((propName) => instance.dispatch({ type: 'observeProp', propName }, { containerElement: containerRef.current }));
         });
         return () => {
+            clearTimeout(retryTimer.current);
+            recovery.current = null;
             try {
                 instance.destroy();
             } catch (failure) {
@@ -71,11 +91,19 @@ const useVideo = () => {
         error,
         ended,
         load: (args) => {
+            clearTimeout(retryTimer.current);
+            retryTimer.current = null;
+            recovery.current = torrentRecovery(args);
             setError(null);
             setEnded(false);
             command('load', args);
         },
-        unload: () => command('unload'),
+        unload: () => {
+            clearTimeout(retryTimer.current);
+            retryTimer.current = null;
+            recovery.current = null;
+            command('unload');
+        },
         addExtraSubtitlesTracks: (tracks) => command('addExtraSubtitlesTracks', { tracks }),
         setPaused: (paused) => setProp('paused', paused),
         setTime: (time) => setProp('time', time),

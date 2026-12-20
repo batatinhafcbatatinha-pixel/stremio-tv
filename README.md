@@ -54,7 +54,7 @@ The web fork's themes: Stremio's six, Cinema, AMOLED, Shinobi, Código and Vila 
 
 - A player for the remote: number keys jump to 0-90%, CH+/CH- and the track keys change episode or channel, and the colored keys open subtitles (red), audio (green) and details (blue). You can give the colored keys other functions in Settings › Remote.
 - Skip intro, recap and credits, detected by the local service or marked by hand.
-- Subtitles that stay in sync, subtitles made by people (the one made for your file comes first), AI subtitles from the local service, delay, language remembered per title and series, Brazilian Portuguese preferred (European Portuguese is respected).
+- In Settings, choose a subtitle language and an optional second language for this TV. Only the first available language in that order is checked for timing. If neither is available, analysis waits for you to choose a language in the subtitle menu. Opening another language there reuses the speech sample when possible. Unverified tracks remain available during analysis.
 - Sources with labels (quality, dubbed, size), Best match sorting (quality, seeders and whether the file keeps up with your connection) and a switch to the next source when one fails.
 - Optional: download a buffer before playing, and cap the resolution so the PC converts for TVs that can't keep up.
 - Recommended for you, based on what you watch, and Similar and More from the director under each title.

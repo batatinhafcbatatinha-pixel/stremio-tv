@@ -8,14 +8,14 @@ const expand = ({ start, bins, runs }) => {
     return { start, speech };
 };
 
-const companionSpeech = async ({ companionUrl, mediaUrl, durationMs, signal, timeoutMs = 180000 }) => {
+const companionSpeech = async ({ companionUrl, mediaUrl, durationMs, positionMs = 0, signal, timeoutMs = 180000 }) => {
     if (!companionUrl || !mediaUrl || !(durationMs > 0)) return null;
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
     const abort = () => controller && controller.abort();
     const timer = setTimeout(abort, timeoutMs);
     if (signal && signal.addEventListener) signal.addEventListener('abort', abort);
     try {
-        const query = `media=${encodeURIComponent(mediaUrl)}&duration_ms=${Math.round(durationMs)}`;
+        const query = `media=${encodeURIComponent(mediaUrl)}&duration_ms=${Math.round(durationMs)}&position_ms=${Math.round(positionMs || 0)}`;
         const response = await fetch(`${companionUrl}/speech?${query}`, controller ? { signal: controller.signal } : undefined);
         if (!response.ok) return null;
         const body = await response.json();
