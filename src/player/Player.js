@@ -32,7 +32,7 @@ import { offerAt } from './skipSegments';
 import Button from '../components/Button';
 import { go } from '../router';
 import { t, isPortuguese } from '../common/i18n';
-import { menuTracks, languageRows, providerGroups, languageName, preferredLanguage } from './subtitleMenu';
+import { menuTracks, languageRows, providerGroups, languageName, preferredLanguage, trackLanguage, UNKNOWN } from './subtitleMenu';
 import { platformName, videoPlatform } from '../common/platform';
 import useWatchParty from './party/useWatchParty';
 import { roomCode, validRoom, partyFromHash, hashWithParty, serverFromHash, takePendingParty, clearPendingParty } from './party/watchParty';
@@ -770,7 +770,22 @@ const Player = ({ params }) => {
         aiAction,
         { id: 'delay', label: t('SUBTITLES_DELAY'), value: formatDelay(delay), onClick: () => video.setSubtitlesDelay(0), onStep: (step) => video.setSubtitlesDelay(delay + step * 100) },
     ].filter(Boolean);
-    const audioOptions = state.audioTracks.map((track) => ({ id: track.id, label: track.label || track.lang, detail: track.lang, selected: track.id === state.selectedAudioTrackId }));
+    // TV players often give tracks with no label and no language (an
+    // untagged MKV on Tizen): name each by language, else "Áudio N",
+    // number repeats, and keep the file's own label as the detail.
+    const audioNames = state.audioTracks.map((track, index) => {
+        const raw = String(track.label || '').trim();
+        const key = trackLanguage({ lang: track.lang || raw, label: raw });
+        const isLanguage = key !== UNKNOWN && /^[a-z]{2,3}(?:-[a-z0-9]{2,4})?$/.test(key);
+        return { raw, name: isLanguage ? languageName(key, portuguese) : raw || `${t('AUDIO')} ${index + 1}` };
+    });
+    const audioOptions = state.audioTracks.map((track, index) => {
+        const { raw, name } = audioNames[index];
+        const same = audioNames.filter((item) => item.name === name);
+        const label = same.length > 1 && !raw ? `${name} ${same.indexOf(audioNames[index]) + 1}` : name;
+        const detail = raw && raw.toLowerCase() !== name.toLowerCase() ? raw : null;
+        return { id: track.id, label, detail, selected: track.id === state.selectedAudioTrackId };
+    });
     // Assistir juntos: start, join by code, invite, Sala de cinema, leave.
     const partyAvailable = watchParty.companionUrl !== null;
     const partyStatus = watchParty.status === 'on' ? t('PARTY_PEOPLE', { count: watchParty.members.length })
