@@ -62,3 +62,22 @@ test('reports failed launch and ignores callbacks after cancellation', () => {
     expect(launch).toHaveBeenCalledTimes(1);
     expect(requests).toHaveLength(0);
 });
+
+test('persists a bounded TV cache locally and restores it after a service restart', () => {
+    const { readTvCache, saveTvCache, DEFAULT_TV_CACHE } = require('../src/common/tizenServer');
+    window.localStorage.setItem('tv.cacheMiB', '4096');
+    expect(readTvCache()).toBe(DEFAULT_TV_CACHE);
+    saveTvCache(128);
+    expect(requests).toHaveLength(0);
+    saveTvCache(48);
+    expect(readTvCache()).toBe(48);
+    expect(requests[0]).toMatchObject({ method: 'POST', url: 'http://127.0.0.1:11470/tv-cache/48' });
+    const subscription = startTizenServer(jest.fn(), jest.fn());
+    launch.mock.calls[0][2]();
+    requests[1].status = 200;
+    requests[1].response = { values: { serverVersion: 'tv-tizen-0.3.0', tvCacheMiB: 16 } };
+    requests[1].onloadend();
+    expect(requests[2]).toMatchObject({ method: 'POST', url: 'http://127.0.0.1:11470/tv-cache/48' });
+    subscription.cancel();
+    window.localStorage.removeItem('tv.cacheMiB');
+});

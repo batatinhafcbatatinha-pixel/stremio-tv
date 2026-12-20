@@ -7,6 +7,7 @@ import { core } from '../core/core';
 import { readVideoWidth, saveVideoWidth, widthOptions, readPreparation, savePreparation } from '../common/videoWidth';
 import { readAutoFallback, saveAutoFallback } from '../common/sourceIntelligence/sourceQueue';
 import { readSecondary, saveSecondary } from '../player/subtitlePriority';
+import { TV_CACHE_CHOICES, DEFAULT_TV_CACHE, readTvCache, saveTvCache } from '../common/tizenServer';
 import Picker from '../components/Picker';
 import SubtitlePreview from '../components/SubtitlePreview';
 import { detectCapabilities } from '../common/sourceIntelligence';
@@ -127,6 +128,7 @@ const Section = ({ id, title, children, autofocus }) => (
 const Settings = ({ active, ctx }) => {
     const [prepare, setPrepare] = useState(readPreparation);
     const [autoFallback, setAutoFallback] = useState(readAutoFallback);
+    const [cacheMiB, setCacheMiB] = useState(readTvCache);
     const [secondary, setSecondary] = useState(readSecondary);
     const server = useModelState({ model: 'streaming_server' });
     const caps = useMemo(() => detectCapabilities(), []);
@@ -169,6 +171,9 @@ const Settings = ({ active, ctx }) => {
     const onPick = (value) => {
         if (picker.key === 'theme') {
             setTheme(value);
+        } else if (picker.key === 'tvCache') {
+            saveTvCache(value);
+            setCacheMiB(readTvCache());
         } else if (picker.key === 'secondarySubtitles') {
             saveSecondary(value);
             setSecondary(readSecondary());
@@ -331,6 +336,12 @@ const Settings = ({ active, ctx }) => {
                             value={`${serverState} · ${t('RELOAD')}`}
                             onClick={() => core.dispatch({ action: 'StreamingServer', args: { action: 'Reload' } })}
                         />
+                        {onTv && !!window.tizen && <Row navKey={'tvCache'} label={t('TV_CACHE')} value={cacheMiB + ' MiB'} onClick={() => setPicker({
+                            key: 'tvCache', title: t('TV_CACHE'), selected: cacheMiB,
+                            options: TV_CACHE_CHOICES.map((value) => ({
+                                value, label: value + ' MiB', detail: value === DEFAULT_TV_CACHE ? t('TV_CACHE_DEFAULT') : '',
+                            })),
+                        })} />}
                         <Row navKey={'server-address'} label={t('SERVER_PC_ADDRESS')} value={pcServerUrl() || t('CHANGE')} onClick={askPcAddress} />
                         <Row navKey={'server-about'} label={onTv ? t('SERVER_TV_DETAIL') : t('SERVER_PC_DETAIL')} value={''} dim={true} />
                         <Row navKey={'companion'} label={t('COMPANION')} value={companion || t('COMPANION_NONE')} onClick={() => setPrompt({ key: 'companion', title: t('COMPANION'), hint: t('COMPANION_HINT'), initial: companion || 'http://' })} />

@@ -1,4 +1,32 @@
 import { TV_SERVER_URL } from './serverAddress';
+import cache from '../../tizen/cache.json';
+
+export const TV_CACHE_CHOICES = cache.choices;
+export const DEFAULT_TV_CACHE = cache.defaultMiB;
+const cacheKey = 'tv.cacheMiB';
+
+export function readTvCache() {
+    try {
+        const value = Number(window.localStorage.getItem(cacheKey));
+        if (TV_CACHE_CHOICES.includes(value)) return value;
+    } catch (_) {
+        // Storage is unavailable on some devices.
+    }
+    return DEFAULT_TV_CACHE;
+}
+
+function applyCache(value) {
+    const request = new XMLHttpRequest();
+    request.open('POST', TV_SERVER_URL + 'tv-cache/' + value);
+    request.timeout = 3000;
+    request.send();
+}
+
+export function saveTvCache(value) {
+    if (!TV_CACHE_CHOICES.includes(value)) return;
+    window.localStorage.setItem(cacheKey, String(value));
+    applyCache(value);
+}
 
 // Launch success only means Tizen accepted the request. Wait for the actual
 // HTTP listener before asking the core to reload its streaming settings.
@@ -12,7 +40,7 @@ export function startTizenServer(publish, reload) {
     function failed(error) {
         if (cancelled) return;
         publish({ running: false, error: error && error.message || 'service' });
-        timer = setTimeout(launch, 30000);
+        timer = setTimeout(launch, 5000);
     }
 
     function probe() {
@@ -25,6 +53,8 @@ export function startTizenServer(publish, reload) {
             if (cancelled) return;
             const values = request.response && request.response.values;
             if (request.status === 200 && values && /^tv-tizen-/.test(values.serverVersion)) {
+                const budget = readTvCache();
+                if (values.tvCacheMiB && values.tvCacheMiB !== budget) applyCache(budget);
                 if (!running) {
                     running = true;
                     publish({ running, error: null });
@@ -35,7 +65,7 @@ export function startTizenServer(publish, reload) {
                 running = false;
                 publish({ running, error: null });
                 launch();
-            } else if (++attempts < 15) {
+            } else if (++attempts < 40) {
                 timer = setTimeout(probe, 500);
             } else failed();
         };

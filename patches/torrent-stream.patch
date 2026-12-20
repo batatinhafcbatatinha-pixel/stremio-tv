@@ -1,18 +1,19 @@
 diff --git a/index.js b/index.js
 --- a/index.js
 +++ b/index.js
-@@ -117,6 +117,10 @@
+@@ -117,6 +117,11 @@
    })
    var blocked = blocklist(opts.blocklist)
  
 +  discovery.on('error', function (err) {
-+    engine.emit('error', err)
++    // A tracker or DHT failure does not invalidate established peers.
++    engine.emit('warning', err)
 +  })
 +
    discovery.on('peer', function (addr) {
      if (blocked.contains(addr.split(':')[0])) {
        engine.emit('blocked-peer', addr)
-@@ -156,6 +160,14 @@
+@@ -156,6 +161,14 @@
        discovery.setTorrent(torrent)
      })
  
@@ -27,10 +28,67 @@ diff --git a/index.js b/index.js
      engine.files = torrent.files.map(function (file) {
        file = Object.create(file)
        var offsetPiece = (file.offset / torrent.pieceLength) | 0
+@@ -257,14 +270,11 @@
+
+       if (!min) return false
+
+-      for (i = 0; i < r.length; i++) {
+-        if (r[i] === min) r[i] = null
+-      }
+-
+-      for (i = 0; i < min.requests.length; i++) {
++      // Wire.cancel removes each request and invokes its original callback,
++      // which releases the exact reservation once, even at non-zero offsets.
++      for (i = min.requests.length - 1; i >= 0; i--) {
+         var req = min.requests[i]
+-        if (req.piece !== index) continue
+-        pieces[index].cancel((req.offset / piece.BLOCK_SIZE) | 0)
++        if (req.piece === index) min.cancel(index, req.offset, req.length)
+       }
+
+       engine.emit('hotswap', min, wire, index)
+@@ -338,11 +348,11 @@
+     }
+
+     var onvalidatewire = function (wire) {
+-      if (wire.requests.length) return
+-
+-      for (var i = engine.selection.length - 1; i >= 0; i--) {
++      if (wire.requests.length || !wire.peerPieces.length) return
++
++      for (var i = 0; i < engine.selection.length; i++) {
+         var next = engine.selection[i]
+-        for (var j = next.to; j >= next.from + next.offset; j--) {
++        for (var j = next.from + next.offset; j <= next.to; j++) {
+           if (!wire.peerPieces[j]) continue
+           if (onrequest(wire, j, false)) return
+         }
+@@ -388,7 +398,9 @@
+     }
+
+     var select = function (wire, hotswap) {
+-      if (wire.requests.length >= MAX_REQUESTS) return true
++      // Keep half a second in flight for proven peers, bounded at 256 KiB.
++      var limit = Math.max(MAX_REQUESTS, Math.min(16, Math.ceil(wire.downloadSpeed() / (2 * piece.BLOCK_LENGTH))))
++      if (wire.requests.length >= limit) return true
+
+       // Pulse, or flood (default)
+       if (swarm.downloaded > engine._flood && swarm.downloadSpeed() > engine._pulse) {
+@@ -401,8 +413,8 @@
+         var next = engine.selection[i]
+         for (var j = next.from + next.offset; j <= next.to; j++) {
+           if (!wire.peerPieces[j] || !rank(j)) continue
+-          while (wire.requests.length < MAX_REQUESTS && onrequest(wire, j, critical[j] || hotswap)) {}
+-          if (wire.requests.length < MAX_REQUESTS) continue
++          while (wire.requests.length < limit && onrequest(wire, j, critical[j] || hotswap)) {}
++          if (wire.requests.length < limit) continue
+           if (next.priority) shufflePriority(i)
+           return true
+         }
 @@ -590,6 +602,7 @@
- 
+
      ontorrent(parseTorrent(buf))
- 
+
 +    if (opts.memoryOnly) return
      mkdirp(path.dirname(torrentPath), function (err) {
        if (err) return engine.emit('error', err)

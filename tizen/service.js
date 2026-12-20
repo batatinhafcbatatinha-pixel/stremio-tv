@@ -11,14 +11,15 @@ if (!Buffer.alloc) {
 }
 const { openTorrent, streamFile } = require('./engine');
 
+const { choices, defaultMiB } = require('./cache.json');
 const settings = {
     baseUrl: 'http://127.0.0.1:11470',
     options: [],
     values: {
-        serverVersion: 'tv-tizen-0.1.0', appPath: 'memory', cacheRoot: 'memory', cacheSize: null,
+        serverVersion: 'tv-tizen-0.3.0', appPath: 'memory', cacheRoot: 'memory', cacheSize: null,
         remoteHttps: '', localAddonEnabled: false, transcodeProfile: null, allTranscodeProfiles: [],
-        proxyStreamsEnabled: false, btMaxConnections: 25, btHandshakeTimeout: 20000,
-        btRequestTimeout: 30000, btDownloadSpeedSoftLimit: 2621440, btDownloadSpeedHardLimit: 3670016,
+        proxyStreamsEnabled: false, btMaxConnections: 40, btHandshakeTimeout: 20000,
+        btRequestTimeout: 12000, btDownloadSpeedSoftLimit: 2621440, btDownloadSpeedHardLimit: 3670016,
         btMinPeersForStable: 5,
     },
 };
@@ -45,7 +46,7 @@ function reply(res, code, headers, body) {
     res.end(body);
 }
 
-function serve(req, res, file) {
+function serve(req, res, file, engine) {
     if (!file) return reply(res, 404);
     const size = file.length;
     let start = 0;
@@ -66,11 +67,12 @@ function serve(req, res, file) {
         'Content-Type': types[file.name.split('.').pop().toLowerCase()] || 'application/octet-stream',
     });
     if (req.method === 'HEAD' || !size) return res.end();
-    streamFile(file, start, end, res);
+    streamFile(file, start, end, res, engine);
 }
 
 function createServer(open = openTorrent) {
     let engine;
+    let cacheMiB = defaultMiB;
     let announced;
     let lastUse = Date.now();
     let lastProbe = lastUse;
@@ -93,7 +95,14 @@ function createServer(open = openTorrent) {
         const ok = () => json({ success: true });
         if (path === '/settings') {
             lastProbe = Date.now();
-            return req.method === 'POST' ? ok() : json(settings);
+            return req.method === 'POST' ? ok() : json({ ...settings, values: { ...settings.values, tvCacheMiB: cacheMiB } });
+        }
+        if (path === '/tv-cache') return json({ cacheMiB });
+        const budget = /^\/tv-cache\/([0-9]{2})$/.exec(path);
+        if (budget && choices.indexOf(Number(budget[1])) !== -1 && req.method === 'POST') {
+            cacheMiB = Number(budget[1]);
+            if (engine) engine.cacheMiB = cacheMiB;
+            return json({ cacheMiB });
         }
         if (path === '/network-info') return json({ availableInterfaces: [] });
         if (path === '/device-info') return json({ availableHardwareAccelerations: [] });
@@ -131,11 +140,12 @@ function createServer(open = openTorrent) {
         if (!engine || engine.infoHash !== hash) {
             reset();
             engine = open(hash, announced && announced.hash === hash ? announced.trackers : []);
+            engine.cacheMiB = cacheMiB;
             engine.on('error', function () { if (this === engine) reset(); });
         }
         if (clients.size >= 4) return reply(res, 503);
         const current = engine;
-        const ready = () => serve(req, res, current.files[Number(action)]);
+        const ready = () => serve(req, res, current.files[Number(action)], current);
         clients.add(res);
         const cleanup = () => {
             current.removeListener('ready', ready);

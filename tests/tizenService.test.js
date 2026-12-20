@@ -92,3 +92,75 @@ test('streams verified bytes from a local peer without a PC server or disk cache
         seed.destroy();
     }
 }, 15000);
+
+test('lookahead respects file offsets, HTTP ranges and cancellation', async () => {
+    const { PassThrough } = require('stream');
+    const { streamFile } = require('../tizen/engine');
+    const size = 1024 * 1024;
+    const reader = new PassThrough();
+    const output = new PassThrough();
+    const source = { offset: size / 2, createReadStream: jest.fn(() => reader) };
+    const torrent = { torrent: { pieceLength: size }, select: jest.fn(), deselect: jest.fn() };
+    streamFile(source, 0, 10 * size - 1, output, torrent);
+    expect(torrent.select).toHaveBeenCalledWith(9, 10, false, expect.any(Function));
+    output.emit('close');
+    expect(torrent.deselect).toHaveBeenCalledWith(...torrent.select.mock.calls[0]);
+    expect(reader.destroyed).toBe(true);
+});
+
+test('streams beyond the memory cache and seeks back through a real peer', async () => {
+    const torrentStream = require('torrent-stream');
+    const { openTorrent } = require('../tizen/engine');
+    const size = 256 * 1024;
+    const count = 160;
+    const bytes = (i) => Buffer.alloc(size, i);
+    const hashes = Array.from({ length: count }, (_, i) => require('crypto').createHash('sha1').update(bytes(i)).digest());
+    const metadata = Buffer.concat([
+        Buffer.from('d4:infod6:lengthi' + count * size + 'e4:name10:sample.mp412:piece lengthi' + size + 'e6:pieces' + count * 20 + ':'),
+        ...hashes, Buffer.from('ee'),
+    ]);
+    const seed = torrentStream(metadata, {
+        dht: false, tracker: false, memoryOnly: true,
+        storage: () => ({
+            get(i, opts, done) {
+                const offset = opts && opts.offset || 0;
+                process.nextTick(done, null, bytes(i).slice(offset, offset + (opts && opts.length || size)));
+            },
+            put() {}, close() {},
+        }),
+    });
+    seed.on('wire', (wire) => wire.on('interested', () => wire.unchoke()));
+    try {
+        await new Promise((resolve) => seed.listen(resolve));
+        open.mockImplementation((id) => {
+            const client = openTorrent(id, [], false);
+            client.connect('127.0.0.1:' + seed.port);
+            return client;
+        });
+        await fetch(url + 'tv-cache/32', { method: 'POST' });
+        const file = url + seed.infoHash + '/0';
+        const response = await fetch(file, { signal: AbortSignal.timeout(60000) });
+        const result = Buffer.from(await response.arrayBuffer());
+        expect(result.length).toBe(size * count);
+        for (let i = 0; i < count; i++) {
+            expect(result.subarray(i * size, (i + 1) * size).equals(bytes(i))).toBe(true);
+        }
+        const back = await fetch(file, { headers: { Range: 'bytes=262142-262145' }, signal: AbortSignal.timeout(10000) });
+        expect([...new Uint8Array(await back.arrayBuffer())]).toEqual([0, 0, 1, 1]);
+    } finally {
+        seed.destroy();
+    }
+}, 80000);
+
+test('only accepts bounded cache sizes and applies changes to the active torrent', async () => {
+    const change = (value) => fetch(url + 'tv-cache/' + value, { method: 'POST' });
+    await change(16);
+    await fetch(url + hash + '/0', { method: 'HEAD' });
+    expect(engine.cacheMiB).toBe(16);
+    expect((await change(1024)).status).toBe(404);
+    expect(engine.cacheMiB).toBe(16);
+    await change(64);
+    expect(engine.cacheMiB).toBe(64);
+    expect((await (await fetch(url + 'settings')).json()).values.tvCacheMiB).toBe(64);
+    expect(engine.destroy).not.toHaveBeenCalled();
+});

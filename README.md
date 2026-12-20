@@ -30,7 +30,7 @@ A torrent does not play by itself: a streaming server downloads the pieces from 
 
 The LG server is ours, in Rust (`webos/server`), built for the TV: it asks another peer again for the piece the player waits on when the first one is slow, keeps only a window of the film on disk and drops what has played. On a 2020 LG (webOS 5) it starts in 10 to 25 s and jumps to the middle of a film in 4 to 10 s.
 
-On Samsung, select **On this TV** in Settings. The `.wgt` includes a Tizen JavaScript service (`tizen/service.js`) listening on `127.0.0.1:11470`. It uses `torrent-stream`, handles one torrent at a time and evicts old pieces to keep the cache around 32 MiB of RAM. Switching to the PC closes the torrent connections. The TV model and firmware must support Tizen Web Services.
+On Samsung, select **On this TV** in Settings. The `.wgt` includes a Tizen JavaScript service (`tizen/service.js`) listening on `127.0.0.1:11470`. It uses `torrent-stream`, handles one torrent at a time and evicts old pieces to keep the cache around 48 MiB of RAM by default. Choose 16, 32, 48 or 64 MiB in **Settings › TV torrent cache in memory**. This preference is saved on the TV. Active pieces and in-flight data can use additional memory. Switching to the PC closes the torrent connections. The TV model and firmware must support Tizen Web Services.
 
 For the PC server the address comes filled in with the PC that built the app; if that PC's IP changes, just fix it. Best match takes the chosen server into account: with the TV's, sources that would need converting move down the list, and the learned internet speed is kept apart for each server.
 
