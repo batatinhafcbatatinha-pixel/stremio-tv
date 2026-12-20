@@ -8,6 +8,7 @@ import { readVideoWidth, saveVideoWidth, widthOptions, readPreparation, savePrep
 import { readAutoFallback, saveAutoFallback } from '../common/sourceIntelligence/sourceQueue';
 import { readSecondary, saveSecondary } from '../player/subtitlePriority';
 import { TV_CACHE_CHOICES, DEFAULT_TV_CACHE, readTvCache, saveTvCache } from '../common/tizenServer';
+import { LG_CACHE_MB, readLgCache, saveLgCache } from '../common/webosCache';
 import Picker from '../components/Picker';
 import SubtitlePreview from '../components/SubtitlePreview';
 import { detectCapabilities } from '../common/sourceIntelligence';
@@ -128,6 +129,7 @@ const Section = ({ id, title, children, autofocus }) => (
 const Settings = ({ active, ctx }) => {
     const [prepare, setPrepare] = useState(readPreparation);
     const [autoFallback, setAutoFallback] = useState(readAutoFallback);
+    const [lgCache, setLgCache] = useState(readLgCache);
     const [cacheMiB, setCacheMiB] = useState(readTvCache);
     const [secondary, setSecondary] = useState(readSecondary);
     const server = useModelState({ model: 'streaming_server' });
@@ -171,6 +173,9 @@ const Settings = ({ active, ctx }) => {
     const onPick = (value) => {
         if (picker.key === 'theme') {
             setTheme(value);
+        } else if (picker.key === 'lgCache') {
+            saveLgCache(value);
+            setLgCache(readLgCache());
         } else if (picker.key === 'tvCache') {
             saveTvCache(value);
             setCacheMiB(readTvCache());
@@ -336,6 +341,12 @@ const Settings = ({ active, ctx }) => {
                             value={`${serverState} · ${t('RELOAD')}`}
                             onClick={() => core.dispatch({ action: 'StreamingServer', args: { action: 'Reload' } })}
                         />
+                        {onTv && !window.tizen && !!window.PalmServiceBridge && <Row navKey={'lgCache'} label={t('LG_CACHE')} value={lgCache ? lgCache + ' MB' : t('LG_AUTO')} onClick={() => setPicker({
+                            key: 'lgCache', title: t('LG_CACHE'), selected: lgCache,
+                            options: LG_CACHE_MB.map((value) => ({
+                                value, label: value ? value + ' MB' : t('LG_AUTO'), detail: value ? '' : t('TV_CACHE_DEFAULT'),
+                            })),
+                        })} />}
                         {onTv && !!window.tizen && <Row navKey={'tvCache'} label={t('TV_CACHE')} value={cacheMiB + ' MiB'} onClick={() => setPicker({
                             key: 'tvCache', title: t('TV_CACHE'), selected: cacheMiB,
                             options: TV_CACHE_CHOICES.map((value) => ({

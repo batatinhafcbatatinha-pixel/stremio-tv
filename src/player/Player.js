@@ -43,6 +43,7 @@ import TextPrompt from '../components/TextPrompt';
 import useXray from './xray/useXray';
 import XrayPanel from './xray/XrayPanel';
 import { isDubbedAudio } from './xray/useXray';
+import { isTvServer, pcServerUrl } from '../common/serverAddress';
 import { companionServiceUrl } from '../common/companion';
 import { streamMediaUrl } from '../common/streamMediaUrl';
 import useAutoSubtitles from './useAutoSubtitles';
@@ -271,7 +272,7 @@ const Player = ({ params }) => {
         if (state.stream === null || !track || cacheShown.current === cacheKey) return;
         cacheShown.current = cacheKey;
         if (titlePrefs(params.id).subtitles === 'off') return;
-        const id = `CACHED_${track.id}`;
+        const id = `CACHED_${String(track.id).replace(/^(CACHED_)+/, '')}`;
         addedTracks.current.set(id, { ...track, id });
         video.addExtraSubtitlesTracks([{ ...track, id, exclusive: true, embedded: false }]);
     }, [state.stream, cacheKey]);
@@ -282,7 +283,10 @@ const Player = ({ params }) => {
         if (track && typeof track.content === 'string') saveSubtitle(cacheKey, track);
     }, [state.selectedExtraSubtitlesTrackId, cacheKey]);
     useLearnSpeed(subtitleStream, server && server.selected ? server.selected.transportUrl : null, profileOfModel(server).kind);
+    const [scrubbing, setScrubbing] = useState(false);
     const queueSubtitles = useAutoSubtitles({
+        cachedTrack: cached.current.track,
+        deferAudio: scrubbing || (state.paused && !requestedLanguage),
         positionMs: state.time,
         buffering: state.buffering,
         preferredLanguage: subtitlePreference,
@@ -483,7 +487,6 @@ const Player = ({ params }) => {
     // { origin, wasPlaying } while choosing a position.
     const scrubRef = useRef(null);
     const scrubDirection = useRef(1);
-    const [scrubbing, setScrubbing] = useState(false);
     const stripTime = scrubbing ? pendingTime : null;
     const startScrub = useCallback(() => {
         if (scrubRef.current !== null) return;
@@ -548,7 +551,11 @@ const Player = ({ params }) => {
     // Sheets of the whole video from the local service when it has them;
     // otherwise one frame at a time from the streaming server.
     const sprites = useSpriteFrames(isTorrent ? null : readyStream, serverUrl, state.duration);
-    const single = useSeekFrames(readyStream, serverUrl, sprites.available || state.buffering ? [] : [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead, background));
+    // The local TV engine has no ffmpeg. Only send torrent identifiers
+    // to the configured PC and leave it free for faces while paused.
+    const frameServer = isTorrent && isTvServer(serverUrl) ? pcServerUrl() : serverUrl;
+    const wanted = stripTime === null ? (state.paused ? [] : background) : [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead);
+    const single = useSeekFrames(readyStream, frameServer, sprites.available || state.buffering ? [] : wanted);
     const frames = sprites.available ? sprites : single;
 
     const togglePaused = useCallback(() => {

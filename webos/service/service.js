@@ -14,6 +14,17 @@ var BINARY = 'stremio-tv-server';
 
 var service = new Service(ID);
 var child = null;
+var cacheMB = 0;
+var restart = false;
+var setBudget = function (value) {
+    var next = [200, 500, 1000, 2000].indexOf(value) >= 0 ? value : 0;
+    if (cacheMB === next) return;
+    cacheMB = next;
+    if (child && !restart) {
+        restart = true;
+        child.kill('SIGTERM');
+    }
+};
 var log = [];
 var activity = null;
 var subscribers = 0;
@@ -77,6 +88,9 @@ var start = function () {
     var binary = executable();
     remember('starting ' + binary);
     var env = { PATH: process.env.PATH || '/usr/bin:/bin', TV_SERVER_LISTEN: '127.0.0.1:11470', TV_SERVER_EXIT_WITH_PARENT: '1' };
+    // The native server reads the budget at startup. Keep its free-space
+    // default on tmpfs, where a large disk override would consume TV RAM.
+    if (cacheMB && dataDir().indexOf('/tmp/') !== 0) env.TV_SERVER_CACHE_MB = String(cacheMB);
     child = childProcess.spawn(binary, [path.join(dataDir(), 'cache')], { env: env, stdio: ['ignore', 'ignore', 'pipe'] });
     child.stderr.on('data', function (data) {
         String(data).split('\n').filter(Boolean).forEach(remember);
@@ -87,6 +101,10 @@ var start = function () {
     child.on('exit', function (code, signal) {
         remember('exited: ' + (signal || code));
         child = null;
+        if (restart) {
+            restart = false;
+            try { start(); } catch (error) { remember(error.message); }
+        }
     });
 };
 
@@ -112,6 +130,7 @@ var status = function (lines) {
 // cancels it or closes.
 service.register('start', function (message) {
     try {
+        setBudget(message.payload && message.payload.cacheMB);
         start();
     } catch (error) {
         remember('error: ' + error.message);
@@ -128,16 +147,23 @@ service.register('start', function (message) {
     if (subscribers === 0) letGo();
 });
 
+service.register('cache', function (message) {
+    setBudget(message.payload && message.payload.cacheMB);
+    message.respond({ returnValue: true, cacheMB: cacheMB });
+});
+
 service.register('status', function (message) {
     message.respond(status(message.payload && message.payload.lines));
 });
 
 service.register('stop', function (message) {
+    restart = false;
     if (child) child.kill('SIGTERM');
     letGo();
     message.respond({ returnValue: true });
 });
 
 process.on('exit', function () {
+    restart = false;
     if (child) child.kill('SIGTERM');
 });

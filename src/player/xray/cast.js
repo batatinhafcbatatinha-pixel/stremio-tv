@@ -3,8 +3,8 @@
 // Wikidata for movies. Cinemeta only has the actors' names. Port of the web
 // fork's src/common/xray/cast.ts.
 
-// v2: casts kept before the 'mul' labels lack those actors.
-const CACHE_PREFIX = 'xray.cast2.';
+// v3: older entries may contain inaccessible Commons portraits.
+const CACHE_PREFIX = 'xray.cast3.';
 const CACHE_DAYS = 7;
 const MAX_CAST = 30;
 
@@ -121,8 +121,24 @@ const writeCache = (key, cast) => {
 
 const inFlight = new Map();
 
+// TV browsers may be denied by Wikidata. The companion can identify its
+// requests and fill missing portraits from TVmaze and Wikipedia.
+async function companionCast(base, imdbId, billing, dubbed) {
+    if (!base) return [];
+    try {
+        const rows = await getJson(base + '/xray/cast', {
+            method: 'POST',
+            headers: { 'content-type': 'application/json' },
+            body: JSON.stringify({ imdbId, billing: billing.slice(0, 12), dubbed }),
+        }, 0);
+        return Array.isArray(rows) ? rows.filter((row) => row && row.actor && row.photo) : [];
+    } catch (_) {
+        return [];
+    }
+}
+
 // `videoId` is the episode id ("tt0903747:1:3") or the movie's own id.
-export const loadCast = (type, imdbId, videoId, billing, dubbed = false) => {
+export const loadCast = (type, imdbId, videoId, billing, dubbed = false, companion = null) => {
     if (!/^tt\d+$/.test(imdbId || '')) return Promise.resolve([]);
     const parts = (videoId || '').split(':');
     const season = type === 'series' && parts.length === 3 ? Number(parts[1]) : null;
@@ -131,7 +147,16 @@ export const loadCast = (type, imdbId, videoId, billing, dubbed = false) => {
     const cached = readCache(key);
     if (cached) return Promise.resolve(cached);
     if (inFlight.has(key)) return inFlight.get(key);
-    const request = (type === 'series' ? seriesCast(imdbId, season, episode) : movieCast(imdbId, billing, dubbed))
+    const resolve = async () => {
+        if (type === 'series') {
+            const series = await seriesCast(imdbId, season, episode).catch(() => []);
+            if (series.some((member) => member.photo)) return series;
+        }
+        const actors = await companionCast(companion, imdbId, billing, dubbed);
+        if (actors.length) return actors;
+        return movieCast(imdbId, billing, dubbed);
+    };
+    const request = resolve()
         .then((cast) => {
             const trimmed = cast.slice(0, MAX_CAST);
             if (trimmed.length > 0) writeCache(key, trimmed);

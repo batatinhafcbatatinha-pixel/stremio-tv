@@ -17,9 +17,9 @@ const stream = { infoHash: '6a24e260ee9c435854793bed122fde3f44444193', fileIdx: 
 const track = (id, lang, content) => ({ id, lang, label: lang, origin: 'Addon', content });
 const sample = { windows: [0, 30000, 60000].map(start => ({ start, speech: new Uint8Array([1]) })), durationMs: 6000000 };
 
-const Harness = ({ tracks, duration, onAdd, buffering, positionMs, preferredLanguage = 'por', secondaryLanguage = 'eng', requestedLanguage }) => {
+const Harness = ({ tracks, duration, onAdd, buffering, deferAudio, cachedTrack, positionMs, preferredLanguage = 'por', secondaryLanguage = 'eng', requestedLanguage }) => {
     useAutoSubtitles({ stream, serverUrl: 'http://pc:11470/', companionUrl: 'http://pc:7861', duration, tracks,
-        addTracks: onAdd, active: true, buffering, positionMs, preferredLanguage, secondaryLanguage, requestedLanguage });
+        addTracks: onAdd, active: true, buffering, deferAudio, cachedTrack, positionMs, preferredLanguage, secondaryLanguage, requestedLanguage });
     return null;
 };
 
@@ -63,6 +63,31 @@ describe('automatic subtitles', () => {
         await act(async () => root.render(<Harness {...props} requestedLanguage="spa" />));
         await settle(600);
         expect(evaluate.mock.calls.map(([text]) => text)).toEqual(['es']);
+        await act(async () => root.unmount());
+    });
+
+    it('defers audio for previews and resumes once playback is ready', async () => {
+        companionSpeech.mockResolvedValue(sample);
+        const props = { duration: 6000000, tracks: [track('a', 'pob', 'br')], onAdd: jest.fn() };
+        const root = await render({ ...props, deferAudio: true });
+        await settle(1000);
+        expect(companionSpeech).not.toHaveBeenCalled();
+        await act(async () => root.render(<Harness {...props} />));
+        await settle(1000);
+        expect(companionSpeech).toHaveBeenCalledTimes(1);
+        await act(async () => root.unmount());
+    });
+
+    it('reuses a verified primary subtitle until another language is requested', async () => {
+        companionSpeech.mockResolvedValue(sample);
+        const props = { duration: 6000000, tracks: [track('a', 'pob', 'br'), track('b', 'eng', 'en')],
+            cachedTrack: track('CACHED_AUTOSYNC_a', 'pob', 'br'), onAdd: jest.fn() };
+        const root = await render(props);
+        await settle(600);
+        expect(companionSpeech).not.toHaveBeenCalled();
+        await act(async () => root.render(<Harness {...props} requestedLanguage="eng" />));
+        await settle(600);
+        expect(companionSpeech).toHaveBeenCalledTimes(1);
         await act(async () => root.unmount());
     });
 

@@ -1,7 +1,7 @@
 // X-Ray on pause: who is on screen. The TV cannot run a face model, so the
 // companion service (stremio-subgen, POST /xray/faces) looks at the paused
 // frame and compares the faces with the cast photos; the TV only draws the
-// result. Nothing is fetched for people who never pause.
+// result. Movie credits can be fetched before the first pause.
 // Animation has no faces to compare: as in the web fork, the characters
 // named in the last minutes of the subtitle, with who voices them (the
 // Brazilian dub's voices while the dub is playing).
@@ -38,7 +38,7 @@ const loadCues = (url) => {
 export const MAX_SCENE = 4;
 // The frame after a seek while paused, and no request for a pause that is
 // only a blink.
-const SETTLE_MS = 600;
+const SETTLE_MS = 300;
 const TIMEOUT_MS = 40000;
 
 const decodeEntities = (text) => String(text).replace(/&amp;/g, '&').replace(/&#39;|&apos;/g, '\'').replace(/&quot;/g, '"');
@@ -107,17 +107,27 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtit
         answers.current.clear();
     }, [imdbId, videoId, mediaUrl]);
 
+    // Warm only cast metadata after playback settles. Do not decode a
+    // video frame or run recognition until an actual pause.
+    useEffect(() => {
+        if (active || animation || !mediaUrl || !companionUrl || type !== 'movie' || cast !== null) return undefined;
+        const timer = setTimeout(() => {
+            loadCast(type, imdbId, videoId, billing, dubbed, companionUrl).catch(() => []);
+        }, 3500);
+        return () => clearTimeout(timer);
+    }, [active, animation, mediaUrl, companionUrl, type, imdbId, videoId, billing, dubbed, cast]);
+
     // The cast, the first time it is needed.
     useEffect(() => {
         if (!usable || cast !== null || (type !== 'series' && type !== 'movie')) return undefined;
         let cancelled = false;
-        loadCast(type, imdbId, videoId, billing).catch(() => []).then((loaded) => {
+        loadCast(type, imdbId, videoId, billing, dubbed, companionUrl).catch(() => []).then((loaded) => {
             if (!cancelled) setCast(loaded);
         });
         return () => {
             cancelled = true;
         };
-    }, [usable, cast, type, imdbId, videoId, billing]);
+    }, [usable, cast, type, imdbId, videoId, billing, dubbed, companionUrl]);
 
     // The faces of this frame (one answer per second of the video).
     const second = typeof timeMs === 'number' ? Math.floor(timeMs / 1000) : null;

@@ -8,7 +8,7 @@ Um app do Stremio feito só para TV (Samsung Tizen e LG webOS). É pensado para 
 
 ![X-Ray na TV: quem está na cena ao pausar](docs/img/xray-tv.jpg)
 
-Pausou, aparece quem está na tela, com foto e personagem. A TV não roda modelo de rosto: o [stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen/blob/main/README.pt-BR.md), no PC do servidor de streaming, pega aquele quadro, acha os rostos e compara com as fotos do elenco (TVmaze nas séries, Wikidata nos filmes). Só dá nome quando tem certeza. Em animação, onde não há rosto, mostra os personagens citados na legenda dos últimos minutos e quem dá a voz, com a dublagem brasileira quando o áudio é dublado. Nada roda enquanto o vídeo toca.
+Pausou, aparece quem está na tela, com foto e personagem. A TV não roda modelo de rosto: o [stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen/blob/main/README.pt-BR.md), no PC do servidor de streaming, pega aquele quadro, acha os rostos e compara com as fotos do elenco (TVmaze nas séries, Wikidata nos filmes). Só dá nome quando tem certeza. Em animação, onde não há rosto, mostra os personagens citados na legenda dos últimos minutos e quem dá a voz, com a dublagem brasileira quando o áudio é dublado. O app consulta o elenco durante a reprodução. O Subgen usa o identificador do título no Wikidata e pode procurar nomes no TVmaze e na Wikipédia. A análise de rostos só começa ao pausar.
 
 ## Assistir juntos
 
@@ -24,11 +24,13 @@ Torrent não toca sozinho: um servidor de streaming baixa os pedaços dos peers 
 | --- | --- | --- |
 | Onde roda | Dentro do app, na própria TV (LG webOS e Samsung Tizen) | No PC, pelo [stremio-painel](https://github.com/batatinhafcbatatinha-pixel/stremio-painel/blob/main/README.pt-BR.md) (Streaming) |
 | Precisa do PC ligado | Não | Sim |
-| Faixa de cenas, X-Ray | Não (sem ffmpeg) | Sim |
+| Faixa de cenas, X-Ray | Com o servidor do PC configurado e o Subgen para X-Ray | Sim, com Subgen para X-Ray |
 | Converte formatos que a TV não toca (DTS, HEVC 10 bits em TVs antigas) | Não | Sim |
 | Velocidade | Menor: processador e Wi-Fi da TV, cache limitado | Maior |
 
 O servidor da LG é nosso, em Rust (`webos/server`), feito para a TV: pede de novo, a outro peer, o pedaço que o player espera quando o primeiro demora, mantém só uma janela do filme no disco e apaga o que já passou. Numa LG de 2020 (webOS 5) começa em 10 a 25 s e pula para o meio do filme em 4 a 10 s.
+
+Na LG, em **Configurações** com o servidor da TV selecionado, escolha o cache automático ou um limite de 200, 500, 1000 ou 2000 MB. O automático usa 60% do espaço livre, entre 200 e 2000 MB. A mudança reinicia o servidor e limpa o cache temporário. Quando só há armazenamento em /tmp, o serviço conserva o modo automático para proteger a memória da TV.
 
 Na Samsung, escolha **Configurações › Onde baixar os torrents › Nesta TV**. O pacote `.wgt` inclui um serviço JavaScript do Tizen (`tizen/service.js`) que atende em `127.0.0.1:11470`. Ele usa `torrent-stream`, mantém um torrent ativo por vez e descarta pedaços antigos para manter o cache em torno de 48 MiB de RAM por padrão. Em **Configurações › Cache de torrents na memória da TV**, escolha 16, 32, 48 ou 64 MiB. A escolha fica salva na TV. Blocos em uso e dados em trânsito podem ocupar memória adicional. Ao mudar para **No PC**, o app encerra as conexões do torrent. O modelo e o firmware precisam permitir serviços web do Tizen.
 

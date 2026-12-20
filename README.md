@@ -8,7 +8,7 @@ A Stremio app made only for TVs (Samsung Tizen and LG webOS). It's built around 
 
 ![X-Ray on a TV: who is in the scene when you pause](docs/img/xray-tv.jpg)
 
-Pause and you see who is on screen, with photo and character. The TV doesn't run a face model itself: [stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen), on the PC with the streaming server, grabs that frame, finds the faces and compares them to the cast photos (TVmaze for series, Wikidata for films). It only names someone when it's sure. In animation, where there are no faces, it lists the characters mentioned in the recent subtitles and who voices them, with the Brazilian dub when the audio is dubbed. Nothing runs while the video plays.
+Pause and you see who is on screen, with photo and character. The TV doesn't run a face model itself: [stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen), on the PC with the streaming server, grabs that frame, finds the faces and compares them to the cast photos (TVmaze for series, Wikidata for films). It only names someone when it's sure. In animation, where there are no faces, it lists the characters mentioned in the recent subtitles and who voices them, with the Brazilian dub when the audio is dubbed. The app looks up movie credits during playback. Subgen sends the title ID to Wikidata and may look up actor names on TVmaze and Wikipedia. Face recognition starts only on pause.
 
 ## Watch party
 
@@ -24,11 +24,13 @@ A torrent does not play by itself: a streaming server downloads the pieces from 
 | --- | --- | --- |
 | Runs | Inside the app, on the TV itself (LG webOS and Samsung Tizen) | On the PC, from [stremio-painel](https://github.com/batatinhafcbatatinha-pixel/stremio-painel) (Streaming) |
 | Needs the PC on | No | Yes |
-| Scene strip, X-Ray | No (no ffmpeg) | Yes |
+| Scene strip, X-Ray | With a configured PC server and Subgen for X-Ray | Yes, with Subgen for X-Ray |
 | Converts formats the TV can't play (DTS, 10-bit HEVC on older TVs) | No | Yes |
 | Speed | Lower: the TV's CPU and Wi-Fi, limited cache | Higher |
 
 The LG server is ours, in Rust (`webos/server`), built for the TV: it asks another peer again for the piece the player waits on when the first one is slow, keeps only a window of the film on disk and drops what has played. On a 2020 LG (webOS 5) it starts in 10 to 25 s and jumps to the middle of a film in 4 to 10 s.
+
+On LG, select the TV server in **Settings** to choose automatic caching or a disk budget of 200, 500, 1000 or 2000 MB. Automatic uses 60% of free space, between 200 and 2000 MB. Changing the setting restarts the service and clears its temporary cache. The service keeps automatic mode on /tmp to protect TV memory.
 
 On Samsung, select **On this TV** in Settings. The `.wgt` includes a Tizen JavaScript service (`tizen/service.js`) listening on `127.0.0.1:11470`. It uses `torrent-stream`, handles one torrent at a time and evicts old pieces to keep the cache around 48 MiB of RAM by default. Choose 16, 32, 48 or 64 MiB in **Settings › TV torrent cache in memory**. This preference is saved on the TV. Active pieces and in-flight data can use additional memory. Switching to the PC closes the torrent connections. The TV model and firmware must support Tizen Web Services.
 

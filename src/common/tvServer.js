@@ -5,6 +5,7 @@
 // switching back and forth needs no typing. The Control Center fills it in
 // when it installs the app (PC_SERVER_URL), from the PC it runs on.
 import { useEffect } from 'react';
+import { readLgCache } from './webosCache';
 import { startTizenServer } from './tizenServer';
 import { core } from '../core/core';
 import { isTvServer } from './serverAddress';
@@ -43,6 +44,7 @@ const startTvServer = () => {
     let announced = false;
     subscription = window.webOS.service.request(SERVICE, {
         method: 'start',
+        parameters: { cacheMB: readLgCache() },
         subscribe: true,
         onSuccess: (result) => {
             publish({ running: result.running === true, error: null });

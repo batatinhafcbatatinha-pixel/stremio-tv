@@ -71,12 +71,17 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
 
     const pump = useRef(null);
     pump.current = () => {
-        if (build === null || failed || busy.current.size >= PARALLEL) return;
+        // Complete the target before starting speculative neighbours. A
+        // torrent seek can otherwise compete with speech for distant pieces.
+        const target = wantedRef.current[0];
+        const limit = stream?.infoHash && !cache.current.has(target) ? 1 : PARALLEL;
+        if (build === null || failed || busy.current.size >= limit) return;
         const bucket = wantedRef.current.find((value) => !cache.current.has(value) && !busy.current.has(value));
         if (bucket === undefined) return;
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
         busy.current.set(bucket, controller);
-        fetchFrame(build(Math.round((bucket + BUCKET_MS / 2) / 1000)), controller)
+        const url = build(Math.round((bucket + BUCKET_MS / 2) / 1000));
+        fetchFrame(stream?.infoHash ? url + '&preview=384' : url, controller)
             .then((src) => {
                 if (controller && controller.signal.aborted) {
                     URL.revokeObjectURL(src);
