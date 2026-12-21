@@ -70,6 +70,11 @@ function serve(req, res, file, engine) {
     streamFile(file, start, end, res, engine);
 }
 
+// A torrent nobody reads is kept this long: its peers, cache and metadata
+// make a reopen take seconds. At 3 min, a reopen after a short break started
+// cold (139.7 s on a weak swarm, round 3); the PC keeps it and took 3.4 s.
+const ENGINE_IDLE_MS = 10 * 60 * 1000;
+
 function createServer(open = openTorrent) {
     let engine;
     let cacheMiB = defaultMiB;
@@ -174,7 +179,7 @@ function createServer(open = openTorrent) {
     });
     const timer = setInterval(() => {
         if (clients.size) return;
-        if (engine && Date.now() - lastUse > 180000) reset();
+        if (engine && Date.now() - lastUse > ENGINE_IDLE_MS) reset();
         // Allow a quick switch back to TV, then free the Node process.
         if (!engine && Date.now() - lastProbe > 180000 && typeof tizen !== 'undefined') {
             tizen.application.getCurrentApplication().exit();
