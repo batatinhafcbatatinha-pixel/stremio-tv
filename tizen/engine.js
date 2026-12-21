@@ -83,8 +83,11 @@ function openTorrent(hash, trackers, discover = true) {
     // Samsung): 0 bytes went out in a whole session. The rechoke works (a
     // local leecher gets the pieces after 10 s), but the TV keeps only 48 MiB
     // and the swarms of big files are mostly seeders, so no peer wants them.
+    // connections: also counts the ones still dialing, and most addresses
+    // trackers and the DHT give are dead (3 s each). With 40, going through
+    // 400 of them took 40 s on Dune (round 5).
     const engine = torrentStream(known.get(hash) || 'magnet:?xt=urn:btih:' + hash, {
-        dht: discover, tracker: discover, connections: 40, timeout: 12000, uploads: false, verify: false, memoryOnly: true,
+        dht: discover, tracker: discover, connections: 100, timeout: 12000, uploads: false, verify: false, memoryOnly: true,
         trackers: trackers.concat(['udp://tracker.opentrackr.org:1337/announce', 'udp://tracker.torrent.eu.org:451/announce']),
         storage: (chunkLength) => ({
             chunkLength,

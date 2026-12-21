@@ -18,7 +18,7 @@ const settings = {
     values: {
         serverVersion: 'tv-tizen-0.3.0', appPath: 'memory', cacheRoot: 'memory', cacheSize: null,
         remoteHttps: '', localAddonEnabled: false, transcodeProfile: null, allTranscodeProfiles: [],
-        proxyStreamsEnabled: false, btMaxConnections: 40, btHandshakeTimeout: 20000,
+        proxyStreamsEnabled: false, btMaxConnections: 100, btHandshakeTimeout: 20000,
         btRequestTimeout: 12000, btDownloadSpeedSoftLimit: 2621440, btDownloadSpeedHardLimit: 3670016,
         btMinPeersForStable: 5,
     },
