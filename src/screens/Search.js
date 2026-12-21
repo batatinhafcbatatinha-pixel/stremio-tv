@@ -5,6 +5,7 @@ import classNames from 'classnames';
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
 import Row from '../components/Row';
+import { createStableLists } from '../common/stableLists';
 import Icon from '../components/Icon';
 import ItemMenu from '../components/ItemMenu';
 import { replace } from '../router';
@@ -19,6 +20,7 @@ const LOAD_AHEAD = 4;
 const TYPE_DELAY = 450;
 
 const fromCatalog = (item) => ({ ...item, poster: poster(item.poster) });
+const sameItem = (mapped, item) => mapped.id === item.id && mapped.name === item.name && mapped.poster === poster(item.poster);
 
 const Search = ({ active, query }) => {
     const text = typeof query.search === 'string' ? query.search : '';
@@ -66,15 +68,18 @@ const Search = ({ active, query }) => {
     useEffect(() => () => clearTimeout(timer.current), []);
 
     const catalogs = search?.catalogs ?? [];
+    // Rows already shown keep their items while other catalogs answer (see Home.js).
+    const stable = useMemo(() => createStableLists(fromCatalog, sameItem), []);
     const rows = useMemo(() => {
         const list = [];
         catalogs.forEach((catalog, index) => {
             const content = catalog.content;
             if (!content || content.type !== 'Ready' || content.content.length === 0) return;
             // Unique even for an addon installed twice (see Home.js).
-            list.push({ id: `search-${index}-${catalog.addon?.manifest?.id ?? ''}-${catalog.id}-${catalog.type}`, catalogIndex: index, title: `${catalog.name} · ${typeName(catalog.type)}`, items: content.content.map(fromCatalog) });
+            list.push({ id: `search-${index}-${catalog.addon?.manifest?.id ?? ''}-${catalog.id}-${catalog.type}`, catalogIndex: index, title: `${catalog.name} · ${typeName(catalog.type)}`, content: content.content });
         });
-        return list;
+        const items = stable(list.map((row) => [row.id, row.content]));
+        return list.map(({ content, ...row }, index) => ({ ...row, items: items[index] }));
     }, [catalogs]);
     const loading = catalogs.some((catalog) => catalog.content && catalog.content.type === 'Loading');
 
