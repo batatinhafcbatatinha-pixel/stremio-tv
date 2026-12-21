@@ -19,6 +19,7 @@ import { readItems, computeStats, formatHours } from '../common/watchStats';
 import { THEMES, currentTheme, setTheme, themeMotion, setThemeMotion, onThemeChange } from '../common/themes';
 import { isUrlTheme } from '../themes/themeSpec';
 import TextPrompt from '../components/TextPrompt';
+import Dialog from '../components/Dialog';
 import { companionServiceUrl } from '../common/companion';
 import { TV_SERVER_URL, isTvServer, normalizeServerUrl, pcServerUrl, savePcServerUrl, onTvServerState } from '../common/tvServer';
 import page from './Page.less';
@@ -151,6 +152,9 @@ const Settings = ({ active, ctx }) => {
     }), []);
     // Text asked for: { key, title, hint, initial } and its last error.
     const [prompt, setPrompt] = useState(null);
+    // Signing out takes an answer: one stray OK on the first row of the page
+    // used to drop the account.
+    const [askLogout, setAskLogout] = useState(false);
     const [promptError, setPromptError] = useState(null);
     const [promptBusy, setPromptBusy] = useState(false);
     const closePrompt = useCallback(() => {
@@ -271,7 +275,7 @@ const Settings = ({ active, ctx }) => {
                     <Section id={'settings-account'} title={t('ACCOUNT')} autofocus={true}>
                         {
                             user ?
-                                <Row navKey={'logout'} icon={'person'} label={user.email} value={t('SIGN_OUT')} onClick={() => core.dispatch({ action: 'Ctx', args: { action: 'Logout' } })} />
+                                <Row navKey={'logout'} icon={'person'} label={user.email} value={t('SIGN_OUT')} onClick={() => setAskLogout(true)} />
                                 :
                                 <Row navKey={'login'} icon={'person-outline'} label={t('GUEST')} value={t('SIGN_IN')} onClick={() => go('/intro')} />
                         }
@@ -368,6 +372,7 @@ const Settings = ({ active, ctx }) => {
                     </Section>
                 </div>
             </div>
+            <Dialog open={active && askLogout} title={t('SIGN_OUT_QUESTION')} confirm={t('SIGN_OUT')} cancel={t('CANCEL')} onConfirm={() => { setAskLogout(false); core.dispatch({ action: 'Ctx', args: { action: 'Logout' } }); }} onCancel={() => setAskLogout(false)} />
             <TextPrompt open={active && prompt !== null} title={prompt ? prompt.title : ''} hint={prompt ? prompt.hint : null} initial={prompt ? prompt.initial : ''} error={promptError} busy={promptBusy} onSubmit={onPromptSubmit} onCancel={closePrompt} />
             <Picker
                 open={active && picker !== null}

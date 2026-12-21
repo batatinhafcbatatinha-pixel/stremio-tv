@@ -376,6 +376,9 @@ const Birds = () => (
 
 const timeOfDay = (hour) => (hour >= 6 && hour < 16 ? 'day' : hour >= 16 && hour < 19 ? 'sunset' : 'night');
 
+// How long after the last key a TV scene moves again.
+const RESUME_AFTER_KEYS_MS = 900;
+
 // `animated` false: the same picture, standing still (an option on the TV).
 const LeafVillage = ({ className, tv, animated = true }) => {
     const rootRef = React.useRef(null);
@@ -423,6 +426,26 @@ const LeafVillage = ({ className, tv, animated = true }) => {
             if (frame) cancelAnimationFrame(frame);
         };
     }, [tv]);
+
+    // TVs, moving: the scene holds still while the remote is in use and
+    // picks up again a moment after the last key, so moving along the rows
+    // gets the frames (the moving scene took the Samsung Home to ~16 fps).
+    React.useEffect(() => {
+        if (!tv || !animated) return undefined;
+        const root = rootRef.current;
+        let timer = 0;
+        const onKey = () => {
+            root.classList.add(styles['paused']);
+            clearTimeout(timer);
+            timer = setTimeout(() => root.classList.remove(styles['paused']), RESUME_AFTER_KEYS_MS);
+        };
+        document.addEventListener('keydown', onKey, true);
+        return () => {
+            document.removeEventListener('keydown', onKey, true);
+            clearTimeout(timer);
+            root.classList.remove(styles['paused']);
+        };
+    }, [tv, animated]);
 
     // TVs: still unless the option is on. On an LG (webOS 23) the moving
     // scene dropped the Home to 10–23 fps and an arrow press took 0.5 s;

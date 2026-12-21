@@ -119,7 +119,15 @@ const App = () => {
     useEffect(() => {
         navigation.onBack(() => {
             const name = routeRef.current.name;
-            if (name === 'home') setAskExit(true);
+            if (name === 'home') {
+                // Deep in a row, Back first returns to its start; only from
+                // there does it ask to exit, as on the TV's own apps.
+                const focused = document.querySelector('[data-focused="true"]');
+                const row = focused && Number(focused.getAttribute('data-index')) > 0 ? focused.closest('[data-nav]') : null;
+                const first = row ? row.querySelector('[data-nav-item][data-index="0"]') : null;
+                if (first) navigation.focus(first);
+                else setAskExit(true);
+            }
             // A side bar screen goes back to Home, as in the official app.
             else if (MAIN_ROUTES.indexOf(name) !== -1) replace('/');
             else window.history.back();

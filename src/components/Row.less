@@ -25,3 +25,8 @@
     transition: transform var(--scroll-duration) ease-out;
     will-change: transform;
 }
+
+// Over a scene theme's picture the row title needs its own contrast.
+[data-theme-scene] .title {
+    text-shadow: 0 0.1rem 0.5rem rgba(0, 0, 0, 0.95), 0 0 1rem rgba(0, 0, 0, 0.7);
+}

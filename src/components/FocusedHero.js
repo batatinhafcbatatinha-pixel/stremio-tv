@@ -8,13 +8,15 @@ import { loadMetaPreview } from '../common/metaPreview';
 
 const FocusedHero = ({ store }) => {
     const item = useStore(store);
-    const [extra, setExtra] = useState(null);
+    // { id, meta }: kept with the title it belongs to, so the render right
+    // after focus moves does not lend the last title's artwork to the new one.
+    const [loaded, setLoaded] = useState(null);
+    const extra = loaded && item && loaded.id === item.id ? loaded.meta : null;
     useEffect(() => {
-        setExtra(null);
         if (!item || (item.description && item.background)) return undefined;
         let cancelled = false;
         loadMetaPreview(item.type, item.id).then((meta) => {
-            if (!cancelled && meta) setExtra(meta);
+            if (!cancelled && meta) setLoaded({ id: item.id, meta });
         });
         return () => {
             cancelled = true;

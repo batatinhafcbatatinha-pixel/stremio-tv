@@ -29,7 +29,12 @@ const Backdrop = ({ url }) => {
     const timer = useRef(null);
     useEffect(() => {
         clearTimeout(timer.current);
-        if (!url) return undefined;
+        // A title without artwork clears the last one instead of showing it
+        // under the new title's name.
+        if (!url) {
+            timer.current = setTimeout(() => setLayers([]), IMAGE_DELAY);
+            return () => clearTimeout(timer.current);
+        }
         timer.current = setTimeout(() => {
             setLayers((current) => {
                 if (current.some((layer) => layer.url === url)) return current;

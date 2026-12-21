@@ -116,6 +116,7 @@ const Search = ({ active, query }) => {
                             items={row.items}
                             near={index <= focusedRow + 3}
                             isDefault={false}
+                            enterAtStart={true}
                             onFocusItem={onFocusItem}
                             onOpen={setMenuItem}
                         />

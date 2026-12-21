@@ -13,7 +13,9 @@ const INITIAL = 12;
 const IMAGES_BEHIND = 2;
 const IMAGES_AHEAD = 10;
 
-const Row = ({ id, rowIndex, title, items, near, isDefault, onFocusItem, onOpen }) => {
+// enterAtStart: the row is entered on its first poster, not on the one in line
+// with where focus comes from (search results under a centred field).
+const Row = ({ id, rowIndex, title, items, near, isDefault, enterAtStart, onFocusItem, onOpen }) => {
     const ref = useRef(null);
     const [count, setCount] = useState(INITIAL);
     const [focus, setFocus] = useState(0);
@@ -43,9 +45,9 @@ const Row = ({ id, rowIndex, title, items, near, isDefault, onFocusItem, onOpen 
         <section ref={ref} className={styles.row} data-nav-anchor={''} data-nav={id} data-nav-throttle={'180'} data-nav-autofocus={isDefault ? '' : undefined}>
             <h2 className={styles.title}>{title}</h2>
             <div className={styles.viewport}>
-                <div className={styles.track} data-nav-scroll={'x'}>
+                <div className={styles.track} data-nav-scroll={'x'} data-nav-scroll-clamp={''}>
                     {items.slice(0, count).map((item, index) => (
-                        <Poster key={`${item.id}-${index}`} index={index} item={item} shape={shape} showImage={near && index >= focus - IMAGES_BEHIND && index <= focus + IMAGES_AHEAD} onClick={onClick} />
+                        <Poster key={`${item.id}-${index}`} index={index} item={item} shape={shape} showImage={near && index >= focus - IMAGES_BEHIND && index <= focus + IMAGES_AHEAD} isEntry={enterAtStart && index === 0} onClick={onClick} />
                     ))}
                 </div>
             </div>

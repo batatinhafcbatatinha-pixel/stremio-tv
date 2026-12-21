@@ -20,12 +20,13 @@ const PlainImage = ({ url, name }) => {
     return <img className={styles.image} src={url} alt={''} decoding={'async'} draggable={false} onError={() => setBroken(true)} />;
 };
 
-const Poster = ({ index, item, shape, showImage, onClick }) => (
+const Poster = ({ index, item, shape, showImage, isEntry, onClick }) => (
     <div
         className={classNames(styles.poster, styles[shape] ?? styles.poster_shape)}
         data-nav-item={''}
         data-nav-key={item.id}
         data-index={index}
+        data-nav-default={isEntry ? '' : undefined}
         onClick={onClick}
     >
         {
