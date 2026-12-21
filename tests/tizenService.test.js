@@ -34,6 +34,8 @@ test('accepts core settings, announces trackers, streams ranges and releases the
         method: 'POST', body: JSON.stringify({ peerSearch: { sources: ['tracker:udp://example.org:1234', 'dht:abc'] } }),
     });
     expect(await announce.json()).toEqual({ infoHash: hash });
+    // Peers and metadata are looked for before the player asks for bytes.
+    expect(open).toHaveBeenCalledWith(hash, ['udp://example.org:1234']);
     const file = url + hash + '/0';
     const head = await fetch(file, { method: 'HEAD' });
     expect(head.headers.get('content-length')).toBe('10');
@@ -117,6 +119,26 @@ test('lookahead respects file offsets, HTTP ranges and cancellation', async () =
     output.emit('close');
     expect(torrent.deselect).toHaveBeenCalledWith(...torrent.select.mock.calls[0]);
     expect(reader.destroyed).toBe(true);
+});
+
+test('asks for the Matroska cues piece once, with the first request', () => {
+    const { PassThrough } = require('stream');
+    const { streamFile } = require('../tizen/engine');
+    const size = 1024 * 1024;
+    const engine = { torrent: { pieceLength: size }, select: jest.fn(), deselect: jest.fn() };
+    const play = (file) => {
+        const output = new PassThrough();
+        streamFile({ ...file, createReadStream: () => new PassThrough() }, 0, 0, output, engine);
+        output.emit('close');
+    };
+    const mkv = { name: 'Film.MKV', offset: size / 2, length: 20 * size };
+    play(mkv);
+    play(mkv);
+    expect(engine.select.mock.calls).toEqual([[20, 20, false]]);
+    expect(engine.pinned).toEqual([0, 20]);
+    play({ name: 'film.mp4', offset: 0, length: 5 * size });
+    expect(engine.select).toHaveBeenCalledTimes(1);
+    expect(engine.pinned).toEqual([0, 4]);
 });
 
 test('cache keeps wanted pieces and the played file\'s ends while they fit', () => {

@@ -18,7 +18,14 @@ function keeps(engine, index) {
 
 function pinEnds(engine, file) {
     const size = engine.torrent.pieceLength;
-    engine.pinned = [Math.floor(file.offset / size), Math.floor((file.offset + Math.max(0, file.length - 1)) / size)];
+    const first = Math.floor(file.offset / size);
+    const last = Math.floor((file.offset + Math.max(0, file.length - 1)) / size);
+    if (engine.pinned && engine.pinned[0] === first && engine.pinned[1] === last) return;
+    engine.pinned = [first, last];
+    // Matroska keeps its cues (the seek index) at the end, read right after
+    // the header and before the seek to a resume point. Ask for that piece
+    // with the header, below the reader's priority, not one round later.
+    if (last > first && /\.(mkv|webm)$/i.test(file.name || '')) engine.select(last, last, false);
 }
 
 // Metadata of the last torrents opened. The engine is dropped after 3 idle

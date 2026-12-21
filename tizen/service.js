@@ -84,6 +84,16 @@ function createServer(open = openTorrent) {
         clients.clear();
         if (previous) previous.destroy();
     }
+    function use(hash) {
+        // Not dropped as idle between /create and the player's first request.
+        lastUse = Date.now();
+        if (engine && engine.infoHash === hash) return engine;
+        reset();
+        engine = open(hash, announced && announced.hash === hash ? announced.trackers : []);
+        engine.cacheMiB = cacheMiB;
+        engine.on('error', function () { if (this === engine) reset(); });
+        return engine;
+    }
     const server = http.createServer((req, res) => {
         const path = req.url.split('?')[0];
         res.setHeader('Access-Control-Allow-Origin', '*');
@@ -132,19 +142,16 @@ function createServer(open = openTorrent) {
                     .filter((s) => typeof s === 'string' && /^tracker:(udp|https?):\/\//.test(s))
                     .slice(0, 20).map((s) => s.slice(8));
                 announced = { hash, trackers };
+                // The player asks for the file only after this answer and
+                // its own setup: peers and metadata are looked for meanwhile.
+                use(hash);
                 json({ infoHash: hash });
             });
         }
         if (action === 'stats.json') return json(stats(engine && engine.infoHash === hash ? engine : null, index));
         if (index || action === 'create' || !/^(GET|HEAD)$/.test(req.method)) return reply(res, 404);
-        if (!engine || engine.infoHash !== hash) {
-            reset();
-            engine = open(hash, announced && announced.hash === hash ? announced.trackers : []);
-            engine.cacheMiB = cacheMiB;
-            engine.on('error', function () { if (this === engine) reset(); });
-        }
+        const current = use(hash);
         if (clients.size >= 4) return reply(res, 503);
-        const current = engine;
         const ready = () => serve(req, res, current.files[Number(action)], current);
         clients.add(res);
         const cleanup = () => {
