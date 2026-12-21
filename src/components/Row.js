@@ -16,7 +16,9 @@ const IMAGES_AHEAD = 10;
 
 // enterAtStart: the row is entered on its first poster, not on the one in line
 // with where focus comes from (search results under a centred field).
-const Row = ({ id, rowIndex, title, items, near, isDefault, enterAtStart, onFocusItem, onOpen }) => {
+// warm: the home's first row, whose first posters are fetched at the next
+// start before the core is up.
+const Row = ({ id, rowIndex, title, items, near, isDefault, enterAtStart, warm, onFocusItem, onOpen }) => {
     const ref = useRef(null);
     const [count, setCount] = useState(INITIAL);
     const [focus, setFocus] = useState(0);
@@ -49,7 +51,7 @@ const Row = ({ id, rowIndex, title, items, near, isDefault, enterAtStart, onFocu
             <div className={styles.viewport}>
                 <div className={styles.track} data-nav-scroll={'x'} data-nav-scroll-clamp={''}>
                     {items.slice(0, count).map((item, index) => (
-                        <Poster key={keys[index]} index={index} item={item} shape={shape} showImage={near && index >= focus - IMAGES_BEHIND && index <= focus + IMAGES_AHEAD} isEntry={enterAtStart && index === 0} onClick={onClick} />
+                        <Poster key={keys[index]} index={index} item={item} shape={shape} showImage={near && index >= focus - IMAGES_BEHIND && index <= focus + IMAGES_AHEAD} isEntry={enterAtStart && index === 0} warm={warm} onClick={onClick} />
                     ))}
                 </div>
             </div>

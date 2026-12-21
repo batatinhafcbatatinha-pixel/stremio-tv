@@ -7,8 +7,8 @@ import styles from './Poster.less';
 
 // The artwork scaled in a worker and shown in a canvas (see common/decoded.js);
 // a plain <img> where that is not available or failed.
-const Artwork = ({ url, name }) => {
-    const { canvas, shown, failed } = useWorkerImage(url);
+const Artwork = ({ url, name, rememberAt }) => {
+    const { canvas, shown, failed } = useWorkerImage(url, { rememberAt });
     if (failed) return <PlainImage url={url} name={name} />;
     return <canvas ref={canvas} className={classNames(styles.image, { [styles.loading]: !shown })} width={1} height={1} />;
 };
@@ -20,7 +20,9 @@ const PlainImage = ({ url, name }) => {
     return <img className={styles.image} src={url} alt={''} decoding={'async'} draggable={false} onError={() => setBroken(true)} />;
 };
 
-const Poster = ({ index, item, shape, showImage, isEntry, onClick }) => (
+// warm: one of the home's first posters, fetched at the next start before the
+// core is up (see warmImages in common/decoded.js).
+const Poster = ({ index, item, shape, showImage, isEntry, warm, onClick }) => (
     <div
         className={classNames(styles.poster, styles[shape] ?? styles.poster_shape)}
         data-nav-item={''}
@@ -32,7 +34,7 @@ const Poster = ({ index, item, shape, showImage, isEntry, onClick }) => (
         {
             showImage && item.poster ?
                 canUseWorkerImages ?
-                    <Artwork url={item.poster} name={item.name} />
+                    <Artwork url={item.poster} name={item.name} rememberAt={warm ? index : null} />
                     :
                     <PlainImage url={item.poster} name={item.name} />
                 :

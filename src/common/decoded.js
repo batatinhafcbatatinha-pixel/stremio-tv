@@ -99,8 +99,28 @@ const REQUEST_TIMEOUT_MS = 20000;
 
 // Resolves with { bitmap, release }: release() once the bitmap is drawn
 // (it goes back to the cache, or is closed when it was not kept).
+// Pictures asked for before anything shows them (warmImages): a canvas that
+// wants one meanwhile waits for it instead of asking a second time.
+const warming = new Map(); // key -> promise settled once it is in the cache (or failed)
+
 const requestBitmap = (url, width, height, anchorTop, priority) => {
     const key = `${url}|${width}x${height}|${anchorTop ? 't' : 'c'}`;
+    const pending = warming.get(key);
+    if (pending) {
+        let cancelled = false;
+        let inner = null;
+        return {
+            promise: pending.then(() => {
+                if (cancelled) throw new Error('cancelled');
+                inner = requestBitmap(url, width, height, anchorTop, priority);
+                return inner.promise;
+            }),
+            cancel: () => {
+                cancelled = true;
+                if (inner) inner.cancel();
+            },
+        };
+    }
     const cached = bitmaps.take(key);
     if (cached !== null) {
         return { promise: Promise.resolve({ bitmap: cached, release: () => bitmaps.release(key) }), cancel: () => undefined };
@@ -163,7 +183,57 @@ const isBlank = (element) => {
 // scale: drawn at that share of the box (the canvas is stretched back).
 // finish(context, width, height): runs once after the picture is drawn.
 // priority: asked of the worker before the others (the hero over posters).
-export const useWorkerImage = (url, { anchorTop = false, scale = 1, finish = null, priority = 0 } = {}) => {
+// The first posters of the home ("Continue watching"), remembered as drawn
+// and asked for at the next start while the core loads (~1.3 s to ~2.6 s on
+// the Samsung): their cards had images 1-1.5 s after their names (round 4).
+const WARM_KEY = 'tv.warmImages';
+const WARM_COUNT = 8;
+const remembered = [];
+let saveTimer = null;
+const rememberImage = (slot, entry) => {
+    if (slot < 0 || slot >= WARM_COUNT) return;
+    const previous = remembered[slot];
+    if (previous && previous.url === entry.url && previous.width === entry.width && previous.height === entry.height) return;
+    remembered[slot] = entry;
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+        try {
+            window.localStorage.setItem(WARM_KEY, JSON.stringify(remembered.filter(Boolean)));
+        } catch (error) {
+            // storage unavailable or full
+        }
+    }, 1000);
+};
+
+const isEntry = (entry) => entry && typeof entry.url === 'string' && /^https?:\/\//.test(entry.url) &&
+    Number.isInteger(entry.width) && Number.isInteger(entry.height) && entry.width > 0 && entry.height > 0 &&
+    entry.width <= 4096 && entry.height <= 4096;
+
+export const readWarmImages = (storage) => {
+    try {
+        const entries = JSON.parse(storage.getItem(WARM_KEY) || '[]');
+        return Array.isArray(entries) ? entries.filter(isEntry).slice(0, WARM_COUNT) : [];
+    } catch (error) {
+        return [];
+    }
+};
+
+// Fetches, decodes and keeps the remembered pictures before a canvas asks.
+export const warmImages = () => {
+    if (!canUseWorkerImages) return;
+    readWarmImages(window.localStorage).forEach(({ url, width, height, anchorTop }) => {
+        const key = `${url}|${width}x${height}|${anchorTop ? 't' : 'c'}`;
+        if (warming.has(key)) return;
+        const request = requestBitmap(url, width, height, !!anchorTop, 0);
+        const done = request.promise.then((result) => result.release(), () => null).then(() => {
+            warming.delete(key);
+        });
+        warming.set(key, done);
+    });
+};
+
+// rememberAt: this picture's place among the first of the home (warmImages).
+export const useWorkerImage = (url, { anchorTop = false, scale = 1, finish = null, priority = 0, rememberAt = null } = {}) => {
     const canvas = useRef(null);
     const [state, setState] = useState({ url: null, shown: false, failed: false });
     const [generation, setGeneration] = useState(0);
@@ -224,6 +294,7 @@ export const useWorkerImage = (url, { anchorTop = false, scale = 1, finish = nul
                     result.release();
                 }
                 if (finish) finish(context, width, height);
+                if (typeof rememberAt === 'number') rememberImage(rememberAt, { url, width, height, anchorTop });
                 drawn.current = true;
                 setState({ url, shown: true, failed: false });
             });

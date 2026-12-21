@@ -10,6 +10,7 @@ import { startCore, core } from './core/core';
 import navigation from './nav/navigation';
 import { platformName, registerKeys } from './common/platform';
 import { registerVoice } from './common/voice';
+import { warmImages } from './common/decoded';
 
 // Steps of the start, for the Web Inspector (performance.getEntriesByType
 // ('mark')): tv:worker (index.html), tv:script, tv:core, tv:render, tv:sync.
@@ -21,6 +22,8 @@ const mark = (name) => {
     }
 };
 mark('tv:script');
+// The home's first posters, fetched and decoded while the core starts.
+warmImages();
 
 applyTheme(savedTheme());
 

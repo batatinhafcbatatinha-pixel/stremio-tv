@@ -182,6 +182,7 @@ const Home = ({ active }) => {
                             items={row.items}
                             near={index >= focusedRow - 1 && index <= focusedRow + 2}
                             isDefault={index === 0}
+                            warm={index === 0}
                             onFocusItem={onFocusItem}
                             onOpen={setMenuItem}
                         />
