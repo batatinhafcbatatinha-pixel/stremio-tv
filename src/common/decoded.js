@@ -40,9 +40,29 @@ const waiting = new Map(); // id -> { resolve, reject }
 
 // Six at a time: the browser's connections per host, and the first row of a
 // grid (asked for first) is no longer decoded together with the next ones.
-const requests = createRequestQueue({ limit: 6, send: (message) => getWorker().postMessage(message) });
+// The deadline of a request starts when it is sent: counted from the queue,
+// a busy library page sent posters to the plain <img> fallback while the
+// worker was fine (round 3).
+const deadlines = new Map(); // id -> timer
+const clearDeadline = (id) => {
+    clearTimeout(deadlines.get(id));
+    deadlines.delete(id);
+};
+const expire = (id) => {
+    deadlines.delete(id);
+    requests.done(id);
+    const entry = waiting.get(id);
+    if (entry && waiting.delete(id)) entry.reject(new Error('timeout'));
+};
+const requests = createRequestQueue({
+    limit: 6,
+    send: (message) => {
+        deadlines.set(message.id, setTimeout(() => expire(message.id), REQUEST_TIMEOUT_MS));
+        getWorker().postMessage(message);
+    },
+});
 const draws = createDrawQueue({ perFrame: 3, schedule: (run) => requestAnimationFrame(run) });
-// ~90 posters (175x260 px, 180 KB each); a hero backdrop at 0.6x is ~1.7 MB.
+// ~90 posters (175x260 px, 180 KB each); a hero backdrop at 0.8x is ~3 MB.
 const bitmaps = createBitmapCache({ maxBytes: 16 * 1024 * 1024 });
 
 const getWorker = () => {
@@ -86,17 +106,12 @@ const requestBitmap = (url, width, height, anchorTop, priority) => {
         return { promise: Promise.resolve({ bitmap: cached, release: () => bitmaps.release(key) }), cancel: () => undefined };
     }
     const id = nextId++;
-    let timer = null;
     const promise = new Promise((resolve, reject) => {
         const settle = (callback) => (value) => {
-            clearTimeout(timer);
+            clearDeadline(id);
             callback(value);
         };
         waiting.set(id, { resolve: settle(resolve), reject: settle(reject) });
-        timer = setTimeout(() => {
-            requests.done(id);
-            if (waiting.delete(id)) reject(new Error('timeout'));
-        }, REQUEST_TIMEOUT_MS);
         requests.add(id, { id, url, width, height, anchorTop }, priority);
     }).then((bitmap) => (bitmaps.put(key, bitmap, width * height * 4) ?
         { bitmap, release: () => bitmaps.release(key) }
@@ -104,8 +119,9 @@ const requestBitmap = (url, width, height, anchorTop, priority) => {
         { bitmap, release: () => bitmap.close() }));
     return {
         promise,
+        // A sent request keeps its deadline: if the worker never answers,
+        // that still frees its turn.
         cancel: () => {
-            clearTimeout(timer);
             requests.cancel(id);
             waiting.delete(id);
         },
