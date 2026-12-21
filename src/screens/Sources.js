@@ -154,7 +154,12 @@ const Sources = ({ meta, videoId, groups }) => {
                     </div>
                     :
                     loading ?
-                        <div key={'loading'} className={styles.status}>{t('LOADING_SOURCES')}</div>
+                        // An area that holds the focus while sources load: with
+                        // none, it went to the similar titles below for ~0.3 s
+                        // (round 4) before the list took it.
+                        <div key={'loading'} data-nav={'sources-loading'} data-nav-autofocus={''}>
+                            <div className={styles.status} data-nav-item={''} data-nav-key={'loading'}>{t('LOADING_SOURCES')}</div>
+                        </div>
                         :
                         <div key={'empty'} className={styles.empty} data-nav={'sources-empty'} data-nav-autofocus={''}>
                             <div className={styles.status}>{t('NO_SOURCES')}</div>
