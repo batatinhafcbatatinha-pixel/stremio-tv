@@ -24,7 +24,7 @@
 <body>
     <div id="splash"><div></div></div>
     <div id="app"></div>
-    <!-- defer: runs after the deferred Samsung webapis.js (build-tizen.js), as before. -->
+    <!-- defer: the splash paints while the app is fetched and parsed. -->
     <script defer src="<%= htmlWebpackPlugin.files.js.find((file) => file.includes('main')) %>"></script>
 </body>
 </html>
