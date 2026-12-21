@@ -80,7 +80,7 @@ index 32f54ac..ebace45 100644
          'propValue',
          'propChanged',
 diff --git a/src/TizenVideo/TizenVideo.js b/src/TizenVideo/TizenVideo.js
-index b1d9746..4202fb3 100644
+index b1d9746..f4ccdd2 100644
 --- a/src/TizenVideo/TizenVideo.js
 +++ b/src/TizenVideo/TizenVideo.js
 @@ -115,6 +115,15 @@ function TizenVideo(options) {
@@ -108,7 +108,7 @@ index b1d9746..4202fb3 100644
      var tracksData = { audio: [], subs: [] };
  
      function retrieveExtendedTracks() {
-@@ -167,6 +178,9 @@ function TizenVideo(options) {
+@@ -167,13 +178,16 @@ function TizenVideo(options) {
                  if (resp) {
                      tracksData = resp;
                  }
@@ -118,7 +118,6 @@ index b1d9746..4202fb3 100644
                  if (((tracksData || {}).subs || []).length) {
                      onPropChanged('subtitlesTracks');
                  }
-@@ -173,7 +187,7 @@ function TizenVideo(options) {
                  if (((tracksData || {}).audio || []).length) {
                      onPropChanged('audioTracks');
                  }
@@ -135,6 +134,22 @@ index b1d9746..4202fb3 100644
  
                      if (stream !== commandArgs.stream) {
                          return;
+@@ -647,6 +662,15 @@ function TizenVideo(options) {
+                     AVPlay.open(stream.url);
+                     AVPlay.setDisplayRect(0, 0, window.innerWidth, window.innerHeight);
+                     AVPlay.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX');
++                    // Experiment, off unless the app passes it: the seconds
++                    // AVPlay holds before the first frame and after a stall.
++                    // Only settable between open and prepare.
++                    if (commandArgs.bufferSeconds > 0) {
++                        try {
++                            AVPlay.setBufferingParam('PLAYER_BUFFER_FOR_PLAY', 'PLAYER_BUFFER_SIZE_IN_SECOND', commandArgs.bufferSeconds);
++                            AVPlay.setBufferingParam('PLAYER_BUFFER_FOR_RESUME', 'PLAYER_BUFFER_SIZE_IN_SECOND', commandArgs.bufferSeconds + 2);
++                        } catch (_e) {}
++                    }
+                     AVPlay.seekTo(commandArgs.time !== null && isFinite(commandArgs.time) ? parseInt(commandArgs.time, 10) : 0);
+ 
+                     function onPrepareSuccess() {
 diff --git a/src/WebOsVideo/WebOsVideo.js b/src/WebOsVideo/WebOsVideo.js
 index d4999ae..7d97203 100644
 --- a/src/WebOsVideo/WebOsVideo.js

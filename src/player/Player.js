@@ -3,7 +3,7 @@
 // With the controls hidden, left/right seek at once and OK pauses; Back
 // hides the controls, then leaves.
 import PreparationNotice from '../common/PreparationNotice';
-import { playbackWidth, readPreparation } from '../common/videoWidth';
+import { playbackWidth, readPreparation, readBufferSeconds } from '../common/videoWidth';
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import classNames from 'classnames';
 import useModelState from '../core/useModelState';
@@ -230,6 +230,7 @@ const Player = ({ params }) => {
             time: resumeAt,
             maxWidth: playbackWidth(),
             prepareBeforePlay: readPreparation(),
+            bufferSeconds: readBufferSeconds(),
             onPreparation: setPreparation,
             forceTranscoding: false,
             maxAudioChannels: settings.surroundSound ? 32 : 2,

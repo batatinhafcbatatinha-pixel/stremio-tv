@@ -41,3 +41,14 @@ test('preparation is opt-in and persists independently of resolution', () => {
     savePreparation(false);
     expect(readPreparation()).toBe(false);
 });
+
+test('reads the AVPlay buffer experiment only when set to whole seconds', () => {
+    const { readBufferSeconds } = require('../src/common/videoWidth');
+    expect(readBufferSeconds()).toBeNull();
+    localStorage.setItem('player.bufferSeconds', '4');
+    expect(readBufferSeconds()).toBe(4);
+    localStorage.setItem('player.bufferSeconds', '0');
+    expect(readBufferSeconds()).toBeNull();
+    localStorage.setItem('player.bufferSeconds', '2.5');
+    expect(readBufferSeconds()).toBeNull();
+});

@@ -36,4 +36,14 @@ function readPreparation() {
 function savePreparation(enabled) {
     try { localStorage.setItem('player.prepareBeforePlay', enabled ? '1' : '0'); } catch (_) { /* unavailable */ }
 }
-module.exports = { readVideoWidth, saveVideoWidth, playbackWidth, widthOptions, readPreparation, savePreparation };
+// Experiment for the Samsung (AVPlay setBufferingParam), set by hand from the
+// Web Inspector: localStorage['player.bufferSeconds'] = '4'. Unset: AVPlay's own.
+function readBufferSeconds() {
+    try {
+        const value = Number(localStorage.getItem('player.bufferSeconds'));
+        return Number.isInteger(value) && value >= 1 && value <= 30 ? value : null;
+    } catch (_) {
+        return null;
+    }
+}
+module.exports = { readVideoWidth, saveVideoWidth, playbackWidth, widthOptions, readPreparation, savePreparation, readBufferSeconds };
