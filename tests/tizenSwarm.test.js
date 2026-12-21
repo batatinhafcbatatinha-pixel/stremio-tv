@@ -60,6 +60,17 @@ const read = (client, start, end) => new Promise((resolve, reject) => {
     stream.on('error', reject);
 });
 
+test('a read inside a piece ends with its blocks, not with the whole piece', async () => {
+    const start = PIECE + 20 * BLOCK + 100;
+    const end = PIECE + 30 * BLOCK + 7;
+    // The rest of the piece never comes.
+    const only = (i, offset) => (i === 1 && offset >= 20 * BLOCK && offset <= 30 * BLOCK ? 5 : null);
+    await join([seeder(only)], async (client) => {
+        expect((await read(client, start, end)).equals(content.subarray(start, end + 1))).toBe(true);
+        expect(client.bitfield.get(1)).toBeFalsy();
+    });
+}, 8000);
+
 test('bytes stay right across pieces read while they download', async () => {
     const jitter = (i, offset) => (offset / BLOCK * 7 + i) % 40;
     await join([seeder(jitter), seeder(jitter), seeder(jitter)], async (client) => {
