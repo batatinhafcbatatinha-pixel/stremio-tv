@@ -528,6 +528,14 @@ const Player = ({ params }) => {
         endScrub();
         if (scrub !== null && scrub.wasPlaying) video.setPaused(false);
     }, [endScrub]);
+    // 0-9: 0-90% of the video, going there by itself after AUTO_SEEK_MS as
+    // the hint says (it waited for OK before).
+    const jumpTo = useCallback((digit) => {
+        startScrub();
+        moveTo((digit / 10) * durationRef.current);
+        clearTimeout(seekTimer.current);
+        seekTimer.current = setTimeout(commitSeek, AUTO_SEEK_MS);
+    }, [startScrub, moveTo, commitSeek]);
     const seekBy = useCallback((direction) => {
         const now = Date.now();
         repeats.current = now - lastSeekKey.current < 400 ? repeats.current + 1 : 0;
@@ -596,7 +604,7 @@ const Player = ({ params }) => {
                 return true;
             }
             if (key.indexOf('digit') === 0 && durationRef.current > 0) {
-                moveTo((Number(key.slice(5)) / 10) * durationRef.current);
+                jumpTo(Number(key.slice(5)));
                 return true;
             }
             if (key === 'enter' || key === 'play' || key === 'playPause') {
@@ -641,8 +649,7 @@ const Player = ({ params }) => {
         }
         // 0-9: jump to 0-90% of the video.
         if (key.indexOf('digit') === 0 && durationRef.current > 0) {
-            startScrub();
-            moveTo((Number(key.slice(5)) / 10) * durationRef.current);
+            jumpTo(Number(key.slice(5)));
             show();
             navigation.focusArea('player-seek');
             return true;
