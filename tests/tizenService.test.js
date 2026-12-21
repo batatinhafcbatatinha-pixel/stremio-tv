@@ -108,6 +108,21 @@ test('lookahead respects file offsets, HTTP ranges and cancellation', async () =
     expect(reader.destroyed).toBe(true);
 });
 
+test('cache keeps wanted pieces and the played file\'s ends while they fit', () => {
+    const { keeps } = require('../tizen/engine');
+    const MiB = 1024 * 1024;
+    const engine = { selection: [{ from: 10, to: 12 }], pinned: [3, 900], torrent: { pieceLength: 4 * MiB }, cacheMiB: 48 };
+    expect(keeps(engine, 11)).toBe(true);
+    expect(keeps(engine, 3)).toBe(true);
+    expect(keeps(engine, 900)).toBe(true);
+    expect(keeps(engine, 4)).toBe(false);
+    // 2 x 16 MiB pieces would take most of a 48 MiB budget: the ends go too.
+    engine.torrent.pieceLength = 16 * MiB;
+    expect(keeps(engine, 3)).toBe(false);
+    expect(keeps(engine, 11)).toBe(true);
+    expect(keeps({ ...engine, pinned: undefined }, 3)).toBe(false);
+});
+
 test('streams beyond the memory cache and seeks back through a real peer', async () => {
     const torrentStream = require('torrent-stream');
     const { openTorrent } = require('../tizen/engine');

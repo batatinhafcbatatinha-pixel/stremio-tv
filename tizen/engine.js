@@ -4,6 +4,23 @@ const torrentStream = require('torrent-stream');
 const { defaultMiB } = require('./cache.json');
 const MiB = 1024 * 1024;
 
+// A piece the cache must not drop: one a reader or the lookahead still wants,
+// or an end of the file being played. The demuxer reads the container header
+// and index (MKV cues, a trailing MP4 moov) on every open and seek, so losing
+// them made a reopen wait for the swarm twice before the first frame. The
+// ends are kept only while both fit in a quarter of the budget.
+function keeps(engine, index) {
+    if (engine.selection.some((s) => index >= s.from && index <= s.to)) return true;
+    const ends = engine.pinned;
+    if (!ends || (index !== ends[0] && index !== ends[1])) return false;
+    return 2 * engine.torrent.pieceLength <= engine.cacheMiB * MiB / 4;
+}
+
+function pinEnds(engine, file) {
+    const size = engine.torrent.pieceLength;
+    engine.pinned = [Math.floor(file.offset / size), Math.floor((file.offset + Math.max(0, file.length - 1)) / size)];
+}
+
 function openTorrent(hash, trackers, discover = true) {
     const cache = new Map();
     let bytes = 0;
@@ -17,7 +34,7 @@ function openTorrent(hash, trackers, discover = true) {
                 bytes += data.length;
                 for (const [key, piece] of cache) {
                     if (bytes <= engine.cacheMiB * MiB) break;
-                    if (engine.selection.some((s) => key >= s.from && key <= s.to)) continue;
+                    if (keeps(engine, key)) continue;
                     engine.forget(key);
                     cache.delete(key);
                     bytes -= piece.length;
@@ -43,6 +60,7 @@ function openTorrent(hash, trackers, discover = true) {
 // A full-file selection would keep downloading even with a paused player.
 // Request successive windows, respecting HTTP backpressure between them.
 function streamFile(file, start, end, res, engine) {
+    pinEnds(engine, file);
     let reader;
     let closed = false;
     let cancelAhead;
@@ -83,4 +101,4 @@ function streamFile(file, start, end, res, engine) {
     next();
 }
 
-module.exports = { openTorrent, streamFile };
+module.exports = { openTorrent, streamFile, keeps };
