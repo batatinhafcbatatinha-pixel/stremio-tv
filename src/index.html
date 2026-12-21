@@ -4,6 +4,12 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Stremio TV</title>
+    <!-- The posters' hosts (Cinemeta's metahub, TMDB): DNS and TLS are done
+         while the core starts (~3 s on the Samsung), not when "Continue
+         watching" asks for its first posters. crossorigin: the image worker's
+         fetch() uses the anonymous CORS connections. -->
+    <link rel="preconnect" href="https://images.metahub.space" crossorigin>
+    <link rel="preconnect" href="https://image.tmdb.org" crossorigin>
     <script>
         // The core's worker starts loading now, in parallel with the app's
         // script (src/core/transport.js takes it). Before the stylesheet:
