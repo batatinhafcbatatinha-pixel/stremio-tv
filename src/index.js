@@ -11,9 +11,21 @@ import navigation from './nav/navigation';
 import { platformName, registerKeys } from './common/platform';
 import { registerVoice } from './common/voice';
 
+// Steps of the start, for the Web Inspector (performance.getEntriesByType
+// ('mark')): tv:worker (index.html), tv:script, tv:core, tv:render, tv:sync.
+const mark = (name) => {
+    try {
+        performance.mark(name);
+    } catch (error) {
+        // no User Timing
+    }
+};
+mark('tv:script');
+
 applyTheme(savedTheme());
 
 const sync = () => {
+    mark('tv:sync');
     ['PullAddonsFromAPI', 'PullUserFromAPI', 'SyncLibraryWithAPI'].forEach((action) => {
         core.dispatch({ action: 'Ctx', args: { action, ...(action === 'PullUserFromAPI' ? { args: {} } : {}) } });
     });
@@ -30,13 +42,20 @@ startCore({
     notificationTemplates: [],
 })
     .then(() => {
+        mark('tv:core');
         registerKeys();
         registerVoice();
         navigation.start();
-        sync();
         root.render(<App />);
         const splash = document.getElementById('splash');
         if (splash) splash.remove();
+        // The account sync (addons, user, library from the API) after the
+        // first frame: its state updates no longer land in the first render,
+        // and the screens' own Load requests go out first.
+        requestAnimationFrame(() => {
+            mark('tv:render');
+            setTimeout(sync, 0);
+        });
     })
     .catch((error) => {
         console.error('Core failed to start:', error);
