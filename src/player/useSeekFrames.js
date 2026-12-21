@@ -1,4 +1,4 @@
-// Loads seek strip frames two at a time (one for torrents), latest wanted
+// Loads seek strip frames two at a time (one for slow torrents), latest wanted
 // first, downscaled and cached. After a few failures in a row it stops trying.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { frameUrlFactory, toBucket, BUCKET_MS } from './seekFrames';
@@ -11,6 +11,10 @@ const TIMEOUT = 20000;
 // also makes the server fetch pieces far apart: two at once split the
 // swarm between them and timed out (2 of 7 on the PC), so one at a time.
 const PARALLEL = 2;
+// ...unless the torrent's frames come back fast (the server already has the
+// pieces): then two, so the five scenes fill while the arrows move (round 4:
+// 1-2 of 5 with a key every 1.5 s).
+const FAST_MS = 3000;
 // While a scene's own frame loads, a frame at most this far from it stands in:
 // under half the strip's gap (10 s at least), so two scenes never show one frame.
 const NEAR = 4500;
@@ -69,17 +73,19 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
     const cache = useRef(new Map());
     const busy = useRef(new Map());
     const failures = useRef(0);
+    const fast = useRef(false);
     const wantedRef = useRef([]);
     wantedRef.current = wanted.filter((time) => typeof time === 'number').map(toBucket);
 
     const pump = useRef(null);
     pump.current = () => {
-        const limit = stream?.infoHash ? 1 : PARALLEL;
+        const limit = stream?.infoHash && !fast.current ? 1 : PARALLEL;
         if (build === null || failed || busy.current.size >= limit) return;
         const bucket = wantedRef.current.find((value) => !cache.current.has(value) && !busy.current.has(value));
         if (bucket === undefined) return;
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
         busy.current.set(bucket, controller);
+        const started = Date.now();
         const url = build(Math.round((bucket + BUCKET_MS / 2) / 1000));
         fetchFrame(stream?.infoHash ? url + '&preview=384' : url, controller)
             .then((src) => {
@@ -88,6 +94,7 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
                     return;
                 }
                 failures.current = 0;
+                fast.current = Date.now() - started < FAST_MS;
                 cache.current.set(bucket, src);
                 while (cache.current.size > MAX_CACHE) {
                     const oldest = cache.current.keys().next().value;
@@ -97,6 +104,7 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
                 setVersion((value) => value + 1);
             }, () => {
                 if (!wantedRef.current.includes(bucket)) return;
+                fast.current = false;
                 failures.current += 1;
                 if (failures.current >= MAX_FAILURES) setFailed(true);
                 else cache.current.set(bucket, null); // do not ask for this one again
@@ -152,7 +160,8 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
     cache.current.forEach((src) => {
         if (src) any = true;
     });
-    return { available: build !== null && !failed && any, frameAt };
+    // possible: frames can still come (the player waits for the target's).
+    return { available: build !== null && !failed && any, possible: build !== null && !failed, frameAt };
 };
 
 export default useSeekFrames;

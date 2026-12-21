@@ -57,6 +57,12 @@ import styles from './Player.less';
 
 // The scene strip goes to the chosen point by itself after this long without a key.
 const AUTO_SEEK_MS = 2000;
+// ...but not before the target's scene has been on screen this long, when the
+// streaming server can cut frames: a torrent frame takes ~2 s, so the strip
+// never showed for a number key (round 4). At most AUTO_SEEK_CAP_MS.
+const FRAME_LOOK_MS = 1200;
+const AUTO_SEEK_CAP_MS = 8000;
+const AUTO_SEEK_POLL_MS = 250;
 // Sala de cinema (Xbox 360 party style): an option of the party, off
 // until chosen, as in the web; without it the party looks as before.
 const PARTY_THEATER_KEY = 'party.theater';
@@ -528,14 +534,31 @@ const Player = ({ params }) => {
         endScrub();
         if (scrub !== null && scrub.wasPlaying) video.setPaused(false);
     }, [endScrub]);
-    // 0-9: 0-90% of the video, going there by itself after AUTO_SEEK_MS as
-    // the hint says (it waited for OK before).
+    // { possible, frameAt } of the scene strip (set once frames are known below).
+    const framesRef = useRef({ possible: false, frameAt: () => null });
+    // With no key for a moment it goes there by itself, as the hint says:
+    // AUTO_SEEK_MS after the last key, once the target's scene was seen.
+    const armAutoSeek = useCallback(() => {
+        clearTimeout(seekTimer.current);
+        const keyAt = Date.now();
+        let shownAt = 0;
+        const check = () => {
+            const now = Date.now();
+            const frames = framesRef.current;
+            if (!shownAt && frames.possible && frames.frameAt(pendingRef.current)) shownAt = now;
+            const waited = now - keyAt;
+            const seen = !frames.possible || (shownAt && now - shownAt >= FRAME_LOOK_MS);
+            if (waited >= AUTO_SEEK_CAP_MS || (waited >= AUTO_SEEK_MS && seen)) commitSeek();
+            else seekTimer.current = setTimeout(check, AUTO_SEEK_POLL_MS);
+        };
+        seekTimer.current = setTimeout(check, AUTO_SEEK_POLL_MS);
+    }, [commitSeek]);
+    // 0-9: 0-90% of the video (it waited for OK before).
     const jumpTo = useCallback((digit) => {
         startScrub();
         moveTo((digit / 10) * durationRef.current);
-        clearTimeout(seekTimer.current);
-        seekTimer.current = setTimeout(commitSeek, AUTO_SEEK_MS);
-    }, [startScrub, moveTo, commitSeek]);
+        armAutoSeek();
+    }, [startScrub, moveTo, armAutoSeek]);
     const seekBy = useCallback((direction) => {
         const now = Date.now();
         repeats.current = now - lastSeekKey.current < 400 ? repeats.current + 1 : 0;
@@ -543,10 +566,8 @@ const Player = ({ params }) => {
         scrubDirection.current = direction;
         startScrub();
         moveTo((pendingRef.current ?? timeRef.current ?? 0) + direction * seekStep(repeats.current, seekBase));
-        // As the hint says: with no key for a moment it goes there by itself.
-        clearTimeout(seekTimer.current);
-        seekTimer.current = setTimeout(commitSeek, AUTO_SEEK_MS);
-    }, [startScrub, moveTo, seekBase, commitSeek]);
+        armAutoSeek();
+    }, [startScrub, moveTo, seekBase, armAutoSeek]);
     useEffect(() => () => clearTimeout(seekTimer.current), []);
 
     // Scene strip while choosing (when the streaming server can cut frames):
@@ -578,6 +599,7 @@ const Player = ({ params }) => {
     const wanted = stripTime === null ? (state.paused ? [] : background) : [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead);
     const single = useSeekFrames(readyStream, frameServer, sprites.available || state.buffering ? [] : wanted);
     const frames = sprites.available ? sprites : single;
+    framesRef.current = { possible: sprites.available || single.possible, frameAt: frames.frameAt };
 
     const togglePaused = useCallback(() => {
         if (typeof pausedRef.current === 'boolean') video.setPaused(!pausedRef.current);
