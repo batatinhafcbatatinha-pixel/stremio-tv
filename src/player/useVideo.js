@@ -23,6 +23,25 @@ const INITIAL = {
     videoParams: null,
 };
 
+// Peers the streaming server has for a torrent (0 when it cannot tell): a
+// failed load is tried again longer while the swarm is still there.
+const PEERS_TIMEOUT_MS = 2000;
+export const serverPeers = (args) => {
+    const base = typeof args?.streamingServerURL === 'string' ? args.streamingServerURL : null;
+    const hash = args?.stream?.infoHash;
+    if (!base || !hash || typeof fetch !== 'function') return Promise.resolve(0);
+    const controller = typeof AbortController === 'function' ? new AbortController() : null;
+    const timer = setTimeout(() => controller && controller.abort(), PEERS_TIMEOUT_MS);
+    return fetch(`${base.replace(/\/?$/, '/')}${hash}/stats.json`, controller ? { signal: controller.signal } : undefined)
+        .then((response) => (response.ok ? response.json() : null))
+        .then((stats) => (stats && Number.isFinite(stats.peers) ? stats.peers : 0))
+        .catch(() => 0)
+        .then((peers) => {
+            clearTimeout(timer);
+            return peers;
+        });
+};
+
 const useVideo = () => {
     const video = useRef(null);
     const recovery = useRef(null);
@@ -57,15 +76,26 @@ const useVideo = () => {
                 return;
             }
             if (retryTimer.current !== null) return;
-            const args = recovery.current?.retry(failure);
-            if (!args) {
+            const session = recovery.current;
+            if (!session || !session.eligible(failure)) {
                 setError(failure);
                 return;
             }
-            retryTimer.current = setTimeout(() => {
-                retryTimer.current = null;
-                dispatch({ type: 'command', commandName: 'load', commandArgs: args });
-            }, 3000);
+            // Holds the slot while the server is asked (no second retry).
+            retryTimer.current = -1;
+            serverPeers(session.args).then((peers) => {
+                if (recovery.current !== session) return;
+                const args = session.retry(failure, peers);
+                if (!args) {
+                    retryTimer.current = null;
+                    setError(failure);
+                    return;
+                }
+                retryTimer.current = setTimeout(() => {
+                    retryTimer.current = null;
+                    dispatch({ type: 'command', commandName: 'load', commandArgs: args });
+                }, 3000);
+            });
         });
         instance.on('ended', () => setEnded(true));
         instance.on('implementationChanged', (manifest) => {
@@ -109,7 +139,7 @@ const useVideo = () => {
         setTime: (time) => {
             // A seek the TV's player then fails on (AVPlay drops a torrent
             // mid-jump) is retried at the new spot, not where it was before.
-            recovery.current?.position(time);
+            recovery.current?.seek(time);
             setProp('time', time);
         },
         setPlaybackSpeed: (speed) => setProp('playbackSpeed', speed),

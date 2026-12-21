@@ -80,7 +80,7 @@ index 32f54ac..ebace45 100644
          'propValue',
          'propChanged',
 diff --git a/src/TizenVideo/TizenVideo.js b/src/TizenVideo/TizenVideo.js
-index b1d9746..f4ccdd2 100644
+index b1d9746..a770881 100644
 --- a/src/TizenVideo/TizenVideo.js
 +++ b/src/TizenVideo/TizenVideo.js
 @@ -115,6 +115,15 @@ function TizenVideo(options) {
@@ -126,7 +126,25 @@ index b1d9746..f4ccdd2 100644
          }
      }
  
-@@ -626,6 +640,7 @@ function TizenVideo(options) {
+@@ -462,6 +476,17 @@ function TizenVideo(options) {
+                         if (!destroyed && stream !== null) {
+                             onPropChanged('time');
+                         }
++                    }, function(error) {
++                        // A jump AVPlay gives up on (a torrent piece that is
++                        // slow to come) left it playing at the old spot, or
++                        // stopped; the app reloads at the new one instead.
++                        if (!destroyed && stream !== null) {
++                            onError(Object.assign({}, ERROR.STREAM_FAILED_TO_LOAD, {
++                                critical: true,
++                                stream: stream,
++                                error: error,
++                            }));
++                        }
+                     });
+                     renderSubtitle(1, '');
+                 }
+@@ -626,6 +651,7 @@ function TizenVideo(options) {
              case 'load': {
                  if (commandArgs && commandArgs.stream && typeof commandArgs.stream.url === 'string') {
                      stream = commandArgs.stream;
@@ -134,7 +152,7 @@ index b1d9746..f4ccdd2 100644
  
                      if (stream !== commandArgs.stream) {
                          return;
-@@ -647,6 +662,15 @@ function TizenVideo(options) {
+@@ -647,9 +673,21 @@ function TizenVideo(options) {
                      AVPlay.open(stream.url);
                      AVPlay.setDisplayRect(0, 0, window.innerWidth, window.innerHeight);
                      AVPlay.setDisplayMethod('PLAYER_DISPLAY_MODE_LETTER_BOX');
@@ -150,6 +168,21 @@ index b1d9746..f4ccdd2 100644
                      AVPlay.seekTo(commandArgs.time !== null && isFinite(commandArgs.time) ? parseInt(commandArgs.time, 10) : 0);
  
                      function onPrepareSuccess() {
++                        // A new budget for the next failure: it never went back
++                        // down, so after one slow start a later stall failed at once.
++                        retries = 0;
+                         onPropChanged('duration');
+                         AVPlay.play();
+ 
+@@ -691,6 +729,8 @@ function TizenVideo(options) {
+                 break;
+             }
+             case 'unload': {
++                // The app's own retry (src/player/useVideo.js) gets a full budget.
++                retries = 0;
+                 stream = null;
+                 AVPlay.stop();
+                 isLoaded = false;
 diff --git a/src/WebOsVideo/WebOsVideo.js b/src/WebOsVideo/WebOsVideo.js
 index d4999ae..7d97203 100644
 --- a/src/WebOsVideo/WebOsVideo.js
