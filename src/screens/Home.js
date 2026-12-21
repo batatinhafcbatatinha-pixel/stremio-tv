@@ -5,6 +5,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
 import Row from '../components/Row';
+import { createStableLists } from '../common/stableLists';
 import FocusedHero from '../components/FocusedHero';
 import ItemMenu from '../components/ItemMenu';
 import Button from '../components/Button';
@@ -95,7 +96,12 @@ const mapOnce = (list, map) => {
     return mapped.get(list);
 };
 
+const sameCatalogItem = (mapped, item) => mapped.id === item.id && mapped.name === item.name && mapped.poster === poster(item.poster);
+
 const Home = ({ active }) => {
+    const stableCatalogs = useMemo(() => createStableLists(fromCatalog, sameCatalogItem), []);
+    // "Continue watching" is filtered again on every board state: same items, same array.
+    const stableWatching = useMemo(() => createStableLists((item) => item, (kept, item) => kept === item), []);
     const board = useModelState({ model: 'board', action: BOARD_LOAD, deps: ['ctx'], throttle: BOARD_THROTTLE, initial: { catalogs: [] } });
     const continueWatching = useModelState({ model: 'continue_watching_preview', initial: { items: [] } });
     const [focusedRow, setFocusedRow] = useState(0);
@@ -112,20 +118,23 @@ const Home = ({ active }) => {
         const list = [];
         // Abandoned titles leave "Continue watching".
         const abandoned = new Set(lists.abandoned.map((entry) => entry.id));
-        const watching = (Array.isArray(continueWatching?.items) ? mapOnce(continueWatching.items, fromLibrary) : []).filter((item) => !abandoned.has(item.id));
+        const [watching] = stableWatching([['continue', (Array.isArray(continueWatching?.items) ? mapOnce(continueWatching.items, fromLibrary) : []).filter((item) => !abandoned.has(item.id))]]);
         if (watching.length > 0) list.push({ id: 'continue', title: t('CONTINUE_WATCHING'), items: watching });
         ['favorites', 'rewatch'].forEach((name) => {
             if (lists[name].length > 0) list.push({ id: `list-${name}`, title: t(`LISTS_${name.toUpperCase()}`), items: mapOnce(lists[name], fromListEntry) });
         });
         if (recommended.length > 0) list.push({ id: 'recommended', title: t('BOARD_RECOMMENDED'), items: mapOnce(recommended, fromCatalog) });
+        const ready = [];
         catalogs.forEach((catalog, index) => {
             const content = catalog.content;
             if (!content || content.type !== 'Ready' || content.content.length === 0) return;
             // The board's addon has no transportUrl, and one addon installed
             // twice lists the same catalogs twice: the board index keeps the
             // row ids (React keys, data-nav) unique. The board keeps its order.
-            list.push({ id: `catalog-${index}-${catalog.addon?.manifest?.id ?? ''}-${catalog.id}-${catalog.type}`, catalogIndex: index, title: `${catalog.name} · ${typeName(catalog.type)}`, items: mapOnce(content.content, fromCatalog) });
+            ready.push({ id: `catalog-${index}-${catalog.addon?.manifest?.id ?? ''}-${catalog.id}-${catalog.type}`, catalogIndex: index, title: `${catalog.name} · ${typeName(catalog.type)}`, content: content.content });
         });
+        const items = stableCatalogs(ready.map((row) => [row.id, row.content]));
+        ready.forEach(({ content, ...row }, index) => list.push({ ...row, items: items[index] }));
         return list;
     }, [catalogs, continueWatching, lists, recommended]);
 
