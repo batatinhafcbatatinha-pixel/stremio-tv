@@ -6,6 +6,7 @@ import useModelState from '../core/useModelState';
 import { core } from '../core/core';
 import Row from '../components/Row';
 import { createStableLists } from '../common/stableLists';
+import { loadEnd } from '../common/loadEnd';
 import Icon from '../components/Icon';
 import ItemMenu from '../components/ItemMenu';
 import { replace } from '../router';
@@ -81,17 +82,18 @@ const Search = ({ active, query }) => {
         const items = stable(list.map((row) => [row.id, row.content]));
         return list.map(({ content, ...row }, index) => ({ ...row, items: items[index] }));
     }, [catalogs]);
-    const loading = catalogs.some((catalog) => catalog.content && catalog.content.type === 'Loading');
+    // Catalogs not asked yet still can answer: no "no results" before them.
+    const loading = catalogs.some((catalog) => !catalog.content || catalog.content.type === 'Loading');
 
     useEffect(() => {
         if (catalogs.length === 0) return;
         const row = rows[focusedRow];
         const from = row ? row.catalogIndex : 0;
-        const end = Math.min(catalogs.length - 1, from + LOAD_AHEAD);
+        const end = loadEnd(catalogs, from, LOAD_AHEAD);
         if (end <= requested.current) return;
         requested.current = end;
         core.dispatch({ action: 'CatalogsWithExtra', args: { action: 'LoadRange', args: { start: 0, end } } }, 'search');
-    }, [catalogs.length, focusedRow, rows]);
+    }, [catalogs, focusedRow, rows]);
 
     const onFocusItem = useCallback((item, index, rowIndex) => setFocusedRow(rowIndex), []);
     const closeMenu = useCallback(() => setMenuItem(null), []);

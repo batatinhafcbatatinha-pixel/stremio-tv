@@ -6,6 +6,7 @@ import useModelState from '../core/useModelState';
 import { core } from '../core/core';
 import Row from '../components/Row';
 import { createStableLists } from '../common/stableLists';
+import { loadEnd } from '../common/loadEnd';
 import FocusedHero from '../components/FocusedHero';
 import ItemMenu from '../components/ItemMenu';
 import Button from '../components/Button';
@@ -146,20 +147,16 @@ const Home = ({ active }) => {
     }, []);
 
     // Ask the core for the catalogs a few rows past the focused one.
-    const rowsRef = useRef(rows);
-    rowsRef.current = rows;
+    const focusedCatalog = rows[focusedRow]?.catalogIndex ?? 0;
+    const end = loadEnd(catalogs, focusedCatalog, LOAD_AHEAD);
     useEffect(() => {
-        if (catalogs.length === 0) return undefined;
-        const row = rowsRef.current[focusedRow];
-        const from = row && typeof row.catalogIndex === 'number' ? row.catalogIndex : 0;
-        const end = Math.min(catalogs.length - 1, from + LOAD_AHEAD);
-        if (end <= requested.current) return undefined;
+        if (catalogs.length === 0 || end <= requested.current) return undefined;
         const timer = setTimeout(() => {
             requested.current = end;
             core.dispatch({ action: 'CatalogsWithExtra', args: { action: 'LoadRange', args: { start: 0, end } } }, 'board');
         }, LOAD_REST);
         return () => clearTimeout(timer);
-    }, [catalogs.length, focusedRow]);
+    }, [catalogs.length === 0, end, focusedRow]);
 
     const onFocusItem = useCallback((item, index, rowIndex) => {
         focused.set(item);
