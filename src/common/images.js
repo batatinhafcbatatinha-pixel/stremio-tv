@@ -15,7 +15,7 @@ export const poster = (url) => typeof url === 'string' && url.length > 0 ? tmdb(
 // Logos are drawn ~500 px wide; TMDB's "original" can be 8000 px (633 ms to decode on the TV).
 export const logo = (url) => typeof url === 'string' && url.length > 0 ? tmdb(url, 500) : null;
 
-// The hero's box is ~1380x840 and drawn at 0.6x (components/Hero.js): TMDB's
+// The hero's box is ~1380x840 and drawn at 0.8x (components/Hero.js): TMDB's
 // 1280 px is plenty, and a third of the pixels of 1920 to fetch and decode.
 export const background = (url) => typeof url === 'string' && url.length > 0 ? tmdb(url, 1280) : null;
 

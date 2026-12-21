@@ -11,9 +11,10 @@ import styles from './Hero.less';
 // and compositing a backdrop (most of a row change's cost on the Samsung).
 const IMAGE_DELAY = 500;
 
-// Drawn at 0.6x: under the theme's fade and the text a backdrop needs no
-// more, and it is a third of the pixels to scale, keep and composite.
-const SCALE = 0.6;
+// Drawn at 0.8x of the ~1380 px box (~1100 px, close to TMDB's 1280 source):
+// at 0.6x the Samsung showed it visibly softer (faces, textures; round 3),
+// still two thirds of the full-size pixels to scale, keep and composite.
+const SCALE = 0.8;
 
 // The fades that a CSS mask gave (bottom, then left), baked into the canvas
 // once: a mask is applied again on every frame the TV composites the page.
