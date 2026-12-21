@@ -123,7 +123,9 @@ const isBlank = (element) => {
     }
 };
 
-export const useWorkerImage = (url, { anchorTop = false } = {}) => {
+// scale: drawn at that share of the box (the canvas is stretched back).
+// finish(context, width, height): runs once after the picture is drawn.
+export const useWorkerImage = (url, { anchorTop = false, scale = 1, finish = null } = {}) => {
     const canvas = useRef(null);
     const [state, setState] = useState({ url: null, shown: false, failed: false });
     const [generation, setGeneration] = useState(0);
@@ -145,8 +147,8 @@ export const useWorkerImage = (url, { anchorTop = false } = {}) => {
         const element = canvas.current;
         drawn.current = false;
         if (!url || !element) return undefined;
-        const width = Math.round(element.clientWidth * RATIO);
-        const height = Math.round(element.clientHeight * RATIO);
+        const width = Math.round(element.clientWidth * RATIO * scale);
+        const height = Math.round(element.clientHeight * RATIO * scale);
         if (width === 0 || height === 0) return undefined;
         const request = requestBitmap(url, width, height, anchorTop);
         let alive = true;
@@ -160,8 +162,10 @@ export const useWorkerImage = (url, { anchorTop = false } = {}) => {
             // Already decoded and at size: a plain copy. (A 'bitmaprenderer'
             // canvas would skip even that, but the Samsung shows it blank.)
             // Drawn at the box size: older TVs (Chrome 68) ignore resizeWidth/Height.
-            element.getContext('2d').drawImage(bitmap, 0, 0, width, height);
+            const context = element.getContext('2d');
+            context.drawImage(bitmap, 0, 0, width, height);
             bitmap.close();
+            if (finish) finish(context, width, height);
             drawn.current = true;
             setState({ url, shown: true, failed: false });
         }, () => alive && setState({ url, shown: false, failed: true }));

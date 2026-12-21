@@ -29,6 +29,13 @@
         mask-image: linear-gradient(0deg, transparent 0%, #000 45%);
     }
 
+    // A canvas has its fades drawn in (Hero.js) and shows without a fade-in.
+    .baked {
+        animation: none;
+        -webkit-mask-image: none;
+        mask-image: none;
+    }
+
     .waiting {
         visibility: hidden;
         animation: none;
@@ -37,9 +44,16 @@
     // The picture fades out (a mask, not a colour over it), so the theme's
     // own background, gradient or scene, shows through without a seam.
     // Two masks on nested boxes (one per direction): Chrome 68 cannot
-    // combine two on one element.
-    -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.4) 30%, #000 70%);
-    mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.4) 30%, #000 70%);
+    // combine two on one element. Only the plain fallback needs them.
+    .plain {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        -webkit-mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.4) 30%, #000 70%);
+        mask-image: linear-gradient(90deg, transparent 0%, rgba(0, 0, 0, 0.4) 30%, #000 70%);
+    }
 
     .shade {
         display: none;

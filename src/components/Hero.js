@@ -3,30 +3,58 @@
 // only after focus rests a moment, so scrolling a row stays smooth.
 import React, { useEffect, useRef, useState } from 'react';
 import classNames from 'classnames';
-import { imdbRating, genres as genresOf, logo as logoOf } from '../common/images';
+import { imdbRating, genres as genresOf, logo as logoOf, background as backgroundOf } from '../common/images';
 import { canUseWorkerImages, useWorkerImage } from '../common/decoded';
 import styles from './Hero.less';
 
-const IMAGE_DELAY = 300;
+// Long enough for a ↑↓ to the next row to pass without fetching, decoding
+// and compositing a backdrop (most of a row change's cost on the Samsung).
+const IMAGE_DELAY = 500;
+
+// Drawn at 0.6x: under the theme's fade and the text a backdrop needs no
+// more, and it is a third of the pixels to scale, keep and composite.
+const SCALE = 0.6;
+
+// The fades that a CSS mask gave (bottom, then left), baked into the canvas
+// once: a mask is applied again on every frame the TV composites the page.
+const fadeEdges = (context, width, height) => {
+    context.globalCompositeOperation = 'destination-in';
+    const up = context.createLinearGradient(0, height, 0, 0);
+    up.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    up.addColorStop(0.45, '#000');
+    context.fillStyle = up;
+    context.fillRect(0, 0, width, height);
+    const right = context.createLinearGradient(0, 0, width, 0);
+    right.addColorStop(0, 'rgba(0, 0, 0, 0)');
+    right.addColorStop(0.3, 'rgba(0, 0, 0, 0.4)');
+    right.addColorStop(0.7, '#000');
+    context.fillStyle = right;
+    context.fillRect(0, 0, width, height);
+    context.globalCompositeOperation = 'source-over';
+};
 
 // A layer scaled in a worker (see common/decoded.js): the TV would otherwise
 // decode the backdrop again in the frame that shows it (~250 ms on the
-// Samsung). It fades in once it is there; `onShown` lets the older one go.
+// Samsung). It appears at once when ready (no fade: an opacity animation
+// over the whole box costs frames); `onShown` lets the older one go.
 const CanvasLayer = ({ url, onShown, onFailed }) => {
-    const { canvas, shown, failed } = useWorkerImage(url, { anchorTop: true });
+    const { canvas, shown, failed } = useWorkerImage(url, { anchorTop: true, scale: SCALE, finish: fadeEdges });
     useEffect(() => {
         if (shown) onShown();
     }, [shown]);
     useEffect(() => {
         if (failed) onFailed();
     }, [failed]);
-    return <canvas ref={canvas} className={classNames(styles.layer, { [styles.waiting]: !shown })} />;
+    return <canvas ref={canvas} className={classNames(styles.layer, styles.baked, { [styles.waiting]: !shown })} />;
 };
 
-const Backdrop = ({ url }) => {
+const Backdrop = ({ url: original }) => {
+    const url = backgroundOf(original);
     // [{ url, key, shown, plain }]: the one on screen, and the next one while it loads.
     const [layers, setLayers] = useState([]);
     const timer = useRef(null);
+    const empty = useRef(true);
+    empty.current = layers.length === 0;
     useEffect(() => {
         clearTimeout(timer.current);
         // A title without artwork clears the last one instead of showing it
@@ -35,13 +63,14 @@ const Backdrop = ({ url }) => {
             timer.current = setTimeout(() => setLayers([]), IMAGE_DELAY);
             return () => clearTimeout(timer.current);
         }
+        // The first backdrop of a screen is not waited for.
         timer.current = setTimeout(() => {
             setLayers((current) => {
                 if (current.some((layer) => layer.url === url)) return current;
                 const onScreen = current.filter((layer) => layer.shown).slice(-1);
                 return onScreen.concat({ url, key: `${Date.now()}`, shown: !canUseWorkerImages, plain: !canUseWorkerImages });
             });
-        }, IMAGE_DELAY);
+        }, empty.current ? 0 : IMAGE_DELAY);
         return () => clearTimeout(timer.current);
     }, [url]);
     const onShown = (key) => setLayers((current) => current.filter((layer) => layer.key === key).map((layer) => ({ ...layer, shown: true })));
@@ -50,7 +79,9 @@ const Backdrop = ({ url }) => {
         <div className={styles.backdrop}>
             {
                 layers.map((layer) => layer.plain ?
-                    <div key={layer.key} className={styles.layer} style={{ backgroundImage: `url("${layer.url}")` }} />
+                    <div key={layer.key} className={styles.plain}>
+                        <div className={styles.layer} style={{ backgroundImage: `url("${layer.url}")` }} />
+                    </div>
                     :
                     <CanvasLayer key={layer.key} url={layer.url} onShown={() => onShown(layer.key)} onFailed={() => onFailed(layer.key)} />)
             }
