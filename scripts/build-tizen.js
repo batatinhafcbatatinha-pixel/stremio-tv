@@ -41,8 +41,10 @@ const main = async () => {
     build({ skip: args.includes('--skip-build'), chrome: '47' });
     copyTo(APP);
     await require('./build-tizen-service')(APP);
-    // The Samsung APIs (AVPlay player, keys) only exist on the TV.
-    addScript(APP, '<script src="$WEBAPIS/webapis/webapis.js"></script>');
+    // The Samsung APIs (AVPlay player, keys) only exist on the TV. Deferred,
+    // like the app's script after it: the page paints its splash and fetches
+    // the app meanwhile, and webapis is still there before the app runs.
+    addScript(APP, '<script defer src="$WEBAPIS/webapis/webapis.js"></script>');
     fs.copyFileSync(path.join(ROOT, 'tizen', 'config.xml'), path.join(APP, 'config.xml'));
     fs.copyFileSync(path.join(ROOT, 'assets', 'icon.png'), path.join(APP, 'icon.png'));
     const tz = findTz();

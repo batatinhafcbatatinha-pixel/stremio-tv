@@ -2,7 +2,9 @@
 import Bridge from '@stremio/stremio-core-web/bridge';
 
 const createTransport = () => {
-    const worker = new Worker('scripts/worker.js');
+    // Started by index.html before this script loaded, when it could be.
+    const worker = window.coreWorker || new Worker('scripts/worker.js');
+    window.coreWorker = null;
     const bridge = new Bridge(window, worker);
     return {
         init: (args) => bridge.call(['init'], [args]),

@@ -4,6 +4,13 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Stremio TV</title>
+    <script>
+        // The core's worker starts loading now, in parallel with the app's
+        // script (src/core/transport.js takes it). Before the stylesheet:
+        // an inline script waits for the stylesheets above it.
+        try { window.coreWorker = new Worker('scripts/worker.js'); } catch (error) { window.coreWorker = null; }
+        try { performance.mark('tv:worker'); } catch (error) { /* no User Timing */ }
+    </script>
     <% for (const file of htmlWebpackPlugin.files.css) { %>
     <link rel="stylesheet" href="<%= file %>">
     <% } %>
@@ -17,6 +24,7 @@
 <body>
     <div id="splash"><div></div></div>
     <div id="app"></div>
-    <script src="<%= htmlWebpackPlugin.files.js.find((file) => file.includes('main')) %>"></script>
+    <!-- defer: runs after the deferred Samsung webapis.js (build-tizen.js), as before. -->
+    <script defer src="<%= htmlWebpackPlugin.files.js.find((file) => file.includes('main')) %>"></script>
 </body>
 </html>
