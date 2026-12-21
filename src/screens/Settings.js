@@ -272,7 +272,7 @@ const Settings = ({ active, ctx }) => {
                     <h1 className={page.title}>{t('SETTINGS')}</h1>
                 </div>
                 <div className={styles.columns}>
-                    <Section id={'settings-account'} title={t('ACCOUNT')} autofocus={true}>
+                    <Section id={'settings-account'} title={t('ACCOUNT')}>
                         {
                             user ?
                                 <Row navKey={'logout'} icon={'person'} label={user.email} value={t('SIGN_OUT')} onClick={() => setAskLogout(true)} />
@@ -281,7 +281,8 @@ const Settings = ({ active, ctx }) => {
                         }
                         <Row navKey={'stats'} label={t('STATS')} value={watched} onClick={() => go('/stats')} />
                     </Section>
-                    <Section id={'settings-interface'} title={t('INTERFACE')}>
+                    {/* The focus starts here, not on the account row: OK there signs out. */}
+                    <Section id={'settings-interface'} title={t('INTERFACE')} autofocus={true}>
                         <Row navKey={'theme'} label={t('THEME')} value={theme.name} onClick={() => setPicker({ key: 'theme', title: t('THEME'), options: (isUrlTheme(theme.id) ? THEMES.concat([theme]) : THEMES).map((item) => ({ value: item.id, label: item.name })), selected: theme.id })} />
                         <Row navKey={'theme-motion'} label={t('THEME_MOTION')} toggle={motion} onClick={() => setThemeMotion(!motion)} />
                         {/* Typing a link on a remote is no way to pick a theme: it is

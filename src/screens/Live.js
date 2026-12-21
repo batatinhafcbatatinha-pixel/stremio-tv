@@ -14,6 +14,8 @@ import styles from './Live.less';
 
 const ACTION = { action: 'Load', args: { model: 'CatalogsWithExtra', args: { type: 'tv', extra: [] } } };
 
+const LIVE_TIMEOUT_MS = 20000;
+
 const fromCatalog = (item) => ({ ...item, poster: poster(item.poster) });
 
 // The catalog's addon address: the core gives it only inside its Discover link
@@ -41,7 +43,22 @@ const Live = () => {
         });
         return list;
     }, [catalogs]);
-    const loading = catalogs.length === 0 || catalogs.some((catalog) => catalog.content && catalog.content.type === 'Loading');
+    const pending = catalogs.length === 0 || catalogs.some((catalog) => catalog.content && catalog.content.type === 'Loading');
+    // An addon that never answers (an old LAN address) would keep "Loading"
+    // on screen forever: after a while say which ones did not answer.
+    const [waited, setWaited] = useState(false);
+    useEffect(() => {
+        const timer = setTimeout(() => setWaited(true), LIVE_TIMEOUT_MS);
+        return () => clearTimeout(timer);
+    }, []);
+    const loading = pending && !waited;
+    const silent = useMemo(() => {
+        const names = catalogs
+            .filter((catalog) => !catalog.content || catalog.content.type !== 'Ready')
+            .map((catalog) => (catalog.addon && catalog.addon.manifest ? catalog.addon.manifest.name : catalog.name))
+            .filter(Boolean);
+        return Array.from(new Set(names));
+    }, [catalogs]);
 
     useEffect(() => {
         if (catalogs.length === 0) return;
@@ -91,7 +108,7 @@ const Live = () => {
         <div className={page.page}>
             <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-margin={'7.5'}>
                 <div className={page.header}><h1 className={page.title}>{t('LIVE_TV')}</h1></div>
-                {rows.length === 0 ? <div className={page.message}>{loading ? t('LOADING') : t('LIVE_EMPTY')}</div> : null}
+                {rows.length === 0 ? <div className={page.message}>{loading ? t('LOADING') : silent.length > 0 ? t('LIVE_UNREACHABLE', { names: silent.join(', ') }) : t('LIVE_EMPTY')}</div> : null}
                 <div className={styles.rows}>
                     {rows.map((row, index) => (
                         <Row

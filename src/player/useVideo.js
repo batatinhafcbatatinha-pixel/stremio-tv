@@ -106,7 +106,12 @@ const useVideo = () => {
         },
         addExtraSubtitlesTracks: (tracks) => command('addExtraSubtitlesTracks', { tracks }),
         setPaused: (paused) => setProp('paused', paused),
-        setTime: (time) => setProp('time', time),
+        setTime: (time) => {
+            // A seek the TV's player then fails on (AVPlay drops a torrent
+            // mid-jump) is retried at the new spot, not where it was before.
+            recovery.current?.position(time);
+            setProp('time', time);
+        },
         setPlaybackSpeed: (speed) => setProp('playbackSpeed', speed),
         setAudioTrack: (id) => setProp('selectedAudioTrackId', id),
         setSubtitlesTrack: (id) => {

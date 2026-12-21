@@ -9,8 +9,9 @@ const MAX_FAILURES = 3;
 const TIMEOUT = 20000;
 // Two at once: each takes seconds of ffmpeg on the server.
 const PARALLEL = 2;
-// While a scene's own frame loads, a frame at most this far from it stands in.
-const NEAR = 15001;
+// While a scene's own frame loads, a frame at most this far from it stands in:
+// under half the strip's gap (10 s at least), so two scenes never show one frame.
+const NEAR = 4500;
 
 const loadImage = (src) => new Promise((resolve, reject) => {
     const image = new Image();

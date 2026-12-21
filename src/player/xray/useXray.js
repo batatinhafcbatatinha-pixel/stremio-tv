@@ -139,24 +139,34 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtit
             return undefined;
         }
         let cancelled = false;
-        const controller = typeof AbortController === 'function' ? new AbortController() : null;
+        let controller = null;
         let giveUp;
-        const timer = setTimeout(() => {
-            giveUp = setTimeout(() => controller && controller.abort(), TIMEOUT_MS);
+        // A second try on the same pause: the first one after the companion
+        // starts can outlast the timeout while it loads its models.
+        const ask = (attempt) => {
+            controller = typeof AbortController === 'function' ? new AbortController() : null;
+            const current = controller;
+            giveUp = setTimeout(() => current && current.abort(), TIMEOUT_MS);
             fetch(`${companionUrl}/xray/faces`, {
                 method: 'POST',
                 headers: { 'content-type': 'application/json' },
                 body: JSON.stringify({ url: mediaUrl, time: Math.round(timeMs), cast: cast.map((member) => ({ actor: member.actor, photo: member.photo })) }),
-                signal: controller ? controller.signal : undefined,
+                signal: current ? current.signal : undefined,
             })
                 .then((response) => (response.ok ? response.json() : null))
-                .then((answer) => {
-                    if (answer && !cancelled) answers.current.set(second, answer);
-                    if (!cancelled) setScene(sceneFrom(answer, cast));
-                })
                 .catch(() => null)
-                .finally(() => clearTimeout(giveUp));
-        }, SETTLE_MS);
+                .then((answer) => {
+                    clearTimeout(giveUp);
+                    if (cancelled) return;
+                    if (!answer && attempt === 0) {
+                        ask(1);
+                        return;
+                    }
+                    if (answer) answers.current.set(second, answer);
+                    setScene(sceneFrom(answer, cast));
+                });
+        };
+        const timer = setTimeout(() => ask(0), SETTLE_MS);
         return () => {
             cancelled = true;
             clearTimeout(timer);

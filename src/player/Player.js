@@ -55,6 +55,8 @@ import useLearnSpeed from './useLearnSpeed';
 import { profileOfModel } from '../common/sourceIntelligence/serverProfile';
 import styles from './Player.less';
 
+// The scene strip goes to the chosen point by itself after this long without a key.
+const AUTO_SEEK_MS = 2000;
 // Sala de cinema (Xbox 360 party style): an option of the party, off
 // until chosen, as in the web; without it the party looks as before.
 const PARTY_THEATER_KEY = 'party.theater';
@@ -495,6 +497,7 @@ const Player = ({ params }) => {
         setScrubbing(true);
     }, []);
     const endScrub = useCallback(() => {
+        clearTimeout(seekTimer.current);
         scrubRef.current = null;
         setScrubbing(false);
         pendingRef.current = null;
@@ -531,7 +534,10 @@ const Player = ({ params }) => {
         scrubDirection.current = direction;
         startScrub();
         moveTo((pendingRef.current ?? timeRef.current ?? 0) + direction * seekStep(repeats.current, seekBase));
-    }, [startScrub, moveTo, seekBase]);
+        // As the hint says: with no key for a moment it goes there by itself.
+        clearTimeout(seekTimer.current);
+        seekTimer.current = setTimeout(commitSeek, AUTO_SEEK_MS);
+    }, [startScrub, moveTo, seekBase, commitSeek]);
     useEffect(() => () => clearTimeout(seekTimer.current), []);
 
     // Scene strip while choosing (when the streaming server can cut frames):
