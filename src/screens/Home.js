@@ -7,6 +7,7 @@ import { core } from '../core/core';
 import Row from '../components/Row';
 import { createStableLists } from '../common/stableLists';
 import { loadEnd } from '../common/loadEnd';
+import { createRepeatCheck } from '../common/repeatedRows';
 import FocusedHero from '../components/FocusedHero';
 import ItemMenu from '../components/ItemMenu';
 import Button from '../components/Button';
@@ -126,9 +127,10 @@ const Home = ({ active }) => {
         });
         if (recommended.length > 0) list.push({ id: 'recommended', title: t('BOARD_RECOMMENDED'), items: mapOnce(recommended, fromCatalog) });
         const ready = [];
+        const repeated = createRepeatCheck();
         catalogs.forEach((catalog, index) => {
             const content = catalog.content;
-            if (!content || content.type !== 'Ready' || content.content.length === 0) return;
+            if (!content || content.type !== 'Ready' || content.content.length === 0 || repeated(catalog, content.content)) return;
             // The board's addon has no transportUrl, and one addon installed
             // twice lists the same catalogs twice: the board index keeps the
             // row ids (React keys, data-nav) unique. The board keeps its order.
