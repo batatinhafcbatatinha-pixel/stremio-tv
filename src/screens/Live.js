@@ -39,7 +39,8 @@ const Live = () => {
             if (!content || content.type !== 'Ready' || content.content.length === 0) return;
             const addon = catalog.addon && catalog.addon.manifest ? catalog.addon.manifest.name : '';
             const title = addon && catalog.name.indexOf(addon) === -1 ? `${catalog.name} · ${addon}` : catalog.name;
-            list.push({ id: `live-${catalog.addon?.transportUrl ?? ''}-${catalog.id}`, catalogIndex: index, title, addonUrl: addonUrlOf(catalog), items: content.content.map(fromCatalog) });
+            // Unique even for an addon installed twice (see Home.js).
+            list.push({ id: `live-${index}-${catalog.addon?.manifest?.id ?? ''}-${catalog.id}`, catalogIndex: index, title, addonUrl: addonUrlOf(catalog), items: content.content.map(fromCatalog) });
         });
         return list;
     }, [catalogs]);

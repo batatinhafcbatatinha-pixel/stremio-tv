@@ -121,7 +121,10 @@ const Home = ({ active }) => {
         catalogs.forEach((catalog, index) => {
             const content = catalog.content;
             if (!content || content.type !== 'Ready' || content.content.length === 0) return;
-            list.push({ id: `catalog-${catalog.addon?.transportUrl ?? ''}-${catalog.id}-${catalog.type}`, catalogIndex: index, title: `${catalog.name} · ${typeName(catalog.type)}`, items: mapOnce(content.content, fromCatalog) });
+            // The board's addon has no transportUrl, and one addon installed
+            // twice lists the same catalogs twice: the board index keeps the
+            // row ids (React keys, data-nav) unique. The board keeps its order.
+            list.push({ id: `catalog-${index}-${catalog.addon?.manifest?.id ?? ''}-${catalog.id}-${catalog.type}`, catalogIndex: index, title: `${catalog.name} · ${typeName(catalog.type)}`, items: mapOnce(content.content, fromCatalog) });
         });
         return list;
     }, [catalogs, continueWatching, lists, recommended]);

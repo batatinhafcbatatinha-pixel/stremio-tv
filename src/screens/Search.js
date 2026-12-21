@@ -71,7 +71,8 @@ const Search = ({ active, query }) => {
         catalogs.forEach((catalog, index) => {
             const content = catalog.content;
             if (!content || content.type !== 'Ready' || content.content.length === 0) return;
-            list.push({ id: `search-${catalog.addon?.transportUrl ?? ''}-${catalog.id}-${catalog.type}`, catalogIndex: index, title: `${catalog.name} · ${typeName(catalog.type)}`, items: content.content.map(fromCatalog) });
+            // Unique even for an addon installed twice (see Home.js).
+            list.push({ id: `search-${index}-${catalog.addon?.manifest?.id ?? ''}-${catalog.id}-${catalog.type}`, catalogIndex: index, title: `${catalog.name} · ${typeName(catalog.type)}`, items: content.content.map(fromCatalog) });
         });
         return list;
     }, [catalogs]);
