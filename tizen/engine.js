@@ -39,6 +39,43 @@ function remember(hash, torrent) {
     while (known.size > KNOWN) known.delete(known.keys().next().value);
 }
 
+// A weak swarm can choke the TV for minutes while peers stay connected
+// (rounds 3 and 4 on the Samsung: unchoked 0 of 25 peers, 0 Mbps, and the
+// player gave up). Trackers and the DHT are only asked again every 15 min;
+// after STARVED_MS with no peer sending they are asked now, at most once
+// per REFRESH_MS, so new peers (with free slots) join.
+const STARVED_MS = 20000;
+const REFRESH_MS = 60000;
+function watchStarvation(engine, now = Date.now) {
+    let since = 0;
+    let last = 0;
+    const timer = setInterval(() => {
+        const discovery = engine.discovery;
+        if (!discovery || !engine.torrent) return;
+        if (engine.swarm.wires.some((wire) => !wire.peerChoking)) {
+            since = 0;
+            return;
+        }
+        const time = now();
+        if (!since) since = time;
+        if (time - since < STARVED_MS || time - last < REFRESH_MS) return;
+        last = time;
+        engine.emit('starved');
+        try {
+            if (discovery.tracker && typeof discovery.tracker.update === 'function') discovery.tracker.update();
+        } catch (_) { /* tracker gone */ }
+        try {
+            if (discovery.dht && typeof discovery.dht.lookup === 'function') discovery.dht.lookup(engine.infoHash);
+        } catch (_) { /* DHT gone */ }
+    }, 5000);
+    if (timer.unref) timer.unref();
+    const destroy = engine.destroy;
+    engine.destroy = function () {
+        clearInterval(timer);
+        return destroy.apply(this, arguments);
+    };
+}
+
 function openTorrent(hash, trackers, discover = true) {
     const cache = new Map();
     let bytes = 0;
@@ -77,6 +114,7 @@ function openTorrent(hash, trackers, discover = true) {
     });
     engine.cacheMiB = defaultMiB;
     engine.once('ready', () => remember(hash, engine.torrent));
+    if (discover) watchStarvation(engine);
     return engine;
 }
 
@@ -124,4 +162,4 @@ function streamFile(file, start, end, res, engine) {
     next();
 }
 
-module.exports = { openTorrent, streamFile, keeps };
+module.exports = { openTorrent, streamFile, keeps, watchStarvation };

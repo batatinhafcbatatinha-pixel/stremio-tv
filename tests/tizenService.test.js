@@ -141,6 +141,46 @@ test('asks for the Matroska cues piece once, with the first request', () => {
     expect(engine.pinned).toEqual([0, 4]);
 });
 
+test('asks trackers and the DHT for peers again once every peer chokes for 20 s', () => {
+    jest.useFakeTimers();
+    try {
+        const { watchStarvation } = require('../tizen/engine');
+        let time = 0;
+        const update = jest.fn();
+        const lookup = jest.fn();
+        const wires = [{ peerChoking: false }, { peerChoking: true }];
+        const engine = Object.assign(new EventEmitter(), {
+            infoHash: hash, torrent: {}, swarm: { wires },
+            discovery: { tracker: { update }, dht: { lookup } },
+            destroy: jest.fn(),
+        });
+        watchStarvation(engine, () => time);
+        const tick = (ms) => {
+            for (let step = 0; step < ms; step += 5000) {
+                time += 5000;
+                jest.advanceTimersByTime(5000);
+            }
+        };
+        tick(60000);
+        expect(update).not.toHaveBeenCalled();
+        wires[0].peerChoking = true;
+        tick(20000);
+        expect(update).not.toHaveBeenCalled();
+        tick(5000);
+        expect(update).toHaveBeenCalledTimes(1);
+        expect(lookup).toHaveBeenCalledWith(hash);
+        tick(30000);
+        expect(update).toHaveBeenCalledTimes(1);
+        tick(35000);
+        expect(update).toHaveBeenCalledTimes(2);
+        engine.destroy();
+        tick(120000);
+        expect(update).toHaveBeenCalledTimes(2);
+    } finally {
+        jest.useRealTimers();
+    }
+});
+
 test('cache keeps wanted pieces and the played file\'s ends while they fit', () => {
     const { keeps } = require('../tizen/engine');
     const MiB = 1024 * 1024;
