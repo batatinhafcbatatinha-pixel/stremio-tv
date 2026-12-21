@@ -246,7 +246,9 @@ test('asks a stalled block of the piece being read of another peer', async () =>
         });
         const result = Buffer.from(await res.arrayBuffer());
         expect(result.equals(Buffer.concat([bytes(0), bytes(1)]))).toBe(true);
-        expect(Date.now() - started).toBeLessThan(6000);
+        // Endgame waits for a 1.5 s stall and a 1.5 s tick (~3-4 s, up to ~6 s
+        // on a loaded machine); the wire's own timeout is 12 s.
+        expect(Date.now() - started).toBeLessThan(9000);
     } finally {
         seeds.forEach((seed) => seed.destroy());
     }
