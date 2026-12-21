@@ -42,13 +42,12 @@ function remember(hash, torrent) {
 function openTorrent(hash, trackers, discover = true) {
     const cache = new Map();
     let bytes = 0;
-    // uploads: a few unchoke slots. With none, leechers that choke by
-    // tit-for-tat only send through their optimistic slot; three slots go
-    // to the peers we download from fastest (torrent-stream's rechoke), so
-    // the upload stays a small share of the line. Peers asking for a piece
-    // the cache dropped get no answer (get fails, the wire drops it).
+    // uploads: false. Three unchoke slots were tried (round 3 on the
+    // Samsung): 0 bytes went out in a whole session. The rechoke works (a
+    // local leecher gets the pieces after 10 s), but the TV keeps only 48 MiB
+    // and the swarms of big files are mostly seeders, so no peer wants them.
     const engine = torrentStream(known.get(hash) || 'magnet:?xt=urn:btih:' + hash, {
-        dht: discover, tracker: discover, connections: 40, timeout: 12000, uploads: 3, verify: false, memoryOnly: true,
+        dht: discover, tracker: discover, connections: 40, timeout: 12000, uploads: false, verify: false, memoryOnly: true,
         trackers: trackers.concat(['udp://tracker.opentrackr.org:1337/announce', 'udp://tracker.torrent.eu.org:451/announce']),
         storage: (chunkLength) => ({
             chunkLength,
