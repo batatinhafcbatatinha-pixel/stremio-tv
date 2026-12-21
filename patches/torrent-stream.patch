@@ -1,7 +1,16 @@
 diff --git a/index.js b/index.js
 --- a/index.js
 +++ b/index.js
-@@ -117,6 +117,11 @@
+@@ -30,6 +30,8 @@ var DEFAULT_PORT = 6881
+ var BAD_PIECE_STRIKES_MAX = 3
+ var BAD_PIECE_STRIKES_DURATION = 120000 // 2 minutes
+ 
++var ENDGAME_COPIES = 2
++
+ var RECHOKE_INTERVAL = 10000
+ var RECHOKE_OPTIMISTIC_DURATION = 2
+ 
+@@ -117,6 +119,11 @@ var torrentStream = function (link, opts, cb) {
    })
    var blocked = blocklist(opts.blocklist)
  
@@ -13,7 +22,7 @@ diff --git a/index.js b/index.js
    discovery.on('peer', function (addr) {
      if (blocked.contains(addr.split(':')[0])) {
        engine.emit('blocked-peer', addr)
-@@ -156,6 +161,14 @@
+@@ -156,6 +163,14 @@ var torrentStream = function (link, opts, cb) {
        discovery.setTorrent(torrent)
      })
  
@@ -28,10 +37,10 @@ diff --git a/index.js b/index.js
      engine.files = torrent.files.map(function (file) {
        file = Object.create(file)
        var offsetPiece = (file.offset / torrent.pieceLength) | 0
-@@ -257,14 +270,11 @@
-
+@@ -257,14 +272,11 @@ var torrentStream = function (link, opts, cb) {
+ 
        if (!min) return false
-
+ 
 -      for (i = 0; i < r.length; i++) {
 -        if (r[i] === min) r[i] = null
 -      }
@@ -45,17 +54,97 @@ diff --git a/index.js b/index.js
 -        pieces[index].cancel((req.offset / piece.BLOCK_SIZE) | 0)
 +        if (req.piece === index) min.cancel(index, req.offset, req.length)
        }
-
+ 
        engine.emit('hotswap', min, wire, index)
-@@ -338,11 +348,11 @@
+@@ -298,12 +310,72 @@ var torrentStream = function (link, opts, cb) {
+         if (p !== pieces[index]) return onupdatetick()
+ 
+         if (err) {
+-          p.cancel(reservation)
++          // An endgame copy from another peer may have filled it already.
++          if (!p.get(reservation)) p.cancel(reservation)
+           onupdatetick()
+           return
+         }
+ 
+-        if (!p.set(reservation, block, wire)) return onupdatetick()
++        onblock(wire, index, p, reservation, block)
++      })
++
++      return true
++    }
++
++    // Endgame for a piece a reader waits on (critical): once all of its
++    // blocks are requested, the ones still missing are also asked of up to
++    // ENDGAME_COPIES more peers. The first copy is kept, the others are
++    // cancelled. A slow peer holding the last blocks no longer stalls the
++    // player while faster peers sit idle.
++    var onendgame = function (wire, index) {
++      var p = pieces[index]
++      if (!p || !critical[index] || !p.init()) return false
++      if (p._reservations < p._chunks || p._cancellations.length) return false
++      var copies = p.copies || (p.copies = [])
++
++      for (var block = 0; block < p._reservations; block++) {
++        if (p.get(block) || (copies[block] || 0) >= ENDGAME_COPIES) continue
++        var offset = p.chunkOffset(block)
++        var asked = wire.requests.some(function (req) {
++          return req.piece === index && req.offset === offset
++        })
++        if (asked) continue
++
++        var before = wire.requests.length
++        copies[block] = (copies[block] || 0) + 1
++        wire.request(index, offset, p.chunkLength(block), onendgameblock(wire, index, p, block))
++        return wire.requests.length > before
++      }
++
++      return false
++    }
++
++    var onendgameblock = function (wire, index, p, block) {
++      return function (err, data) {
++        p.copies[block]--
++        if (p !== pieces[index] || err || p.get(block)) return onupdatetick()
++        onblock(wire, index, p, block, data)
++      }
++    }
++
++    // The same block asked of other peers (endgame) is no longer needed.
++    var oncopies = function (wire, index, p, block) {
++      if (!p.copies) return
++      var offset = p.chunkOffset(block)
++      var length = p.chunkLength(block)
++      wires.forEach(function (other) {
++        if (other === wire) return
++        for (var k = 0; k < other.requests.length; k++) {
++          var req = other.requests[k]
++          if (req.piece === index && req.offset === offset) return other.cancel(index, offset, length)
++        }
++      })
++    }
++
++    var onblock = function (wire, index, p, reservation, block) {
++        var done = p.set(reservation, block, wire)
++        oncopies(wire, index, p, reservation)
++        if (!done) return onupdatetick()
+ 
+         var sources = p.sources
+         var buffer = p.flush()
+@@ -332,17 +404,14 @@ var torrentStream = function (link, opts, cb) {
+ 
+         onpiececomplete(index, buffer)
+         onupdatetick()
+-      })
+-
+-      return true
      }
-
+ 
      var onvalidatewire = function (wire) {
 -      if (wire.requests.length) return
--
--      for (var i = engine.selection.length - 1; i >= 0; i--) {
 +      if (wire.requests.length || !wire.peerPieces.length) return
-+
+ 
+-      for (var i = engine.selection.length - 1; i >= 0; i--) {
 +      for (var i = 0; i < engine.selection.length; i++) {
          var next = engine.selection[i]
 -        for (var j = next.to; j >= next.from + next.offset; j--) {
@@ -63,37 +152,42 @@ diff --git a/index.js b/index.js
            if (!wire.peerPieces[j]) continue
            if (onrequest(wire, j, false)) return
          }
-@@ -388,7 +398,9 @@
+@@ -388,7 +457,9 @@ var torrentStream = function (link, opts, cb) {
      }
-
+ 
      var select = function (wire, hotswap) {
 -      if (wire.requests.length >= MAX_REQUESTS) return true
 +      // Keep half a second in flight for proven peers, bounded at 256 KiB.
 +      var limit = Math.max(MAX_REQUESTS, Math.min(16, Math.ceil(wire.downloadSpeed() / (2 * piece.BLOCK_LENGTH))))
 +      if (wire.requests.length >= limit) return true
-
+ 
        // Pulse, or flood (default)
        if (swarm.downloaded > engine._flood && swarm.downloadSpeed() > engine._pulse) {
-@@ -401,8 +413,8 @@
+@@ -400,9 +471,12 @@ var torrentStream = function (link, opts, cb) {
+       for (var i = 0; i < engine.selection.length; i++) {
          var next = engine.selection[i]
          for (var j = next.from + next.offset; j <= next.to; j++) {
-           if (!wire.peerPieces[j] || !rank(j)) continue
+-          if (!wire.peerPieces[j] || !rank(j)) continue
 -          while (wire.requests.length < MAX_REQUESTS && onrequest(wire, j, critical[j] || hotswap)) {}
 -          if (wire.requests.length < MAX_REQUESTS) continue
++          // A piece a reader waits for is not left to faster peers alone:
++          // they may be the ones stalling on it (see onendgame).
++          if (!wire.peerPieces[j] || (!critical[j] && !rank(j))) continue
 +          while (wire.requests.length < limit && onrequest(wire, j, critical[j] || hotswap)) {}
++          while (wire.requests.length < limit && critical[j] && onendgame(wire, j)) {}
 +          if (wire.requests.length < limit) continue
            if (next.priority) shufflePriority(i)
            return true
          }
-@@ -590,6 +602,7 @@
-
+@@ -590,6 +664,7 @@ var torrentStream = function (link, opts, cb) {
+ 
      ontorrent(parseTorrent(buf))
-
+ 
 +    if (opts.memoryOnly) return
      mkdirp(path.dirname(torrentPath), function (err) {
        if (err) return engine.emit('error', err)
        fs.writeFile(torrentPath, buf, function (err) {
-@@ -609,6 +622,12 @@
+@@ -609,6 +684,12 @@ var torrentStream = function (link, opts, cb) {
    if (link.files && engine.metadata) {
      swarm.resume()
      ontorrent(link)

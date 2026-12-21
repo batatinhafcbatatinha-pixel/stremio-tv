@@ -200,6 +200,58 @@ test('streams beyond the memory cache and seeks back through a real peer', async
     }
 }, 80000);
 
+// Endgame: a peer that was fast holds the last blocks of the piece being
+// read and stops answering. It still ranks as fast, so the reader waited for
+// that wire's 12 s timeout instead of asking the idle peer.
+test('asks a stalled block of the piece being read of another peer', async () => {
+    const torrentStream = require('torrent-stream');
+    const { openTorrent } = require('../tizen/engine');
+    const size = 256 * 1024;
+    const count = 4;
+    const bytes = (i) => Buffer.alloc(size, i);
+    const hashes = Array.from({ length: count }, (_, i) => require('crypto').createHash('sha1').update(bytes(i)).digest());
+    const metadata = Buffer.concat([
+        Buffer.from('d4:infod6:lengthi' + count * size + 'e4:name10:sample.mp412:piece lengthi' + size + 'e6:pieces' + count * 20 + ':'),
+        ...hashes, Buffer.from('ee'),
+    ]);
+    const seeder = (stall) => {
+        const seed = torrentStream(metadata, {
+            dht: false, tracker: false, memoryOnly: true,
+            storage: () => ({
+                get(i, opts, done) {
+                    // Peer requests only: the seed's own check at start passes.
+                    if (stall && i === 0 && opts && opts.offset >= 8 * 16384) return;
+                    const offset = opts && opts.offset || 0;
+                    process.nextTick(done, null, bytes(i).slice(offset, offset + (opts && opts.length || size)));
+                },
+                put() {}, close() {},
+            }),
+        });
+        seed.on('wire', (wire) => wire.on('interested', () => wire.unchoke()));
+        return seed;
+    };
+    const seeds = [seeder(true), seeder(false)];
+    try {
+        await Promise.all(seeds.map((seed) => new Promise((resolve) => seed.listen(resolve))));
+        open.mockImplementation((id) => {
+            const client = openTorrent(id, [], false);
+            // The swarm starts paused and then dials one queued peer.
+            client.connect('127.0.0.1:' + seeds[0].port);
+            setTimeout(() => client.connect('127.0.0.1:' + seeds[1].port), 50);
+            return client;
+        });
+        const started = Date.now();
+        const res = await fetch(url + seeds[0].infoHash + '/0', {
+            headers: { Range: 'bytes=0-' + (2 * size - 1) }, signal: AbortSignal.timeout(20000),
+        });
+        const result = Buffer.from(await res.arrayBuffer());
+        expect(result.equals(Buffer.concat([bytes(0), bytes(1)]))).toBe(true);
+        expect(Date.now() - started).toBeLessThan(6000);
+    } finally {
+        seeds.forEach((seed) => seed.destroy());
+    }
+}, 30000);
+
 test('only accepts bounded cache sizes and applies changes to the active torrent', async () => {
     const change = (value) => fetch(url + 'tv-cache/' + value, { method: 'POST' });
     await change(16);

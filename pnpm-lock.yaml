@@ -6,7 +6,7 @@ settings:
 
 patchedDependencies:
   '@stremio/stremio-video@0.3.0': aa407d585d1814e38400990b948c9156f134e6ac74a322151898f477856768ee
-  torrent-stream@1.2.1: dff25fde234e6837d4961004a8e768c32a977eba1c02b55d612d11d816418c9a
+  torrent-stream@1.2.1: a7591a18e9a8eccc32aa09e03b5c0330f59809ffd92b67729cbbcabdcc21b26b
 
 importers:
 
@@ -87,7 +87,7 @@ importers:
         version: 5.5.0(webpack@5.106.2)
       torrent-stream:
         specifier: 1.2.1
-        version: 1.2.1(patch_hash=dff25fde234e6837d4961004a8e768c32a977eba1c02b55d612d11d816418c9a)
+        version: 1.2.1(patch_hash=a7591a18e9a8eccc32aa09e03b5c0330f59809ffd92b67729cbbcabdcc21b26b)
       ts-loader:
         specifier: 9.5.7
         version: 9.5.7(typescript@5.9.3)(webpack@5.106.2)
@@ -7729,7 +7729,7 @@ snapshots:
 
   torrent-piece@1.1.2: {}
 
-  torrent-stream@1.2.1(patch_hash=dff25fde234e6837d4961004a8e768c32a977eba1c02b55d612d11d816418c9a):
+  torrent-stream@1.2.1(patch_hash=a7591a18e9a8eccc32aa09e03b5c0330f59809ffd92b67729cbbcabdcc21b26b):
     dependencies:
       bitfield: 0.1.0
       bncode: 0.5.3
