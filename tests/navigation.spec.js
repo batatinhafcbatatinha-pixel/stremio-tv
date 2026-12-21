@@ -56,6 +56,16 @@ describe('navigation', () => {
         expect(navigation.place()).toEqual(['row', 'r1']);
     });
 
+    it('counts arrow presses, so a screen can tell whether the user moved', () => {
+        document.body.innerHTML = `<div data-nav="row" data-box="0 0 1000 100">${item('a', '0 0 100 100')}${item('b', '120 0 100 100')}</div>`;
+        const navigation = createNavigation();
+        navigation.check();
+        const before = navigation.moves();
+        navigation.move('right');
+        navigation.move('right');
+        expect(navigation.moves() - before).toBe(2);
+    });
+
     it('never enters an area whose items are all disabled', () => {
         document.body.innerHTML = `
             <div data-nav="top" data-box="0 0 1000 100">${item('t', '0 0 100 100')}</div>

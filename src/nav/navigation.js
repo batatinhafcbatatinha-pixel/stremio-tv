@@ -131,6 +131,7 @@ const createNavigation = () => {
     const interceptors = []; // functions (action, event) => true when handled
     const listeners = new Set(); // functions (item) on every focus change
     const seenAutofocus = new WeakSet();
+    let moves = 0; // arrow presses so far (see moves())
     let observer = null;
     let scheduled = false;
 
@@ -227,6 +228,7 @@ const createNavigation = () => {
     const focusArea = (area, from, direction) => focus(entryOf(area, from, direction));
 
     const move = (direction) => {
+        moves += 1;
         if (!current || !isVisible(current)) {
             restore();
             return;
@@ -355,6 +357,11 @@ const createNavigation = () => {
         },
         onBack(handler) {
             backHandler = handler;
+        },
+        // A count of arrow presses: a screen compares two readings to know
+        // whether the user moved in between (and owns the focus now).
+        moves() {
+            return moves;
         },
         onFocus(listener) {
             listeners.add(listener);

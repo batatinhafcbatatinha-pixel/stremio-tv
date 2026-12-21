@@ -13,6 +13,7 @@ import { t } from '../common/i18n';
 import { detectCapabilities, analyzeAll, sortAnalyzed, chipsFor, runtimeMs, profileOfModel } from '../common/sourceIntelligence';
 import useModelState from '../core/useModelState';
 import { saveSourceQueue } from '../common/sourceIntelligence/sourceQueue';
+import navigation from '../nav/navigation';
 import styles from './Sources.less';
 
 const ALL = 'all';
@@ -50,7 +51,12 @@ const Sources = ({ meta, videoId, groups }) => {
     const [sort, setSort] = useState(savedSort);
     const [picking, setPicking] = useState(false);
     const ready = useMemo(() => groups.filter((group) => group.content?.type === 'Ready' && group.content.content.length > 0), [groups]);
-    const loading = groups.some((group) => group.content?.type === 'Loading');
+    // No groups yet is loading too: the core lists the addons a moment after
+    // the route changes, and "no sources" flashed in between.
+    const loading = groups.length === 0 || groups.some((group) => group.content?.type === 'Loading');
+    // The list takes the focus when its first source arrives, unless an
+    // arrow was pressed since this video opened (the user is elsewhere).
+    const movesAtOpen = useMemo(() => navigation.moves(), [videoId]);
     const [count, setCount] = useState(INITIAL);
     const rowRef = useRef(null);
     const streams = useMemo(() => {
@@ -104,7 +110,7 @@ const Sources = ({ meta, videoId, groups }) => {
         };
         element.addEventListener('navfocus', onFocus);
         return () => element.removeEventListener('navfocus', onFocus);
-    }, [hasStreams]);
+    }, [hasStreams, videoId]);
     const sortLabel = (value) => t(`SOURCES_SORT_${value.toUpperCase()}`);
 
     return (
@@ -124,7 +130,11 @@ const Sources = ({ meta, videoId, groups }) => {
             </div>
             {
                 streams.length > 0 ?
-                    <div ref={rowRef} className={styles.row} data-nav={'sources'} data-nav-autofocus={''} data-nav-throttle={'160'}>
+                    // Keys: each branch is a new element, so the list is a
+                    // fresh autofocus area for navigation (a reused div kept
+                    // the "seen" mark of the empty state and focus went to
+                    // the similar titles).
+                    <div key={`sources-${videoId}`} ref={rowRef} className={styles.row} data-nav={'sources'} data-nav-autofocus={navigation.moves() === movesAtOpen ? '' : undefined} data-nav-throttle={'160'}>
                         <div className={styles.track} data-nav-scroll={'x'}>
                             {streams.slice(0, shown).map((entry, index) => (
                                 <Card
@@ -144,9 +154,9 @@ const Sources = ({ meta, videoId, groups }) => {
                     </div>
                     :
                     loading ?
-                        <div className={styles.status}>{t('LOADING_SOURCES')}</div>
+                        <div key={'loading'} className={styles.status}>{t('LOADING_SOURCES')}</div>
                         :
-                        <div className={styles.empty} data-nav={'sources-empty'} data-nav-autofocus={''}>
+                        <div key={'empty'} className={styles.empty} data-nav={'sources-empty'} data-nav-autofocus={''}>
                             <div className={styles.status}>{t('NO_SOURCES')}</div>
                             <Button label={t('BACK')} isDefault={true} onClick={() => window.history.back()} />
                         </div>
