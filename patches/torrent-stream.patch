@@ -1,16 +1,33 @@
 diff --git a/index.js b/index.js
 --- a/index.js
 +++ b/index.js
-@@ -30,6 +30,8 @@ var DEFAULT_PORT = 6881
+@@ -30,6 +30,10 @@ var DEFAULT_PORT = 6881
  var BAD_PIECE_STRIKES_MAX = 3
  var BAD_PIECE_STRIKES_DURATION = 120000 // 2 minutes
  
 +var ENDGAME_COPIES = 2
++// A piece a reader waits on with no block for this long is stalled.
++var STALL_TIME = 1500
 +
  var RECHOKE_INTERVAL = 10000
  var RECHOKE_OPTIMISTIC_DURATION = 2
  
-@@ -117,6 +119,11 @@ var torrentStream = function (link, opts, cb) {
+@@ -88,12 +92,14 @@ var torrentStream = function (link, opts, cb) {
+ 
+   var wires = swarm.wires
+   var critical = []
++  var stalls = [] // last progress of a piece a reader waits on
+   var refresh = noop
+ 
+   var rechokeSlots = (opts.uploads === false || opts.uploads === 0) ? 0 : (+opts.uploads || 10)
+   var rechokeOptimistic = null
+   var rechokeOptimisticTime = 0
+   var rechokeIntervalId
++  var stallIntervalId
+ 
+   engine.infoHash = infoHash
+   engine.metadata = metadata
+@@ -117,6 +123,11 @@ var torrentStream = function (link, opts, cb) {
    })
    var blocked = blocklist(opts.blocklist)
  
@@ -22,7 +39,7 @@ diff --git a/index.js b/index.js
    discovery.on('peer', function (addr) {
      if (blocked.contains(addr.split(':')[0])) {
        engine.emit('blocked-peer', addr)
-@@ -156,6 +163,14 @@ var torrentStream = function (link, opts, cb) {
+@@ -156,6 +167,14 @@ var torrentStream = function (link, opts, cb) {
        discovery.setTorrent(torrent)
      })
  
@@ -37,7 +54,15 @@ diff --git a/index.js b/index.js
      engine.files = torrent.files.map(function (file) {
        file = Object.create(file)
        var offsetPiece = (file.offset / torrent.pieceLength) | 0
-@@ -257,14 +272,11 @@ var torrentStream = function (link, opts, cb) {
+@@ -223,6 +242,7 @@ var torrentStream = function (link, opts, cb) {
+ 
+       pieces[index] = null
+       reservations[index] = null
++      stalls[index] = 0
+       engine.bitfield.set(index, true)
+ 
+       for (var i = 0; i < wires.length; i++) wires[i].have(index)
+@@ -257,14 +277,11 @@ var torrentStream = function (link, opts, cb) {
  
        if (!min) return false
  
@@ -56,7 +81,7 @@ diff --git a/index.js b/index.js
        }
  
        engine.emit('hotswap', min, wire, index)
-@@ -298,12 +310,72 @@ var torrentStream = function (link, opts, cb) {
+@@ -298,12 +315,74 @@ var torrentStream = function (link, opts, cb) {
          if (p !== pieces[index]) return onupdatetick()
  
          if (err) {
@@ -74,14 +99,15 @@ diff --git a/index.js b/index.js
 +      return true
 +    }
 +
-+    // Endgame for a piece a reader waits on (critical): once all of its
-+    // blocks are requested, the ones still missing are also asked of up to
++    // Endgame for a piece a reader waits on once it stalls (no block for
++    // STALL_TIME): the blocks still missing are also asked of up to
 +    // ENDGAME_COPIES more peers. The first copy is kept, the others are
 +    // cancelled. A slow peer holding the last blocks no longer stalls the
-+    // player while faster peers sit idle.
++    // player while faster peers sit idle. Only on a stall: copies cost
++    // bandwidth a weak swarm does not have.
 +    var onendgame = function (wire, index) {
 +      var p = pieces[index]
-+      if (!p || !critical[index] || !p.init()) return false
++      if (!p || !stalled(index) || !p.init()) return false
 +      if (p._reservations < p._chunks || p._cancellations.length) return false
 +      var copies = p.copies || (p.copies = [])
 +
@@ -125,13 +151,14 @@ diff --git a/index.js b/index.js
 +    }
 +
 +    var onblock = function (wire, index, p, reservation, block) {
++        if (stalls[index]) stalls[index] = Date.now()
 +        var done = p.set(reservation, block, wire)
 +        oncopies(wire, index, p, reservation)
 +        if (!done) return onupdatetick()
  
          var sources = p.sources
          var buffer = p.flush()
-@@ -332,17 +404,14 @@ var torrentStream = function (link, opts, cb) {
+@@ -332,17 +411,14 @@ var torrentStream = function (link, opts, cb) {
  
          onpiececomplete(index, buffer)
          onupdatetick()
@@ -152,7 +179,7 @@ diff --git a/index.js b/index.js
            if (!wire.peerPieces[j]) continue
            if (onrequest(wire, j, false)) return
          }
-@@ -388,7 +457,9 @@ var torrentStream = function (link, opts, cb) {
+@@ -388,7 +464,9 @@ var torrentStream = function (link, opts, cb) {
      }
  
      var select = function (wire, hotswap) {
@@ -163,23 +190,32 @@ diff --git a/index.js b/index.js
  
        // Pulse, or flood (default)
        if (swarm.downloaded > engine._flood && swarm.downloadSpeed() > engine._pulse) {
-@@ -400,9 +471,12 @@ var torrentStream = function (link, opts, cb) {
+@@ -400,9 +478,12 @@ var torrentStream = function (link, opts, cb) {
        for (var i = 0; i < engine.selection.length; i++) {
          var next = engine.selection[i]
          for (var j = next.from + next.offset; j <= next.to; j++) {
 -          if (!wire.peerPieces[j] || !rank(j)) continue
 -          while (wire.requests.length < MAX_REQUESTS && onrequest(wire, j, critical[j] || hotswap)) {}
 -          if (wire.requests.length < MAX_REQUESTS) continue
-+          // A piece a reader waits for is not left to faster peers alone:
-+          // they may be the ones stalling on it (see onendgame).
-+          if (!wire.peerPieces[j] || (!critical[j] && !rank(j))) continue
++          // A stalled piece a reader waits for is not left to faster peers
++          // alone: they may be the ones stalling on it (see onendgame).
++          if (!wire.peerPieces[j] || (!rank(j) && !stalled(j))) continue
 +          while (wire.requests.length < limit && onrequest(wire, j, critical[j] || hotswap)) {}
-+          while (wire.requests.length < limit && critical[j] && onendgame(wire, j)) {}
++          while (wire.requests.length < limit && onendgame(wire, j)) {}
 +          if (wire.requests.length < limit) continue
            if (next.priority) shufflePriority(i)
            return true
          }
-@@ -590,6 +664,7 @@ var torrentStream = function (link, opts, cb) {
+@@ -556,6 +637,8 @@ var torrentStream = function (link, opts, cb) {
+       }
+ 
+       rechokeIntervalId = setInterval(onrechoke, RECHOKE_INTERVAL)
++      // Nothing else wakes the requests up when every peer went quiet.
++      stallIntervalId = setInterval(onupdate, STALL_TIME)
+ 
+       process.nextTick(function () {
+         engine.emit('torrent', torrent)
+@@ -590,6 +673,7 @@ var torrentStream = function (link, opts, cb) {
  
      ontorrent(parseTorrent(buf))
  
@@ -187,7 +223,7 @@ diff --git a/index.js b/index.js
      mkdirp(path.dirname(torrentPath), function (err) {
        if (err) return engine.emit('error', err)
        fs.writeFile(torrentPath, buf, function (err) {
-@@ -609,6 +684,12 @@ var torrentStream = function (link, opts, cb) {
+@@ -609,6 +693,12 @@ var torrentStream = function (link, opts, cb) {
    if (link.files && engine.metadata) {
      swarm.resume()
      ontorrent(link)
@@ -200,3 +236,29 @@ diff --git a/index.js b/index.js
    } else {
      fs.readFile(torrentPath, function (_, buf) {
        if (destroyed) return
+@@ -632,8 +722,16 @@ var torrentStream = function (link, opts, cb) {
+     })
+   }
+ 
++  var stalled = function (index) {
++    return !!(critical[index] && stalls[index] && Date.now() - stalls[index] > STALL_TIME)
++  }
++
+   engine.critical = function (piece, width) {
+-    for (var i = 0; i < (width || 1); i++) critical[piece + i] = true
++    for (var i = 0; i < (width || 1); i++) {
++      critical[piece + i] = true
++      // A mark older than a minute is from a read given up (a seek away).
++      if (!stalls[piece + i] || Date.now() - stalls[piece + i] > 60000) stalls[piece + i] = Date.now()
++    }
+   }
+ 
+   engine.select = function (from, to, priority, notify) {
+@@ -751,6 +849,7 @@ var torrentStream = function (link, opts, cb) {
+     destroyed = true
+     swarm.destroy()
+     clearInterval(rechokeIntervalId)
++    clearInterval(stallIntervalId)
+     discovery.stop()
+     if (engine.store && engine.store.close) {
+       engine.store.close(cb)
