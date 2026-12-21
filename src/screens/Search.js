@@ -15,7 +15,8 @@ import page from './Page.less';
 import styles from './Search.less';
 
 const LOAD_AHEAD = 4;
-const TYPE_DELAY = 800;
+// A pause in typing that searches; OK/Done on the keyboard searches at once.
+const TYPE_DELAY = 450;
 
 const fromCatalog = (item) => ({ ...item, poster: poster(item.poster) });
 
@@ -26,10 +27,17 @@ const Search = ({ active, query }) => {
         :
         { action: 'Unload' }), [text]);
     const search = useModelState({ model: 'search', action, initial: { catalogs: [] } });
+    const requested = useRef(-1);
+    // The first rows go out with the Load (which only lists the catalogs),
+    // not one state round later; the core skips indexes past the end.
+    useEffect(() => {
+        if (text.length === 0) return;
+        requested.current = LOAD_AHEAD;
+        core.dispatch({ action: 'CatalogsWithExtra', args: { action: 'LoadRange', args: { start: 0, end: LOAD_AHEAD } } }, 'search');
+    }, [action]);
     const [value, setValue] = useState(text);
     const [focusedRow, setFocusedRow] = useState(0);
     const [menuItem, setMenuItem] = useState(null);
-    const requested = useRef(-1);
     const timer = useRef(null);
 
     useEffect(() => setValue(text), [text]);
