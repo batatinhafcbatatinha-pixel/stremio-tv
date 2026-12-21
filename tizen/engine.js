@@ -21,6 +21,17 @@ function pinEnds(engine, file) {
     engine.pinned = [Math.floor(file.offset / size), Math.floor((file.offset + Math.max(0, file.length - 1)) / size)];
 }
 
+// Metadata of the last torrents opened. The engine is dropped after 3 idle
+// minutes; opening the title again then starts on its pieces at once instead
+// of first fetching the metadata from peers (ut_metadata).
+const known = new Map();
+const KNOWN = 4;
+function remember(hash, torrent) {
+    known.delete(hash);
+    known.set(hash, torrent);
+    while (known.size > KNOWN) known.delete(known.keys().next().value);
+}
+
 function openTorrent(hash, trackers, discover = true) {
     const cache = new Map();
     let bytes = 0;
@@ -29,7 +40,7 @@ function openTorrent(hash, trackers, discover = true) {
     // to the peers we download from fastest (torrent-stream's rechoke), so
     // the upload stays a small share of the line. Peers asking for a piece
     // the cache dropped get no answer (get fails, the wire drops it).
-    const engine = torrentStream('magnet:?xt=urn:btih:' + hash, {
+    const engine = torrentStream(known.get(hash) || 'magnet:?xt=urn:btih:' + hash, {
         dht: discover, tracker: discover, connections: 40, timeout: 12000, uploads: 3, verify: false, memoryOnly: true,
         trackers: trackers.concat(['udp://tracker.opentrackr.org:1337/announce', 'udp://tracker.torrent.eu.org:451/announce']),
         storage: (chunkLength) => ({
@@ -59,6 +70,7 @@ function openTorrent(hash, trackers, discover = true) {
         }),
     });
     engine.cacheMiB = defaultMiB;
+    engine.once('ready', () => remember(hash, engine.torrent));
     return engine;
 }
 

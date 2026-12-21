@@ -88,6 +88,17 @@ test('streams verified bytes from a local peer without a PC server or disk cache
             headers: { Range: 'bytes=3-6' }, signal: AbortSignal.timeout(10000),
         });
         expect(await res.text()).toBe('3456');
+        // Reopened without any peer: the metadata is remembered.
+        const again = openTorrent(seed.infoHash, [], false);
+        try {
+            await new Promise((resolve, reject) => {
+                again.once('ready', resolve);
+                setTimeout(() => reject(new Error('metadata not remembered')), 3000);
+            });
+            expect(again.files[0].name).toBe('sample.mp4');
+        } finally {
+            again.destroy();
+        }
     } finally {
         seed.destroy();
     }
