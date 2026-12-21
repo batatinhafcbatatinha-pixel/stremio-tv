@@ -61,3 +61,24 @@ describe('tech info', () => {
         expect(bufferedAhead(ranges, 70)).toBe(0);
     });
 });
+
+describe('warming the PC torrent', () => {
+    const { warmTorrent } = require('../src/player/seekFrames');
+    const hash = 'ABCDE'.repeat(8);
+    afterEach(() => {
+        delete global.fetch;
+    });
+    it('asks the PC server to open the torrent with its trackers', async () => {
+        global.fetch = jest.fn(() => Promise.resolve({ ok: true }));
+        await warmTorrent({ infoHash: hash, sources: ['tracker:udp://a:1', 'udp://b:2', 'dht:' + hash.toLowerCase()] }, 'http://192.168.0.2:11470/');
+        const [url, init] = global.fetch.mock.calls[0];
+        expect(url).toBe(`http://192.168.0.2:11470/${hash.toLowerCase()}/create`);
+        expect(JSON.parse(init.body).peerSearch.sources).toEqual(['dht:' + hash.toLowerCase(), 'tracker:udp://a:1', 'tracker:udp://b:2']);
+    });
+    it('does nothing without a torrent or a server, and ignores failures', async () => {
+        global.fetch = jest.fn(() => Promise.reject(new Error('offline')));
+        expect(warmTorrent({ url: 'http://x/y.mp4' }, 'http://192.168.0.2:11470/')).toBeNull();
+        expect(warmTorrent({ infoHash: hash }, null)).toBeNull();
+        await expect(warmTorrent({ infoHash: hash }, 'http://192.168.0.2:11470')).resolves.toBeNull();
+    });
+});

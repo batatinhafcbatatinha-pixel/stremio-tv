@@ -24,7 +24,7 @@ import useSeekFrames from './useSeekFrames';
 import useSpriteFrames from './useSpriteFrames';
 import useExtensionsBridge, { useExtensionButtons } from './useExtensionsBridge';
 import { extensionHost } from '../common/extensions/host';
-import { backgroundTimes, BACKGROUND_STEP } from './seekFrames';
+import { backgroundTimes, BACKGROUND_STEP, warmTorrent } from './seekFrames';
 import { STRIP_OFFSETS } from './SeekStrip';
 
 import { neighbourHref } from '../common/channels';
@@ -560,6 +560,12 @@ const Player = ({ params }) => {
     // The local TV engine has no ffmpeg. Only send torrent identifiers
     // to the configured PC and leave it free for faces while paused.
     const frameServer = isTorrent && isTvServer(serverUrl) ? pcServerUrl() : serverUrl;
+    const warmed = useRef(null);
+    useEffect(() => {
+        if (!isTorrent || frameServer === serverUrl || !readyStream || warmed.current === readyStream.infoHash) return;
+        warmed.current = readyStream.infoHash;
+        warmTorrent(readyStream, frameServer);
+    }, [isTorrent, frameServer, serverUrl, readyStream]);
     const wanted = stripTime === null ? (state.paused ? [] : background) : [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead);
     const single = useSeekFrames(readyStream, frameServer, sprites.available || state.buffering ? [] : wanted);
     const frames = sprites.available ? sprites : single;

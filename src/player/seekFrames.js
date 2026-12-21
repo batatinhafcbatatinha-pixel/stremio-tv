@@ -26,6 +26,24 @@ export const frameUrlFactory = (stream, serverUrl) => {
     return (seconds) => `${server}/thumb.jpg?from=${from}&at=${seconds}`;
 };
 
+// "On this TV" with a torrent: the strip's frames come from the PC's server
+// (Player.js), which opened the torrent only at the first frame (12.4 s on
+// the Samsung). Its /create when the player opens lets it find peers and the
+// metadata meanwhile; it downloads nothing until a frame is asked for.
+export const warmTorrent = (stream, serverUrl) => {
+    if (!stream || typeof stream.infoHash !== 'string' || !/^[0-9a-f]{40}$/i.test(stream.infoHash) || !isHttpUrl(serverUrl)) return null;
+    const infoHash = stream.infoHash.toLowerCase();
+    const trackers = (Array.isArray(stream.sources) ? stream.sources : [])
+        .filter((source) => typeof source === 'string')
+        .map((source) => (/^(tracker|dht):/.test(source) ? source : `tracker:${source}`));
+    const sources = [`dht:${infoHash}`].concat(trackers).filter((source, index, all) => all.indexOf(source) === index);
+    return fetch(`${serverUrl.replace(/\/+$/, '')}/${infoHash}/create`, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ torrent: { infoHash }, peerSearch: { sources, min: 40, max: 200 }, guessFileIdx: false }),
+    }).catch(() => null);
+};
+
 export const toBucket = (time) => Math.max(0, Math.floor(time / BUCKET_MS) * BUCKET_MS);
 
 // The scenes shown while seeking: one step before, the target, one after

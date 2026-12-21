@@ -1,5 +1,5 @@
-// Loads seek strip frames two at a time (latest wanted first), downscaled
-// and cached. After a few failures in a row it stops trying.
+// Loads seek strip frames two at a time (one for torrents), latest wanted
+// first, downscaled and cached. After a few failures in a row it stops trying.
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { frameUrlFactory, toBucket, BUCKET_MS } from './seekFrames';
 
@@ -7,7 +7,9 @@ const WIDTH = 384;
 const MAX_CACHE = 120;
 const MAX_FAILURES = 3;
 const TIMEOUT = 20000;
-// Two at once: each takes seconds of ffmpeg on the server.
+// Two at once: each takes seconds of ffmpeg on the server. A torrent frame
+// also makes the server fetch pieces far apart: two at once split the
+// swarm between them and timed out (2 of 7 on the PC), so one at a time.
 const PARALLEL = 2;
 // While a scene's own frame loads, a frame at most this far from it stands in:
 // under half the strip's gap (10 s at least), so two scenes never show one frame.
@@ -72,10 +74,7 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
 
     const pump = useRef(null);
     pump.current = () => {
-        // Complete the target before starting speculative neighbours. A
-        // torrent seek can otherwise compete with speech for distant pieces.
-        const target = wantedRef.current[0];
-        const limit = stream?.infoHash && !cache.current.has(target) ? 1 : PARALLEL;
+        const limit = stream?.infoHash ? 1 : PARALLEL;
         if (build === null || failed || busy.current.size >= limit) return;
         const bucket = wantedRef.current.find((value) => !cache.current.has(value) && !busy.current.has(value));
         if (bucket === undefined) return;
