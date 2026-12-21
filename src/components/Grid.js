@@ -1,7 +1,8 @@
 // Posters in rows that wrap, for a catalog or the library. Posters are added
 // as focus goes down; near the end, `onEnd` asks for the next page.
-import React, { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Poster from './Poster';
+import { itemKeys } from '../common/itemKeys';
 import styles from './Grid.less';
 
 const INITIAL = 28;
@@ -59,13 +60,14 @@ const Grid = ({ id, items, onOpen, onFocusItem, onEnd, autofocus = true }) => {
         if (onOpen && itemsRef.current[index]) onOpen(itemsRef.current[index]);
     }, [onOpen]);
 
+    const keys = useMemo(() => itemKeys(items), [items]);
     const row = Math.floor(focus / columns);
     const firstImage = (row - ROWS_BEHIND) * columns;
     const lastImage = (row + ROWS_AHEAD + 1) * columns - 1;
     return (
         <div ref={ref} className={styles.grid} data-nav={id} data-nav-throttle={'150'} data-nav-autofocus={autofocus ? '' : undefined}>
             {items.slice(0, count).map((item, index) => (
-                <Poster key={`${item.id}-${index}`} index={index} item={item} shape={'poster'} showImage={index >= firstImage && index <= lastImage} onClick={onClick} />
+                <Poster key={keys[index]} index={index} item={item} shape={'poster'} showImage={index >= firstImage && index <= lastImage} onClick={onClick} />
             ))}
         </div>
     );

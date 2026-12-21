@@ -3,8 +3,9 @@
 // the ones around the focus keep their picture: each picture is a canvas,
 // and on the LG every canvas is a layer of its own that the TV composites
 // on every frame (105 of them on the home after a few rows: 0.3-1 s per key).
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Poster from './Poster';
+import { itemKeys } from '../common/itemKeys';
 import styles from './Row.less';
 
 const AHEAD = 10;
@@ -40,6 +41,7 @@ const Row = ({ id, rowIndex, title, items, near, isDefault, enterAtStart, onFocu
         if (onOpen && itemsRef.current[index]) onOpen(itemsRef.current[index]);
     }, [onOpen]);
 
+    const keys = useMemo(() => itemKeys(items), [items]);
     const shape = items[0]?.posterShape ?? 'poster';
     return (
         <section ref={ref} className={styles.row} data-nav-anchor={''} data-nav={id} data-nav-throttle={'180'} data-nav-autofocus={isDefault ? '' : undefined}>
@@ -47,7 +49,7 @@ const Row = ({ id, rowIndex, title, items, near, isDefault, enterAtStart, onFocu
             <div className={styles.viewport}>
                 <div className={styles.track} data-nav-scroll={'x'} data-nav-scroll-clamp={''}>
                     {items.slice(0, count).map((item, index) => (
-                        <Poster key={`${item.id}-${index}`} index={index} item={item} shape={shape} showImage={near && index >= focus - IMAGES_BEHIND && index <= focus + IMAGES_AHEAD} isEntry={enterAtStart && index === 0} onClick={onClick} />
+                        <Poster key={keys[index]} index={index} item={item} shape={shape} showImage={near && index >= focus - IMAGES_BEHIND && index <= focus + IMAGES_AHEAD} isEntry={enterAtStart && index === 0} onClick={onClick} />
                     ))}
                 </div>
             </div>

@@ -152,11 +152,15 @@ export const useWorkerImage = (url, { anchorTop = false, scale = 1, finish = nul
     const [state, setState] = useState({ url: null, shown: false, failed: false });
     const [generation, setGeneration] = useState(0);
     const drawn = useRef(false);
+    // Mounted with no size (a screen hidden with display: none, like the home
+    // under the player): drawn once it has one, on the next repaintImages.
+    const sizeless = useRef(false);
     useLayoutEffect(() => {
         const element = canvas.current;
         if (!url || !element) return undefined;
         const repaint = () => {
-            if (drawn.current && isBlank(element)) setGeneration((value) => value + 1);
+            const waiting = sizeless.current && element.clientWidth > 0 && element.clientHeight > 0;
+            if (waiting || (drawn.current && isBlank(element))) setGeneration((value) => value + 1);
         };
         painters.add(repaint);
         element.addEventListener('contextrestored', repaint);
@@ -168,10 +172,14 @@ export const useWorkerImage = (url, { anchorTop = false, scale = 1, finish = nul
     useLayoutEffect(() => {
         const element = canvas.current;
         drawn.current = false;
+        sizeless.current = false;
         if (!url || !element) return undefined;
         const width = Math.round(element.clientWidth * RATIO * scale);
         const height = Math.round(element.clientHeight * RATIO * scale);
-        if (width === 0 || height === 0) return undefined;
+        if (width === 0 || height === 0) {
+            sizeless.current = true;
+            return undefined;
+        }
         const request = requestBitmap(url, width, height, anchorTop, priority);
         let alive = true;
         let unqueue = null;
