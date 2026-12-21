@@ -58,6 +58,12 @@ const useRecommendations = () => {
 };
 
 const LOAD_AHEAD = 4;
+// Rows further down are asked for once focus rests on a row: every catalog
+// that answers re-renders the home, and while ↑↓ is pressed that work
+// landed in the frames of the keys.
+const LOAD_REST = 400;
+// Board states at most this often while catalogs answer (same reason).
+const BOARD_THROTTLE = 400;
 
 const BOARD_LOAD = { action: 'Load', args: { model: 'CatalogsWithExtra', args: { extra: [] } } };
 
@@ -79,6 +85,7 @@ const fromLibrary = (item) => ({
 });
 
 const fromCatalog = (item) => ({ ...item, poster: poster(item.poster) });
+const fromListEntry = (entry) => fromCatalog(toBoardItem(entry));
 
 // The same mapped array for the same core array: rows whose catalog did not
 // change keep their props and do not re-render.
@@ -89,7 +96,7 @@ const mapOnce = (list, map) => {
 };
 
 const Home = ({ active }) => {
-    const board = useModelState({ model: 'board', action: BOARD_LOAD, deps: ['ctx'], initial: { catalogs: [] } });
+    const board = useModelState({ model: 'board', action: BOARD_LOAD, deps: ['ctx'], throttle: BOARD_THROTTLE, initial: { catalogs: [] } });
     const continueWatching = useModelState({ model: 'continue_watching_preview', initial: { items: [] } });
     const [focusedRow, setFocusedRow] = useState(0);
     const [menuItem, setMenuItem] = useState(null);
@@ -108,7 +115,7 @@ const Home = ({ active }) => {
         const watching = (Array.isArray(continueWatching?.items) ? mapOnce(continueWatching.items, fromLibrary) : []).filter((item) => !abandoned.has(item.id));
         if (watching.length > 0) list.push({ id: 'continue', title: t('CONTINUE_WATCHING'), items: watching });
         ['favorites', 'rewatch'].forEach((name) => {
-            if (lists[name].length > 0) list.push({ id: `list-${name}`, title: t(`LISTS_${name.toUpperCase()}`), items: lists[name].map((entry) => fromCatalog(toBoardItem(entry))) });
+            if (lists[name].length > 0) list.push({ id: `list-${name}`, title: t(`LISTS_${name.toUpperCase()}`), items: mapOnce(lists[name], fromListEntry) });
         });
         if (recommended.length > 0) list.push({ id: 'recommended', title: t('BOARD_RECOMMENDED'), items: mapOnce(recommended, fromCatalog) });
         catalogs.forEach((catalog, index) => {
@@ -119,16 +126,28 @@ const Home = ({ active }) => {
         return list;
     }, [catalogs, continueWatching, lists, recommended]);
 
-    // Ask the core for the catalogs a few rows past the focused one.
+    // The first rows go out with the board's Load (BOARD_LOAD only lists the
+    // catalogs), not one state round later; the core skips indexes past the end.
     useEffect(() => {
-        if (catalogs.length === 0) return;
-        const row = rows[focusedRow];
+        requested.current = LOAD_AHEAD;
+        core.dispatch({ action: 'CatalogsWithExtra', args: { action: 'LoadRange', args: { start: 0, end: LOAD_AHEAD } } }, 'board');
+    }, []);
+
+    // Ask the core for the catalogs a few rows past the focused one.
+    const rowsRef = useRef(rows);
+    rowsRef.current = rows;
+    useEffect(() => {
+        if (catalogs.length === 0) return undefined;
+        const row = rowsRef.current[focusedRow];
         const from = row && typeof row.catalogIndex === 'number' ? row.catalogIndex : 0;
         const end = Math.min(catalogs.length - 1, from + LOAD_AHEAD);
-        if (end <= requested.current) return;
-        requested.current = end;
-        core.dispatch({ action: 'CatalogsWithExtra', args: { action: 'LoadRange', args: { start: 0, end } } }, 'board');
-    }, [catalogs.length, focusedRow, rows]);
+        if (end <= requested.current) return undefined;
+        const timer = setTimeout(() => {
+            requested.current = end;
+            core.dispatch({ action: 'CatalogsWithExtra', args: { action: 'LoadRange', args: { start: 0, end } } }, 'board');
+        }, LOAD_REST);
+        return () => clearTimeout(timer);
+    }, [catalogs.length, focusedRow]);
 
     const onFocusItem = useCallback((item, index, rowIndex) => {
         focused.set(item);
