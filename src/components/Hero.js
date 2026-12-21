@@ -38,7 +38,7 @@ const fadeEdges = (context, width, height) => {
 // Samsung). It appears at once when ready (no fade: an opacity animation
 // over the whole box costs frames); `onShown` lets the older one go.
 const CanvasLayer = ({ url, onShown, onFailed }) => {
-    const { canvas, shown, failed } = useWorkerImage(url, { anchorTop: true, scale: SCALE, finish: fadeEdges });
+    const { canvas, shown, failed } = useWorkerImage(url, { anchorTop: true, scale: SCALE, finish: fadeEdges, priority: 1 });
     useEffect(() => {
         if (shown) onShown();
     }, [shown]);

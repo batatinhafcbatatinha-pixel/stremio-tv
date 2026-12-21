@@ -8,6 +8,7 @@
 // fetches the file, decodes it and scales it to the exact size it is drawn
 // at; the bitmap is copied into a canvas, which keeps the pixels.
 import { useLayoutEffect, useRef, useState } from 'react';
+import { createBitmapCache, createDrawQueue, createRequestQueue } from './imageQueue';
 
 const WORKER = `
 const scaled = async (url, width, height, anchorTop) => {
@@ -37,11 +38,19 @@ let worker = null;
 let nextId = 0;
 const waiting = new Map(); // id -> { resolve, reject }
 
+// Six at a time: the browser's connections per host, and the first row of a
+// grid (asked for first) is no longer decoded together with the next ones.
+const requests = createRequestQueue({ limit: 6, send: (message) => getWorker().postMessage(message) });
+const draws = createDrawQueue({ perFrame: 3, schedule: (run) => requestAnimationFrame(run) });
+// ~90 posters (175x260 px, 180 KB each); a hero backdrop at 0.6x is ~1.7 MB.
+const bitmaps = createBitmapCache({ maxBytes: 16 * 1024 * 1024 });
+
 const getWorker = () => {
     if (worker === null) {
         worker = new Worker(URL.createObjectURL(new Blob([WORKER], { type: 'text/javascript' })));
         worker.onmessage = (event) => {
             const { id, bitmap, error } = event.data;
+            requests.done(id);
             const entry = waiting.get(id);
             if (!entry) {
                 if (bitmap) bitmap.close();
@@ -68,7 +77,14 @@ export const canUseWorkerImages = (() => {
 // gives up, so the caller falls back to a plain <img> instead of a blank box.
 const REQUEST_TIMEOUT_MS = 20000;
 
-const requestBitmap = (url, width, height, anchorTop) => {
+// Resolves with { bitmap, release }: release() once the bitmap is drawn
+// (it goes back to the cache, or is closed when it was not kept).
+const requestBitmap = (url, width, height, anchorTop, priority) => {
+    const key = `${url}|${width}x${height}|${anchorTop ? 't' : 'c'}`;
+    const cached = bitmaps.take(key);
+    if (cached !== null) {
+        return { promise: Promise.resolve({ bitmap: cached, release: () => bitmaps.release(key) }), cancel: () => undefined };
+    }
     const id = nextId++;
     let timer = null;
     const promise = new Promise((resolve, reject) => {
@@ -78,14 +94,19 @@ const requestBitmap = (url, width, height, anchorTop) => {
         };
         waiting.set(id, { resolve: settle(resolve), reject: settle(reject) });
         timer = setTimeout(() => {
+            requests.done(id);
             if (waiting.delete(id)) reject(new Error('timeout'));
         }, REQUEST_TIMEOUT_MS);
-        getWorker().postMessage({ id, url, width, height, anchorTop });
-    });
+        requests.add(id, { id, url, width, height, anchorTop }, priority);
+    }).then((bitmap) => (bitmaps.put(key, bitmap, width * height * 4) ?
+        { bitmap, release: () => bitmaps.release(key) }
+        :
+        { bitmap, release: () => bitmap.close() }));
     return {
         promise,
         cancel: () => {
             clearTimeout(timer);
+            requests.cancel(id);
             waiting.delete(id);
         },
     };
@@ -125,7 +146,8 @@ const isBlank = (element) => {
 
 // scale: drawn at that share of the box (the canvas is stretched back).
 // finish(context, width, height): runs once after the picture is drawn.
-export const useWorkerImage = (url, { anchorTop = false, scale = 1, finish = null } = {}) => {
+// priority: asked of the worker before the others (the hero over posters).
+export const useWorkerImage = (url, { anchorTop = false, scale = 1, finish = null, priority = 0 } = {}) => {
     const canvas = useRef(null);
     const [state, setState] = useState({ url: null, shown: false, failed: false });
     const [generation, setGeneration] = useState(0);
@@ -150,28 +172,43 @@ export const useWorkerImage = (url, { anchorTop = false, scale = 1, finish = nul
         const width = Math.round(element.clientWidth * RATIO * scale);
         const height = Math.round(element.clientHeight * RATIO * scale);
         if (width === 0 || height === 0) return undefined;
-        const request = requestBitmap(url, width, height, anchorTop);
+        const request = requestBitmap(url, width, height, anchorTop, priority);
         let alive = true;
-        request.promise.then((bitmap) => {
+        let unqueue = null;
+        let release = null;
+        request.promise.then((result) => {
             if (!alive) {
-                bitmap.close();
+                result.release();
                 return;
             }
-            element.width = width;
-            element.height = height;
-            // Already decoded and at size: a plain copy. (A 'bitmaprenderer'
-            // canvas would skip even that, but the Samsung shows it blank.)
-            // Drawn at the box size: older TVs (Chrome 68) ignore resizeWidth/Height.
-            const context = element.getContext('2d');
-            context.drawImage(bitmap, 0, 0, width, height);
-            bitmap.close();
-            if (finish) finish(context, width, height);
-            drawn.current = true;
-            setState({ url, shown: true, failed: false });
+            release = result.release;
+            unqueue = draws.add(() => {
+                unqueue = null;
+                element.width = width;
+                element.height = height;
+                // Already decoded and at size: a plain copy. (A 'bitmaprenderer'
+                // canvas would skip even that, but the Samsung shows it blank.)
+                // Drawn at the box size: older TVs (Chrome 68) ignore resizeWidth/Height.
+                const context = element.getContext('2d');
+                try {
+                    context.drawImage(result.bitmap, 0, 0, width, height);
+                } catch (error) {
+                    setState({ url, shown: false, failed: true });
+                    return;
+                } finally {
+                    release = null;
+                    result.release();
+                }
+                if (finish) finish(context, width, height);
+                drawn.current = true;
+                setState({ url, shown: true, failed: false });
+            });
         }, () => alive && setState({ url, shown: false, failed: true }));
         return () => {
             alive = false;
             request.cancel();
+            if (unqueue) unqueue();
+            if (release) release();
         };
     }, [url, generation]);
     const current = state.url === url ? state : { shown: false, failed: false };
