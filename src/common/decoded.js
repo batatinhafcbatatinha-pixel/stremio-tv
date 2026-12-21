@@ -62,7 +62,7 @@ const requests = createRequestQueue({
     },
 });
 const draws = createDrawQueue({ perFrame: 3, schedule: (run) => requestAnimationFrame(run) });
-// ~90 posters (175x260 px, 180 KB each); a hero backdrop at 0.8x is ~3 MB.
+// ~90 posters (175x260 px, 180 KB each); a hero backdrop is 1.7 MB at 0.6x, 3.8 MB at 0.9x.
 const bitmaps = createBitmapCache({ maxBytes: 16 * 1024 * 1024 });
 
 const getWorker = () => {

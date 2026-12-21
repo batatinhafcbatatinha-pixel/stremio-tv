@@ -11,10 +11,15 @@ import styles from './Hero.less';
 // and compositing a backdrop (most of a row change's cost on the Samsung).
 const IMAGE_DELAY = 500;
 
-// Drawn at 0.8x of the ~1380 px box (~1100 px, close to TMDB's 1280 source):
-// at 0.6x the Samsung showed it visibly softer (faces, textures; round 3),
-// still two thirds of the full-size pixels to scale, keep and composite.
-const SCALE = 0.8;
+// Drawn at 0.6x first: under the theme's fade and the text that is enough
+// while focus moves, and a third of the pixels to scale, fade and composite.
+// Once focus rests SHARP_DELAY on the title, it is drawn again at 0.9x
+// (~1240 px, about TMDB's 1280 source): at 0.6x the Samsung showed it
+// visibly softer (round 3), and 0.8x for every backdrop made ↑↓ through
+// the rows slower (round 4: p90 67 -> 114-121 ms).
+const SCALE = 0.6;
+const SHARP_SCALE = 0.9;
+const SHARP_DELAY = 2500;
 
 // The fades that a CSS mask gave (bottom, then left), baked into the canvas
 // once: a mask is applied again on every frame the TV composites the page.
@@ -38,8 +43,8 @@ const fadeEdges = (context, width, height) => {
 // decode the backdrop again in the frame that shows it (~250 ms on the
 // Samsung). It appears at once when ready (no fade: an opacity animation
 // over the whole box costs frames); `onShown` lets the older one go.
-const CanvasLayer = ({ url, onShown, onFailed }) => {
-    const { canvas, shown, failed } = useWorkerImage(url, { anchorTop: true, scale: SCALE, finish: fadeEdges, priority: 1 });
+const CanvasLayer = ({ url, scale, onShown, onFailed }) => {
+    const { canvas, shown, failed } = useWorkerImage(url, { anchorTop: true, scale, finish: fadeEdges, priority: 1 });
     useEffect(() => {
         if (shown) onShown();
     }, [shown]);
@@ -69,11 +74,23 @@ const Backdrop = ({ url: original }) => {
             setLayers((current) => {
                 if (current.some((layer) => layer.url === url)) return current;
                 const onScreen = current.filter((layer) => layer.shown).slice(-1);
-                return onScreen.concat({ url, key: `${Date.now()}`, shown: !canUseWorkerImages, plain: !canUseWorkerImages });
+                return onScreen.concat({ url, key: `${Date.now()}`, scale: SCALE, shown: !canUseWorkerImages, plain: !canUseWorkerImages });
             });
         }, empty.current ? 0 : IMAGE_DELAY);
         return () => clearTimeout(timer.current);
     }, [url]);
+    // The sharp copy, once the quick one is up and focus stays.
+    const top = layers[layers.length - 1];
+    const quickKey = top && !top.plain && top.shown && top.scale === SCALE ? top.key : null;
+    useEffect(() => {
+        if (quickKey === null) return undefined;
+        const sharpTimer = setTimeout(() => setLayers((current) => {
+            const last = current[current.length - 1];
+            if (!last || last.key !== quickKey) return current;
+            return current.concat({ url: last.url, key: `${quickKey}-sharp`, scale: SHARP_SCALE, shown: false, plain: false });
+        }), SHARP_DELAY);
+        return () => clearTimeout(sharpTimer);
+    }, [quickKey]);
     const onShown = (key) => setLayers((current) => current.filter((layer) => layer.key === key).map((layer) => ({ ...layer, shown: true })));
     const onFailed = (key) => setLayers((current) => current.map((layer) => layer.key === key ? { ...layer, shown: true, plain: true } : layer));
     return (
@@ -84,7 +101,7 @@ const Backdrop = ({ url: original }) => {
                         <div className={styles.layer} style={{ backgroundImage: `url("${layer.url}")` }} />
                     </div>
                     :
-                    <CanvasLayer key={layer.key} url={layer.url} onShown={() => onShown(layer.key)} onFailed={() => onFailed(layer.key)} />)
+                    <CanvasLayer key={layer.key} url={layer.url} scale={layer.scale} onShown={() => onShown(layer.key)} onFailed={() => onFailed(layer.key)} />)
             }
             <div className={styles.shade} />
         </div>
