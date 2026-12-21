@@ -252,6 +252,21 @@ test('asks a stalled block of the piece being read of another peer', async () =>
     }
 }, 30000);
 
+test('a fifth waiting request drops the oldest instead of failing', async () => {
+    const torrent = engine.torrent;
+    engine.torrent = null;
+    const file = url + hash + '/0';
+    const first = fetch(file).then(() => 'served', () => 'dropped');
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    const rest = [1, 2, 3, 4].map(() => fetch(file, { headers: { Range: 'bytes=0-1' } }));
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    expect(await first).toBe('dropped');
+    engine.torrent = torrent;
+    engine.emit('ready');
+    const answers = await Promise.all(rest);
+    expect(answers.map((res) => res.status)).toEqual([206, 206, 206, 206]);
+});
+
 test('only accepts bounded cache sizes and applies changes to the active torrent', async () => {
     const change = (value) => fetch(url + 'tv-cache/' + value, { method: 'POST' });
     await change(16);

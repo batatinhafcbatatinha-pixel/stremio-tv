@@ -151,7 +151,15 @@ function createServer(open = openTorrent) {
         if (action === 'stats.json') return json(stats(engine && engine.infoHash === hash ? engine : null, index));
         if (index || action === 'create' || !/^(GET|HEAD)$/.test(req.method)) return reply(res, 404);
         const current = use(hash);
-        if (clients.size >= 4) return reply(res, 503);
+        // AVPlay reads one range at a time; a 5th open request means it gave
+        // up on an old one without closing it (a stall on a weak swarm). A 503
+        // there can end the playback ("Stream failed to load" on a reopen in
+        // round 3), so the oldest is dropped instead.
+        if (clients.size >= 4) {
+            const oldest = clients.values().next().value;
+            clients.delete(oldest);
+            oldest.destroy();
+        }
         const ready = () => serve(req, res, current.files[Number(action)], current);
         clients.add(res);
         const cleanup = () => {
