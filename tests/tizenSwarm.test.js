@@ -123,3 +123,18 @@ test('the pieces ahead are asked for before the blocks a seek skipped', async ()
         expect(skipped === -1 || skipped > last).toBe(true);
     });
 }, 8000);
+
+test('stays interested in its peers when nothing is left to ask for', async () => {
+    const seed = seeder(() => 5);
+    const lost = jest.fn();
+    seed.on('wire', (wire) => wire.on('uninterested', lost));
+    await join([seed], async (client) => {
+        await read(client, 0, PIECE - 1);
+        await read(client, 2 * PIECE, 3 * PIECE - 1);
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        expect(client.selection).toHaveLength(0);
+        expect(client.swarm.wires[0].amInterested).toBe(true);
+        expect(client.swarm.wires[0].peerChoking).toBe(false);
+        expect(lost).not.toHaveBeenCalled();
+    });
+}, 8000);

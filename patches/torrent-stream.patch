@@ -134,7 +134,18 @@ diff --git a/index.js b/index.js
      engine.files = torrent.files.map(function (file) {
        file = Object.create(file)
        var offsetPiece = (file.offset / torrent.pieceLength) | 0
-@@ -223,6 +305,8 @@ var torrentStream = function (link, opts, cb) {
+@@ -186,7 +268,9 @@ var torrentStream = function (link, opts, cb) {
+ 
+     var oninterestchange = function () {
+       var prev = engine.amInterested
+-      engine.amInterested = !!engine.selection.length
++      // stayInterested: nothing to ask for now (a pause, a full cache) is
++      // no reason to give up the peers' slots. Asking later starts at once.
++      engine.amInterested = !!(engine.selection.length || opts.stayInterested)
+ 
+       wires.forEach(function (wire) {
+         if (engine.amInterested) wire.interested()
+@@ -223,6 +307,8 @@ var torrentStream = function (link, opts, cb) {
  
        pieces[index] = null
        reservations[index] = null
@@ -143,7 +154,7 @@ diff --git a/index.js b/index.js
        engine.bitfield.set(index, true)
  
        for (var i = 0; i < wires.length; i++) wires[i].have(index)
-@@ -232,6 +316,9 @@ var torrentStream = function (link, opts, cb) {
+@@ -232,6 +318,9 @@ var torrentStream = function (link, opts, cb) {
  
        engine.store.put(index, buffer)
        gc()
@@ -153,7 +164,7 @@ diff --git a/index.js b/index.js
      }
  
      var onhotswap = opts.hotswap === false ? falsy : function (wire, index) {
-@@ -257,29 +344,80 @@ var torrentStream = function (link, opts, cb) {
+@@ -257,29 +346,80 @@ var torrentStream = function (link, opts, cb) {
  
        if (!min) return false
  
@@ -244,7 +255,7 @@ diff --git a/index.js b/index.js
  
        if (reservation === -1 && hotswap && onhotswap(wire, index)) reservation = p.reserve()
        if (reservation === -1) return false
-@@ -298,18 +436,92 @@ var torrentStream = function (link, opts, cb) {
+@@ -298,18 +438,92 @@ var torrentStream = function (link, opts, cb) {
          if (p !== pieces[index]) return onupdatetick()
  
          if (err) {
@@ -340,7 +351,7 @@ diff --git a/index.js b/index.js
            engine.emit('invalid-piece', index, buffer)
            onupdatetick()
  
-@@ -332,19 +544,19 @@ var torrentStream = function (link, opts, cb) {
+@@ -332,19 +546,19 @@ var torrentStream = function (link, opts, cb) {
  
          onpiececomplete(index, buffer)
          onupdatetick()
@@ -368,7 +379,7 @@ diff --git a/index.js b/index.js
          }
        }
      }
-@@ -387,8 +599,11 @@ var torrentStream = function (link, opts, cb) {
+@@ -387,8 +601,11 @@ var torrentStream = function (link, opts, cb) {
        engine.selection[last] = tmp
      }
  
@@ -382,7 +393,7 @@ diff --git a/index.js b/index.js
  
        // Pulse, or flood (default)
        if (swarm.downloaded > engine._flood && swarm.downloadSpeed() > engine._pulse) {
-@@ -400,9 +615,14 @@ var torrentStream = function (link, opts, cb) {
+@@ -400,9 +617,14 @@ var torrentStream = function (link, opts, cb) {
        for (var i = 0; i < engine.selection.length; i++) {
          var next = engine.selection[i]
          for (var j = next.from + next.offset; j <= next.to; j++) {
@@ -400,7 +411,7 @@ diff --git a/index.js b/index.js
            if (next.priority) shufflePriority(i)
            return true
          }
-@@ -414,7 +634,7 @@ var torrentStream = function (link, opts, cb) {
+@@ -414,7 +636,7 @@ var torrentStream = function (link, opts, cb) {
      var onupdatewire = function (wire) {
        if (wire.peerChoking) return
        if (!wire.downloaded) return onvalidatewire(wire)
@@ -409,7 +420,18 @@ diff --git a/index.js b/index.js
      }
  
      var onupdate = function () {
-@@ -556,6 +776,8 @@ var torrentStream = function (link, opts, cb) {
+@@ -427,7 +649,9 @@ var torrentStream = function (link, opts, cb) {
+         wire.destroy()
+       })
+ 
+-      if (engine.selection.length) wire.interested()
++      if (engine.selection.length || opts.stayInterested) wire.interested()
++      // Peers drop a connection that says nothing for 2 min.
++      wire.setKeepAlive(true)
+ 
+       var timeout = CHOKE_TIMEOUT
+       var id
+@@ -556,6 +780,8 @@ var torrentStream = function (link, opts, cb) {
        }
  
        rechokeIntervalId = setInterval(onrechoke, RECHOKE_INTERVAL)
@@ -418,7 +440,7 @@ diff --git a/index.js b/index.js
  
        process.nextTick(function () {
          engine.emit('torrent', torrent)
-@@ -590,6 +812,7 @@ var torrentStream = function (link, opts, cb) {
+@@ -590,6 +816,7 @@ var torrentStream = function (link, opts, cb) {
  
      ontorrent(parseTorrent(buf))
  
@@ -426,7 +448,7 @@ diff --git a/index.js b/index.js
      mkdirp(path.dirname(torrentPath), function (err) {
        if (err) return engine.emit('error', err)
        fs.writeFile(torrentPath, buf, function (err) {
-@@ -609,6 +832,12 @@ var torrentStream = function (link, opts, cb) {
+@@ -609,6 +836,12 @@ var torrentStream = function (link, opts, cb) {
    if (link.files && engine.metadata) {
      swarm.resume()
      ontorrent(link)
@@ -439,7 +461,7 @@ diff --git a/index.js b/index.js
    } else {
      fs.readFile(torrentPath, function (_, buf) {
        if (destroyed) return
-@@ -632,8 +861,18 @@ var torrentStream = function (link, opts, cb) {
+@@ -632,8 +865,18 @@ var torrentStream = function (link, opts, cb) {
      })
    }
  
@@ -460,7 +482,7 @@ diff --git a/index.js b/index.js
    }
  
    engine.select = function (from, to, priority, notify) {
-@@ -664,6 +903,8 @@ var torrentStream = function (link, opts, cb) {
+@@ -664,6 +907,8 @@ var torrentStream = function (link, opts, cb) {
        break
      }
  
@@ -469,7 +491,7 @@ diff --git a/index.js b/index.js
      refresh()
    }
  
-@@ -751,6 +992,7 @@ var torrentStream = function (link, opts, cb) {
+@@ -751,6 +996,7 @@ var torrentStream = function (link, opts, cb) {
      destroyed = true
      swarm.destroy()
      clearInterval(rechokeIntervalId)

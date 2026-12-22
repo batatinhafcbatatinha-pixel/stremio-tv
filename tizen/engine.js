@@ -87,7 +87,7 @@ function openTorrent(hash, trackers, discover = true) {
     // trackers and the DHT give are dead (3 s each). With 40, going through
     // 400 of them took 40 s on Dune (round 5).
     const engine = torrentStream(known.get(hash) || 'magnet:?xt=urn:btih:' + hash, {
-        dht: discover, tracker: discover, connections: 100, timeout: 12000, uploads: false, verify: false, memoryOnly: true,
+        dht: discover, tracker: discover, connections: 100, timeout: 12000, uploads: false, verify: false, memoryOnly: true, stayInterested: true,
         trackers: trackers.concat(['udp://tracker.opentrackr.org:1337/announce', 'udp://tracker.torrent.eu.org:451/announce']),
         storage: (chunkLength) => ({
             chunkLength,
