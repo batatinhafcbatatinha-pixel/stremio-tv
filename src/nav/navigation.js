@@ -74,6 +74,15 @@ const isVisible = (element) => element.isConnected && element.getClientRects().l
 
 const rectOf = (element) => element.getBoundingClientRect();
 
+// The part of a list taller than the screen that shows: measured whole, "left"
+// from its first item went to whatever was beside its middle, far below.
+const shownRect = (element) => {
+    const { left, right, top, bottom } = rectOf(element);
+    const start = Math.max(0, Math.min(top, window.innerHeight));
+    const end = Math.max(start, Math.min(bottom, window.innerHeight));
+    return { left, right, top: start, bottom: end, width: right - left, height: end - start };
+};
+
 const areaOf = (item) => item.closest('[data-nav]');
 
 // An item belongs to its closest area. Most areas (a row, a grid) hold no
@@ -168,6 +177,13 @@ const createNavigation = () => {
                 if (axis === 'y' && node.hasAttribute('data-nav-scroll-clamp') && node.parentElement) {
                     offset = Math.min(offset, Math.max(0, node.offsetHeight - node.parentElement.clientHeight));
                 }
+                // A block taller than the screen: its lower items, with the one after them, come into view.
+                if (axis === 'y' && target !== item) {
+                    const bottom = offsetWithin(item, node, 'offsetTop') + item.offsetHeight;
+                    // A page's own wrapper has no height.
+                    const screen = (node.parentElement && node.parentElement.clientHeight) || window.innerHeight;
+                    if (bottom - offset > screen) offset = bottom + item.offsetHeight - screen;
+                }
                 // A row scrolled to its last items keeps the screen full instead of an empty tail.
                 if (axis === 'x' && node.hasAttribute('data-nav-scroll-clamp') && node.parentElement) {
                     offset = Math.min(offset, Math.max(0, node.scrollWidth - node.parentElement.clientWidth));
@@ -252,7 +268,8 @@ const createNavigation = () => {
         }
         const stay = area ? area.closest(`[data-nav-stay="${direction}"]`) : null;
         const others = areas().filter((candidate) => candidate !== area && !candidate.contains(area) && !(area && area.contains(candidate)) && (!stay || stay.contains(candidate)));
-        const index = pickNext(area ? rectOf(area) : from, others.map(rectOf), direction);
+        const sideways = direction === 'left' || direction === 'right';
+        const index = pickNext(area ? (sideways ? shownRect(area) : rectOf(area)) : from, others.map(rectOf), direction);
         if (index !== -1) focusArea(others[index], from, direction);
     };
 

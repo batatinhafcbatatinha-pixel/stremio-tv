@@ -28,6 +28,43 @@ beforeEach(() => {
 const item = (key, box, extra = '') => `<div data-nav-item data-nav-key="${key}" data-box="${box}" ${extra}></div>`;
 
 describe('navigation', () => {
+    it('keeps the focused item on screen in a section taller than it', () => {
+        const rows = Array.from({ length: 20 }, (_, index) => item(`r${index}`, `0 ${index * 60} 1000 60`)).join('');
+        document.body.innerHTML = `
+            <div id="screen"><div id="scroll" data-nav-scroll="y">
+                <section id="section" data-nav-anchor><div data-nav="rows" data-nav-autofocus>${rows}</div></section>
+            </div></div>`;
+        const place = (element, top, height) => {
+            Object.defineProperty(element, 'offsetTop', { value: top });
+            Object.defineProperty(element, 'offsetHeight', { value: height });
+            Object.defineProperty(element, 'offsetParent', { value: document.getElementById('scroll') });
+        };
+        Object.defineProperty(document.getElementById('screen'), 'clientHeight', { value: 600 });
+        place(document.getElementById('section'), 0, 1200);
+        document.querySelectorAll('[data-nav-item]').forEach((element, index) => place(element, index * 60, 60));
+        const scroll = document.getElementById('scroll');
+        const navigation = createNavigation();
+        navigation.check();
+        navigation.focus(document.querySelector('[data-nav-key="r9"]'));
+        expect(scroll.style.transform).toBe('translate3d(0, 0px, 0)');
+        // Its last row, as when coming up from the section below.
+        navigation.focus(document.querySelector('[data-nav-key="r19"]'));
+        expect(scroll.style.transform).toBe('translate3d(0, -660px, 0)');
+    });
+
+    it('goes left from the top of a long list to the menu beside it, not to what is beside its middle', () => {
+        const rows = Array.from({ length: 30 }, (_, index) => item(`r${index}`, `160 ${160 + index * 85} 1000 80`)).join('');
+        document.body.innerHTML = `
+            <div data-nav="sidebar" data-box="0 160 100 500">${item('menu', '0 530 100 60')}</div>
+            <div data-nav="account" data-box="0 700 100 60">${item('account', '0 700 100 60')}</div>
+            <div data-nav="list" data-nav-autofocus data-box="160 160 1000 2550">${rows}</div>`;
+        const navigation = createNavigation();
+        navigation.check();
+        expect(navigation.current.getAttribute('data-nav-key')).toBe('r0');
+        navigation.move('left');
+        expect(navigation.current.getAttribute('data-nav-key')).toBe('menu');
+    });
+
     it('moves inside an area, skipping disabled items and items of an area nested in it', () => {
         document.body.innerHTML = `
             <div data-nav="outer" data-box="0 0 1000 300">
