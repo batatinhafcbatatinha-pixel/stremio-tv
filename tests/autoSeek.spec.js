@@ -12,3 +12,9 @@ test('waits for the scene of a server that answers, 8 s at most', () => {
     expect(autoSeekDue(1500, 1300, true)).toBe(false);
     expect(autoSeekDue(8000, null, true)).toBe(true);
 });
+
+test('waits for the target to arrive on the TV, 8 s at most', () => {
+    expect(autoSeekDue(3000, null, false, true)).toBe(false);
+    expect(autoSeekDue(3000, null, false, false)).toBe(true);
+    expect(autoSeekDue(8000, null, false, true)).toBe(true);
+});

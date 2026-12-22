@@ -2,6 +2,7 @@
 const torrentStream = require('torrent-stream');
 
 const { defaultMiB } = require('./cache.json');
+const { readIndex, offsetAt } = require('./seekIndex');
 const MiB = 1024 * 1024;
 
 // A piece the cache must not drop: one a reader or the lookahead still wants,
@@ -239,4 +240,63 @@ function streamFile(file, start, end, res, engine) {
     next();
 }
 
-module.exports = { openTorrent, streamFile, keeps, endOf, watchStarvation, redial };
+function readBytes(file, start, length) {
+    return new Promise((resolve, reject) => {
+        const parts = [];
+        const stream = file.createReadStream({ start, end: Math.min(file.length, start + length) - 1 });
+        stream.on('data', (data) => parts.push(data));
+        stream.once('error', reject);
+        stream.once('end', () => resolve(Buffer.concat(parts)));
+    });
+}
+
+// The place a seek goes to, fetched before the player asks for it. AVPlay
+// starts again once the first of it is here: `ready` tells when.
+const AHEAD_BYTES = 8 * MiB;
+const READY_BYTES = 2 * MiB;
+const AHEAD_MS = 20000;
+function prepareSeek(engine, file, time) {
+    if (engine.preparing) engine.preparing.cancel();
+    let cancelled = false;
+    let stop = () => {};
+    const current = engine.preparing = { cancel() {
+        cancelled = true;
+        stop();
+        if (engine.preparing === current) engine.preparing = null;
+    } };
+    pinEnds(engine, file);
+    if (!engine.seekIndex || engine.seekIndex.file !== file) {
+        engine.seekIndex = { file, read: readIndex(file.length, (start, length) => readBytes(file, start, length)) };
+        engine.seekIndex.read.catch(() => { engine.seekIndex = null; });
+    }
+    return engine.seekIndex.read.then((index) => new Promise((resolve) => {
+        if (!index || cancelled) return resolve(false);
+        const start = offsetAt(index, time);
+        if (!(start < file.length)) return resolve(false);
+        const end = Math.min(file.length, start + AHEAD_BYTES) - 1;
+        const size = engine.torrent.pieceLength;
+        const from = Math.floor((file.offset + start) / size);
+        const to = Math.floor((file.offset + Math.min(end, start + READY_BYTES)) / size);
+        // Above the window of the paused player.
+        const notify = () => {};
+        engine.select(from, to, 2, notify);
+        const reader = file.createReadStream({ start, end });
+        const timer = setTimeout(current.cancel, AHEAD_MS);
+        let received = 0;
+        stop = () => {
+            stop = () => {};
+            clearTimeout(timer);
+            engine.deselect(from, to, 2, notify);
+            reader.destroy();
+            resolve(received >= Math.min(READY_BYTES, end - start + 1));
+        };
+        reader.on('data', (data) => {
+            received += data.length;
+            if (received >= READY_BYTES) resolve(true);
+        });
+        reader.once('error', () => current.cancel());
+        reader.once('end', () => current.cancel());
+    }));
+}
+
+module.exports = { openTorrent, streamFile, prepareSeek, keeps, endOf, watchStarvation, redial };

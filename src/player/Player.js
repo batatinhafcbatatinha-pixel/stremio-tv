@@ -24,7 +24,7 @@ import useSeekFrames from './useSeekFrames';
 import useSpriteFrames from './useSpriteFrames';
 import useExtensionsBridge, { useExtensionButtons } from './useExtensionsBridge';
 import { extensionHost } from '../common/extensions/host';
-import { backgroundTimes, BACKGROUND_STEP, warmTorrent, autoSeekDue } from './seekFrames';
+import { backgroundTimes, BACKGROUND_STEP, warmTorrent, autoSeekDue, prepareSeek, PREPARE_DELAY_MS } from './seekFrames';
 import { STRIP_OFFSETS } from './SeekStrip';
 
 import { neighbourHref } from '../common/channels';
@@ -529,17 +529,28 @@ const Player = ({ params }) => {
     }, [endScrub]);
     // { possible, frameAt } of the scene strip (set once frames are known below).
     const framesRef = useRef({ possible: false, frameAt: () => null });
+    // The stream when it plays from the torrent server inside the TV.
+    const localTorrent = useRef(null);
     // With no key for a moment it goes there by itself, as the hint says:
     // 2 s after the last key, once the target's scene was seen (autoSeekDue).
     const armAutoSeek = useCallback(() => {
         clearTimeout(seekTimer.current);
         const keyAt = Date.now();
         let shownAt = 0;
+        const local = localTorrent.current;
+        let arriving = local !== null;
+        let asked = false;
         const check = () => {
             const now = Date.now();
             const frames = framesRef.current;
+            if (local !== null && !asked && now - keyAt >= PREPARE_DELAY_MS) {
+                asked = true;
+                prepareSeek(local.stream, local.serverUrl, pendingRef.current).then(() => {
+                    arriving = false;
+                });
+            }
             if (!shownAt && frames.possible && frames.frameAt(pendingRef.current)) shownAt = now;
-            if (autoSeekDue(now - keyAt, shownAt ? now - shownAt : null, frames.possible)) commitSeek();
+            if (autoSeekDue(now - keyAt, shownAt ? now - shownAt : null, frames.possible, arriving)) commitSeek();
             else seekTimer.current = setTimeout(check, AUTO_SEEK_POLL_MS);
         };
         seekTimer.current = setTimeout(check, AUTO_SEEK_POLL_MS);
@@ -581,6 +592,7 @@ const Player = ({ params }) => {
     // The local TV engine has no ffmpeg. Only send torrent identifiers
     // to the configured PC and leave it free for faces while paused.
     const frameServer = isTorrent && isTvServer(serverUrl) ? pcServerUrl() : serverUrl;
+    localTorrent.current = isTorrent && readyStream && isTvServer(serverUrl) ? { stream: readyStream, serverUrl } : null;
     const warmed = useRef(null);
     // The torrent the PC answered for: with it off, no scene is waited for.
     const [pcAnswered, setPcAnswered] = useState(null);

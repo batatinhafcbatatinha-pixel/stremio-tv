@@ -9,7 +9,7 @@ if (!Buffer.alloc) {
     Buffer.alloc = (size, fill) => new Buffer(size).fill(fill || 0);
     Buffer.allocUnsafe = (size) => new Buffer(size);
 }
-const { openTorrent, streamFile } = require('./engine');
+const { openTorrent, streamFile, prepareSeek } = require('./engine');
 
 const { choices, defaultMiB } = require('./cache.json');
 const settings = {
@@ -129,7 +129,7 @@ function createServer(open = openTorrent) {
             lastProbe = 0;
             return ok();
         }
-        const match = /^\/([a-f0-9]{40})\/(?:(\d+)\/)?(create|stats\.json|\d+)$/i.exec(path);
+        const match = /^\/([a-f0-9]{40})\/(?:(\d+)\/)?(create|stats\.json|seek|\d+)$/i.exec(path);
         if (!match) return reply(res, 404);
         const [, id, index, action] = match;
         const hash = id.toLowerCase();
@@ -154,7 +154,22 @@ function createServer(open = openTorrent) {
             });
         }
         if (action === 'stats.json') return json(stats(engine && engine.infoHash === hash ? engine : null, index));
-        if (index || action === 'create' || !/^(GET|HEAD)$/.test(req.method)) return reply(res, 404);
+        if (action === 'seek' && index) {
+            // Only the torrent in use: a late request must not replace it.
+            const active = engine && engine.infoHash === hash ? engine : null;
+            const time = Number((/[?&]time=(\d+)/.exec(req.url) || [])[1]);
+            if (!active || !(time >= 0)) return json({ ready: false });
+            lastUse = Date.now();
+            const prepare = () => {
+                const file = active.files[Number(index)];
+                if (!file || active !== engine) return json({ ready: false });
+                prepareSeek(active, file, time).then((ready) => json({ ready }), () => json({ ready: false }));
+            };
+            if (active.torrent) prepare();
+            else active.once('ready', prepare);
+            return;
+        }
+        if (index || action === 'create' || action === 'seek' || !/^(GET|HEAD)$/.test(req.method)) return reply(res, 404);
         const current = use(hash);
         // AVPlay reads one range at a time; a 5th open request means it gave
         // up on an old one without closing it (a stall on a weak swarm). A 503

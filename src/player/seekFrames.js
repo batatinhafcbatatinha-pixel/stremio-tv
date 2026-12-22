@@ -44,6 +44,17 @@ export const warmTorrent = (stream, serverUrl) => {
     }).catch(() => null);
 };
 
+// AVPlay.seekTo freezes the app until the video of the new place starts to
+// arrive (up to 3.3 s): the torrent server inside the TV fetches it while the
+// strip is on screen. Resolves once it is there, or when it cannot tell.
+export const PREPARE_DELAY_MS = 350;
+export const prepareSeek = (stream, serverUrl, time) => {
+    if (!stream || typeof stream.infoHash !== 'string' || typeof stream.fileIdx !== 'number' || !isHttpUrl(serverUrl)) return Promise.resolve(false);
+    return fetch(`${serverUrl.replace(/\/+$/, '')}/${stream.infoHash.toLowerCase()}/${stream.fileIdx}/seek?time=${Math.max(0, Math.round(time))}`)
+        .then((response) => response.json())
+        .then((answer) => Boolean(answer && answer.ready), () => false);
+};
+
 // The scene strip goes to the chosen point by itself after this long without a key.
 const AUTO_SEEK_MS = 2000;
 // ...but not before the target's scene has been on screen this long, when a
@@ -53,9 +64,10 @@ const FRAME_LOOK_MS = 1200;
 const AUTO_SEEK_CAP_MS = 8000;
 
 // waited: ms since the last key; shown: ms the target's scene has been on
-// screen, null when it is not; expected: whether it can still come.
-export const autoSeekDue = (waited, shown, expected) =>
-    waited >= AUTO_SEEK_CAP_MS || (waited >= AUTO_SEEK_MS && (!expected || (shown !== null && shown >= FRAME_LOOK_MS)));
+// screen, null when it is not; expected: whether it can still come; arriving:
+// the TV's torrent server is still fetching the target (prepareSeek).
+export const autoSeekDue = (waited, shown, expected, arriving = false) =>
+    waited >= AUTO_SEEK_CAP_MS || (waited >= AUTO_SEEK_MS && !arriving && (!expected || (shown !== null && shown >= FRAME_LOOK_MS)));
 
 export const toBucket = (time) => Math.max(0, Math.floor(time / BUCKET_MS) * BUCKET_MS);
 
