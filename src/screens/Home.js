@@ -14,6 +14,7 @@ import Button from '../components/Button';
 import { go } from '../router';
 import { createStore } from '../common/store';
 import { poster } from '../common/images';
+import { onDisabledAddons } from '../common/disabledAddons';
 import { t } from '../common/i18n';
 import { typeName } from '../common/types';
 import useCustomLists from '../common/useCustomLists';
@@ -147,6 +148,13 @@ const Home = ({ active }) => {
         requested.current = LOAD_AHEAD;
         core.dispatch({ action: 'CatalogsWithExtra', args: { action: 'LoadRange', args: { start: 0, end: LOAD_AHEAD } } }, 'board');
     }, []);
+
+    // An addon turned on or off: the board asks its addons again.
+    useEffect(() => onDisabledAddons(() => {
+        core.dispatch({ action: 'Unload' }, 'board');
+        core.dispatch(BOARD_LOAD, 'board');
+        core.dispatch({ action: 'CatalogsWithExtra', args: { action: 'LoadRange', args: { start: 0, end: Math.max(requested.current, LOAD_AHEAD) } } }, 'board');
+    }), []);
 
     // Ask the core for the catalogs a few rows past the focused one.
     const focusedCatalog = rows[focusedRow]?.catalogIndex ?? 0;

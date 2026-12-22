@@ -11,6 +11,7 @@ import Library from './screens/Library';
 import Settings from './screens/Settings';
 import Login from './screens/Login';
 import Stats from './screens/Stats';
+import Addons from './screens/Addons';
 import Live from './screens/Live';
 import Detail from './screens/Detail';
 // The player (stremio-video, hls.js: about half of the code) is parsed
@@ -41,6 +42,7 @@ const MainScreen = ({ route, active, ctx, user }) => {
         case 'discover': return <Discover active={active} params={route.params} query={route.query} />;
         case 'live': return <Live active={active} />;
         case 'library': return <Library active={active} params={route.params} query={route.query} user={user} />;
+        case 'addons': return <Addons active={active} addons={ctx?.profile?.addons} />;
         case 'settings': return <Settings active={active} ctx={ctx} />;
         default: return null;
     }

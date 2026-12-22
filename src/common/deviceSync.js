@@ -11,6 +11,7 @@ const SYNCED_KEYS = [
     'discover.filters',
     'stremioExtensions',
     'party.avatar',
+    'addons.disabled',
 ];
 
 // Keys that hold one entry per title: the two copies are merged, so two

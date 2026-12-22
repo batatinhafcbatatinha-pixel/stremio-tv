@@ -1,0 +1,110 @@
+.columns {
+    max-width: 72rem;
+    padding: 0.6rem var(--page-x) 6rem;
+}
+
+.heading {
+    margin: 1.8rem 0 0.6rem 1.3rem;
+    font-size: 1rem;
+    font-weight: 700;
+    letter-spacing: 0.08em;
+    text-transform: uppercase;
+    color: var(--text-faint);
+}
+
+// No flex gap before Chrome 84 (LG webOS 5 has 68): margins between children.
+.rows > * + * {
+    margin-top: 0.3rem;
+}
+
+.row {
+    display: flex;
+    align-items: center;
+    min-height: 5rem;
+    padding: 0 1.3rem;
+    border-radius: 0.7rem;
+    color: var(--text);
+    transition: background-color 90ms ease-out, color 90ms ease-out;
+
+    &[data-focused] {
+        background-color: var(--focus-fill);
+        color: var(--focus-text);
+
+        .description,
+        .value {
+            color: var(--focus-text);
+            opacity: 0.6;
+        }
+    }
+}
+
+.logo {
+    flex: none;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    width: 3.4rem;
+    height: 3.4rem;
+    margin-right: 1.2rem;
+    border-radius: 0.6rem;
+    overflow: hidden;
+    font-size: 1.5rem;
+    background-color: hsla(0, 0%, 50%, 0.25);
+
+    img {
+        width: 100%;
+        height: 100%;
+        object-fit: contain;
+    }
+}
+
+.text {
+    flex: 1;
+    min-width: 0;
+}
+
+.name {
+    font-size: 1.25rem;
+}
+
+.name,
+.description {
+    white-space: nowrap;
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.description {
+    margin-top: 0.2rem;
+    font-size: 1rem;
+    color: var(--text-dim);
+}
+
+.value {
+    flex: none;
+    margin-left: 1.2rem;
+    font-size: 1.15rem;
+    color: var(--text-dim);
+}
+
+.dim .logo,
+.dim .text {
+    opacity: 0.45;
+}
+
+.message {
+    padding: 1rem 1.3rem;
+    font-size: 1.2rem;
+    color: var(--text-dim);
+}
+
+[data-theme-scene] .rows {
+    padding: 0.4rem;
+    border-radius: 1rem;
+    background-color: rgba(0, 0, 0, 0.62);
+}
+
+[data-theme-scene] .heading {
+    color: #ffffff;
+    text-shadow: 0 0.1rem 0.4rem rgba(0, 0, 0, 0.9);
+}

@@ -10,13 +10,14 @@ const ROUTES = [
     { name: 'library', pattern: /^\/library(?:\/([^/]*))?$/, params: ['type'] },
     { name: 'settings', pattern: /^\/settings$/, params: [] },
     { name: 'intro', pattern: /^\/intro$/, params: [] },
+    { name: 'addons', pattern: /^\/addons$/, params: [] },
     { name: 'stats', pattern: /^\/stats$/, params: [] },
     { name: 'detail', pattern: /^\/(?:metadetails|detail)\/([^/]+)\/([^/]+)(?:\/([^/]*))?$/, params: ['type', 'id', 'videoId'] },
     { name: 'player', pattern: /^\/player\/([^/]+)(?:\/([^/]*)\/([^/]*)\/([^/]*)\/([^/]*)\/([^/]*))?$/, params: ['stream', 'streamTransportUrl', 'metaTransportUrl', 'type', 'id', 'videoId'] },
 ];
 
 // The screens reached from the side bar: they keep the bar on screen.
-export const MAIN_ROUTES = ['search', 'home', 'discover', 'live', 'library', 'settings'];
+export const MAIN_ROUTES = ['search', 'home', 'discover', 'live', 'library', 'addons', 'settings'];
 
 const parseQuery = (text) => {
     const query = {};
