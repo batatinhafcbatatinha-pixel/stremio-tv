@@ -138,3 +138,31 @@ test('stays interested in its peers when nothing is left to ask for', async () =
         expect(lost).not.toHaveBeenCalled();
     });
 }, 8000);
+
+test('an evicted piece keeps the blocks it is told to, and completes with the others', async () => {
+    let quiet = false;
+    const again = [];
+    await join([seeder((i, offset) => { if (quiet) again.push(offset / BLOCK); return 5; })], async (client) => {
+        await read(client, 0, PIECE - 1);
+        quiet = true;
+        client.forget(0, content.subarray(0, PIECE), 10 * BLOCK, 20 * BLOCK);
+        const start = 12 * BLOCK + 3;
+        expect((await read(client, start, 20 * BLOCK - 1)).equals(content.subarray(start, 20 * BLOCK))).toBe(true);
+        // The seeder drops a block asked again right after its cancel.
+        await new Promise((resolve) => setTimeout(resolve, 200));
+        client.select(0, 0, false);
+        await new Promise((resolve) => client.once('verify', resolve));
+        expect(client.bitfield.get(0)).toBeTruthy();
+        expect(again.filter((block) => block >= 10 && block < 20)).toEqual([]);
+    });
+}, 8000);
+
+test('seeks do not drop the half-read ends of the film', async () => {
+    await join([seeder(() => 5)], async (client) => {
+        client.pinned = [0, COUNT - 1];
+        // The start, then more half-read pieces than are kept.
+        for (const i of [0, 2, 3, 4, 5, 6, 7]) await read(client, i * PIECE, i * PIECE + BLOCK - 1);
+        await new Promise((resolve) => setTimeout(resolve, 50));
+        expect(client.bitfield.get(0) || client.partial(0, 0)).toBeTruthy();
+    });
+}, 8000);

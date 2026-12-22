@@ -8,12 +8,24 @@ const MiB = 1024 * 1024;
 // or an end of the file being played. The demuxer reads the container header
 // and index (MKV cues, a trailing MP4 moov) on every open and seek, so losing
 // them made a reopen wait for the swarm twice before the first frame. The
-// ends are kept only while both fit in a quarter of the budget.
+// ends are kept whole only while both fit in a quarter of the budget.
 function keeps(engine, index) {
     if (engine.selection.some((s) => index >= s.from && index <= s.to)) return true;
     const ends = engine.pinned;
     if (!ends || (index !== ends[0] && index !== ends[1])) return false;
     return 2 * engine.torrent.pieceLength <= engine.cacheMiB * MiB / 4;
+}
+
+// Bigger pieces (8 MiB on Dune) are dropped but for this much of the file's
+// start and end: without them a reopen waited for the swarm twice.
+const END_BYTES = 2 * MiB;
+function endOf(engine, index) {
+    const ends = engine.pinned;
+    if (!ends || (index !== ends[0] && index !== ends[1])) return null;
+    const start = engine.film.offset - index * engine.torrent.pieceLength;
+    if (index === ends[0]) return [start, start + END_BYTES];
+    const end = start + engine.film.length;
+    return [Math.max(0, end - END_BYTES), end];
 }
 
 function pinEnds(engine, file) {
@@ -22,6 +34,7 @@ function pinEnds(engine, file) {
     const last = Math.floor((file.offset + Math.max(0, file.length - 1)) / size);
     if (engine.pinned && engine.pinned[0] === first && engine.pinned[1] === last) return;
     engine.pinned = [first, last];
+    engine.film = { offset: file.offset, length: file.length };
     // Matroska keeps its cues (the seek index) at the end, read right after
     // the header and before the seek to a resume point. Ask for that piece
     // with the header, below the reader's priority, not one round later.
@@ -97,7 +110,11 @@ function openTorrent(hash, trackers, discover = true) {
                 for (const [key, piece] of cache) {
                     if (bytes <= engine.cacheMiB * MiB) break;
                     if (keeps(engine, key)) continue;
-                    engine.forget(key);
+                    const end = endOf(engine, key);
+                    // A short last piece is all end.
+                    if (end && end[0] === 0 && end[1] >= piece.length) continue;
+                    if (end) engine.forget(key, piece, end[0], end[1]);
+                    else engine.forget(key);
                     cache.delete(key);
                     bytes -= piece.length;
                 }
@@ -165,4 +182,4 @@ function streamFile(file, start, end, res, engine) {
     next();
 }
 
-module.exports = { openTorrent, streamFile, keeps, watchStarvation };
+module.exports = { openTorrent, streamFile, keeps, endOf, watchStarvation };

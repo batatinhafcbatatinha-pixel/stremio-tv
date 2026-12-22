@@ -196,6 +196,16 @@ test('cache keeps wanted pieces and the played file\'s ends while they fit', () 
     expect(keeps({ ...engine, pinned: undefined }, 3)).toBe(false);
 });
 
+test('of ends too big to keep whole, the first and last 2 MiB of the film stay', () => {
+    const { endOf } = require('../tizen/engine');
+    const MiB = 1024 * 1024;
+    const engine = { torrent: { pieceLength: 8 * MiB }, pinned: [1, 5], film: { offset: 9 * MiB, length: 34 * MiB } };
+    expect(endOf(engine, 1)).toEqual([MiB, 3 * MiB]);
+    expect(endOf(engine, 5)).toEqual([MiB, 3 * MiB]);
+    expect(endOf(engine, 3)).toBe(null);
+    expect(endOf({ ...engine, pinned: undefined }, 1)).toBe(null);
+});
+
 test('streams beyond the memory cache and seeks back through a real peer', async () => {
     const torrentStream = require('torrent-stream');
     const { openTorrent } = require('../tizen/engine');
