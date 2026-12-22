@@ -173,7 +173,8 @@ const Home = ({ active }) => {
                 <FocusedHero store={focused} />
             </div>
             <div className={styles.rows}>
-                <div className={styles.track} data-nav-scroll={'y'}>
+                {/* Down on the last row loaded so far went to the sidebar's profile. */}
+                <div className={styles.track} data-nav-scroll={'y'} data-nav-stay={'down'}>
                     {serverMissing ?
                         <section className={styles.warning} data-nav-anchor={''} data-nav={'server-warning'}>
                             <span className={styles.warningText}>{t('TV_SERVER_UNAVAILABLE')}</span>

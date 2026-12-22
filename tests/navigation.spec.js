@@ -56,6 +56,23 @@ describe('navigation', () => {
         expect(navigation.place()).toEqual(['row', 'r1']);
     });
 
+    it('stays on the last row of a list that keeps the down arrow', () => {
+        document.body.innerHTML = `
+            <div data-nav="account" data-box="0 900 80 80">${item('profile', '0 900 80 80')}</div>
+            <div data-nav-stay="down">
+                <div data-nav="one" data-box="100 0 1000 100">${item('a', '100 0 100 100')}</div>
+                <div data-nav="two" data-box="100 200 1000 100">${item('b', '100 200 100 100')}</div>
+            </div>`;
+        const navigation = createNavigation();
+        navigation.focusArea('one');
+        navigation.move('down');
+        expect(navigation.current.getAttribute('data-nav-key')).toBe('b');
+        navigation.move('down');
+        expect(navigation.current.getAttribute('data-nav-key')).toBe('b');
+        navigation.move('left');
+        expect(navigation.current.getAttribute('data-nav-key')).toBe('profile');
+    });
+
     it('counts arrow presses, so a screen can tell whether the user moved', () => {
         document.body.innerHTML = `<div data-nav="row" data-box="0 0 1000 100">${item('a', '0 0 100 100')}${item('b', '120 0 100 100')}</div>`;
         const navigation = createNavigation();

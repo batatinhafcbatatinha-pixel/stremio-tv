@@ -23,6 +23,7 @@
 //   data-nav-scroll-clamp    never scroll past the end of the list (y), or of the row (x)
 //   data-nav-scroll-top      (on a y scroll) stay at the top while the focus fits there
 //   data-nav-scroll-margin   (on a y scroll, rem) room kept above the focus
+//   data-nav-stay="down"     (around areas) this arrow never leaves it for an area outside
 //
 // A text field (<input data-nav-item>) is passed over like any item; OK
 // starts typing in it (the TV shows its keyboard), Back or up/down stop.
@@ -249,7 +250,8 @@ const createNavigation = () => {
                 return;
             }
         }
-        const others = areas().filter((candidate) => candidate !== area && !candidate.contains(area) && !(area && area.contains(candidate)));
+        const stay = area ? area.closest(`[data-nav-stay="${direction}"]`) : null;
+        const others = areas().filter((candidate) => candidate !== area && !candidate.contains(area) && !(area && area.contains(candidate)) && (!stay || stay.contains(candidate)));
         const index = pickNext(area ? rectOf(area) : from, others.map(rectOf), direction);
         if (index !== -1) focusArea(others[index], from, direction);
     };
