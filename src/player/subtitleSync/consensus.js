@@ -123,6 +123,10 @@ const groupVotes = (votes, agreeMs) => {
 // video time, or null when the windows do not agree.
 const solveTiming = (cues, windows, options = {}) => {
     const config = { ...DEFAULTS, ...options };
+    // A few minutes in a row cannot tell 24 from 23.976 fps (0.2 s in 3
+    // minutes): there the frame rate stays unless another fits clearly better.
+    const span = windows.length ? windows[windows.length - 1].start - windows[0].start : 0;
+    const lead = span < 600000 ? 1.03 : 1;
     let best = null;
     for (const scale of config.scales || SCALES) {
         const votes = [];
@@ -135,7 +139,7 @@ const solveTiming = (cues, windows, options = {}) => {
         const quality = groups.reduce((sum, group) => sum + group.votes.reduce((total, vote) => total + vote.correlation, 0), 0);
         // A wrong scale shows up as a slow drift that groups into many cuts.
         const merit = support - config.cutCost * Math.max(0, groups.length - 1);
-        if (best === null || merit > best.merit || (merit === best.merit && quality > best.quality)) {
+        if (best === null || merit > best.merit || (merit === best.merit && quality > best.quality * lead)) {
             best = { scale, groups, support, quality, merit };
         }
     }

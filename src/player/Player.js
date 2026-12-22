@@ -45,6 +45,7 @@ import XrayPanel from './xray/XrayPanel';
 import { isDubbedAudio } from './xray/useXray';
 import { isTvServer, pcServerUrl } from '../common/serverAddress';
 import { companionServiceUrl } from '../common/companion';
+import { ownUrl, tvDoes } from '../common/tvMedia';
 import { streamMediaUrl } from '../common/streamMediaUrl';
 import useAutoSubtitles from './useAutoSubtitles';
 import { automaticSubtitle, languageRank, readSecondary } from './subtitlePriority';
@@ -56,6 +57,8 @@ import { profileOfModel } from '../common/sourceIntelligence/serverProfile';
 import styles from './Player.less';
 
 const AUTO_SEEK_POLL_MS = 250;
+// The jump by itself waits this long for the scenes beside the target.
+const BESIDE_WAIT_MS = 2500;
 // Sala de cinema (Xbox 360 party style): an option of the party, off
 // until chosen, as in the web; without it the party looks as before.
 const PARTY_THEATER_KEY = 'party.theater';
@@ -528,7 +531,7 @@ const Player = ({ params }) => {
         if (scrub !== null && scrub.wasPlaying) video.setPaused(false);
     }, [endScrub]);
     // { possible, frameAt } of the scene strip (set once frames are known below).
-    const framesRef = useRef({ possible: false, frameAt: () => null });
+    const framesRef = useRef({ possible: false, frameAt: () => null, beside: () => true });
     // The stream when it plays from the torrent server inside the TV.
     const localTorrent = useRef(null);
     // With no key for a moment it goes there by itself, as the hint says:
@@ -536,6 +539,7 @@ const Player = ({ params }) => {
     const armAutoSeek = useCallback(() => {
         clearTimeout(seekTimer.current);
         const keyAt = Date.now();
+        let targetAt = 0;
         let shownAt = 0;
         const local = localTorrent.current;
         let arriving = local !== null;
@@ -549,7 +553,9 @@ const Player = ({ params }) => {
                     arriving = false;
                 });
             }
-            if (!shownAt && frames.possible && frames.frameAt(pendingRef.current)) shownAt = now;
+            if (!targetAt && frames.possible && frames.frameAt(pendingRef.current)) targetAt = now;
+            // With the scenes beside it, or without them if they take long.
+            if (targetAt && !shownAt && (frames.beside() || now - targetAt >= BESIDE_WAIT_MS)) shownAt = now;
             if (autoSeekDue(now - keyAt, shownAt ? now - shownAt : null, frames.possible, arriving)) commitSeek();
             else seekTimer.current = setTimeout(check, AUTO_SEEK_POLL_MS);
         };
@@ -592,24 +598,26 @@ const Player = ({ params }) => {
     // The local TV engine has no ffmpeg. Only send torrent identifiers
     // to the configured PC and leave it free for faces while paused.
     const frameServer = isTorrent && isTvServer(serverUrl) ? pcServerUrl() : serverUrl;
+    const tvStrip = isTorrent && readyStream && tvDoes('frames', serverUrl) ? ownUrl(streamMediaUrl(readyStream, serverUrl)) : null;
     localTorrent.current = isTorrent && readyStream && isTvServer(serverUrl) ? { stream: readyStream, serverUrl } : null;
     const warmed = useRef(null);
     // The torrent the PC answered for: with it off, no scene is waited for.
     const [pcAnswered, setPcAnswered] = useState(null);
     useEffect(() => {
-        if (!isTorrent || frameServer === serverUrl || !readyStream || warmed.current === readyStream.infoHash) return;
+        if (!isTorrent || tvStrip || frameServer === serverUrl || !readyStream || warmed.current === readyStream.infoHash) return;
         warmed.current = readyStream.infoHash;
         const { infoHash } = readyStream;
         const warming = warmTorrent(readyStream, frameServer);
         if (warming) warming.then((response) => {
             if (response && response.ok && warmed.current === infoHash) setPcAnswered(infoHash);
         });
-    }, [isTorrent, frameServer, serverUrl, readyStream]);
+    }, [isTorrent, tvStrip, frameServer, serverUrl, readyStream]);
     const wanted = stripTime === null ? (state.paused ? [] : background) : [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead);
-    const single = useSeekFrames(readyStream, frameServer, sprites.available || (state.buffering && stripTime === null) ? [] : wanted, { times: strip, gap: stripGap });
+    const single = useSeekFrames(readyStream, frameServer, sprites.available || (state.buffering && stripTime === null) ? [] : wanted, { times: strip, gap: stripGap }, tvStrip, state.time > 0 && !state.buffering);
     const frames = sprites.available ? sprites : single;
-    const answers = frameServer === serverUrl || single.available || (readyStream !== null && pcAnswered === readyStream.infoHash);
-    framesRef.current = { possible: sprites.available || (single.possible && answers), frameAt: frames.frameAt };
+    const answers = single.onTv || frameServer === serverUrl || single.available || (readyStream !== null && pcAnswered === readyStream.infoHash);
+    framesRef.current = { possible: sprites.available || (single.possible && answers), frameAt: frames.frameAt,
+        beside: () => [strip[1], strip[3]].every((time) => typeof time !== 'number' || Boolean(frames.frameAt(time))) };
 
     const togglePaused = useCallback(() => {
         if (typeof pausedRef.current === 'boolean') video.setPaused(!pausedRef.current);
@@ -907,6 +915,7 @@ const Player = ({ params }) => {
         mediaUrl: player && player.stream && player.stream.type === 'Ready' ? streamMediaUrl(player.stream.content, xrayServer) : null,
         timeMs: state.time,
         companionUrl: companionServiceUrl(xrayServer),
+        onTv: tvDoes('xray', xrayServer),
         subtitlesContent: xraySubtitle?.content,
         subtitlesUrl: xraySubtitle && typeof xraySubtitle.url === 'string' ? xraySubtitle.url : null,
         dubbed: isDubbedAudio(xrayAudio ? xrayAudio.lang : null, xrayStream ? `${xrayStream.name || ''} ${xrayStream.title || xrayStream.description || ''}` : null),

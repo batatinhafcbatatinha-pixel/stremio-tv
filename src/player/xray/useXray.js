@@ -1,14 +1,20 @@
-// X-Ray on pause: who is on screen. The TV cannot run a face model, so the
-// companion service (stremio-subgen, POST /xray/faces) looks at the paused
-// frame and compares the faces with the cast photos; the TV only draws the
-// result. Movie credits can be fetched before the first pause.
+// X-Ray on pause: who is on screen. The TV looks at the paused frame and
+// compares the faces with the cast photos (tvFaces.js) or, when it cannot,
+// the companion service does (stremio-subgen, POST /xray/faces). Movie credits can be fetched before the first pause.
 // Animation has no faces to compare: as in the web fork, the characters
 // named in the last minutes of the subtitle, with who voices them (the
 // Brazilian dub's voices while the dub is playing).
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { loadCast } from './cast';
 import { loadDubbing, withDubbing } from './dubbing';
+import { ownUrl } from '../../common/tvMedia';
+import { askFaces, learnCast } from './tvFaces';
+import { openTvScenes } from '../tvFrames';
+import { isListening } from '../subtitleSync/tvSpeech';
 import { namedInScene, parseCues } from './scene';
+
+// Wide enough for the faces at the back.
+const SCENE_WIDTH = 1280;
 
 export const isAnimation = (genres) => Array.isArray(genres) && genres.some((genre) => /^(animation|anima[cç][aã]o)$/i.test(String(genre)));
 
@@ -54,9 +60,12 @@ export const sceneFrom = (answer, cast) => {
         .slice(0, MAX_SCENE);
 };
 
-const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtitlesUrl = null, subtitlesContent = null, dubbed = false }) => {
+const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, onTv = false, subtitlesUrl = null, subtitlesContent = null, dubbed = false }) => {
     const [cast, setCast] = useState(null);
     const [scene, setScene] = useState([]);
+    // The TV could not read this film: the PC is asked instead.
+    const [tvFailed, setTvFailed] = useState(null);
+    const local = onTv && mediaUrl !== null && tvFailed !== mediaUrl;
     const answers = useRef(new Map());
     const imdbId = meta ? meta.id : '';
     const type = meta ? meta.type : '';
@@ -64,7 +73,13 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtit
     const genres = useMemo(() => (meta && Array.isArray(meta.genres) ? meta.genres : ((meta && meta.links) || []).filter((link) => link.category === 'Genres').map((link) => link.name)), [meta]);
     const animation = isAnimation(genres);
     const name = meta ? meta.name || '' : '';
-    const usable = active && !animation && companionUrl !== null && mediaUrl !== null;
+    // The film as the seek strip reads it, kept open from the first pause on.
+    const scenes = useRef(null);
+    useEffect(() => () => {
+        if (scenes.current) scenes.current.close();
+        scenes.current = null;
+    }, [mediaUrl]);
+    const usable = active && !animation && (local || companionUrl !== null) && mediaUrl !== null;
     const [voices, setVoices] = useState(null);
     const [cues, setCues] = useState([]);
 
@@ -110,12 +125,27 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtit
     // Warm only cast metadata after playback settles. Do not decode a
     // video frame or run recognition until an actual pause.
     useEffect(() => {
-        if (active || animation || !mediaUrl || !companionUrl || type !== 'movie' || cast !== null) return undefined;
-        const timer = setTimeout(() => {
-            loadCast(type, imdbId, videoId, billing, dubbed, companionUrl).catch(() => []);
-        }, 3500);
-        return () => clearTimeout(timer);
-    }, [active, animation, mediaUrl, companionUrl, type, imdbId, videoId, billing, dubbed, cast]);
+        if (active || animation || !mediaUrl || cast !== null) return undefined;
+        if (local ? type !== 'movie' && type !== 'series' : !companionUrl || type !== 'movie') return undefined;
+        let cancelled = false;
+        let timer;
+        const warm = () => {
+            // Not while the subtitles are being timed: both at once left the
+            // Samsung without memory, and it ended the torrent server.
+            if (local && isListening()) {
+                timer = setTimeout(warm, 3000);
+                return;
+            }
+            // The TV takes seconds per photo: it learns them before the pause.
+            loadCast(type, imdbId, videoId, billing, dubbed, companionUrl).catch(() => [])
+                .then((loaded) => !cancelled && local && learnCast(loaded));
+        };
+        timer = setTimeout(warm, local ? 20000 : 3500);
+        return () => {
+            cancelled = true;
+            clearTimeout(timer);
+        };
+    }, [active, animation, mediaUrl, local, companionUrl, type, imdbId, videoId, billing, dubbed, cast]);
 
     // The cast, the first time it is needed.
     useEffect(() => {
@@ -138,6 +168,34 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtit
             setScene(sceneFrom(answers.current.get(second), cast));
             return undefined;
         }
+        if (local) {
+            let cancel = null;
+            let settle = null;
+            const look = () => {
+                // The subtitles go first: the faces' model does not fit in the
+                // Samsung's memory beside the one that listens for them.
+                if (isListening()) {
+                    settle = setTimeout(look, 1000);
+                    return;
+                }
+                if (!scenes.current) scenes.current = openTvScenes(ownUrl(mediaUrl));
+                const picture = scenes.current.frame(timeMs / 1000, SCENE_WIDTH).then(({ blob }) => blob);
+                cancel = askFaces({ picture, cast, onAnswer: (answer) => {
+                    if (answer.error) {
+                        setTvFailed(mediaUrl);
+                        return;
+                    }
+                    if (answer.done) answers.current.set(second, answer);
+                    setScene(sceneFrom(answer, cast));
+                } });
+            };
+            settle = setTimeout(look, SETTLE_MS);
+            return () => {
+                clearTimeout(settle);
+                if (cancel) cancel();
+            };
+        }
+        if (!companionUrl) return undefined;
         let cancelled = false;
         let controller = null;
         let giveUp;
@@ -173,7 +231,7 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, subtit
             clearTimeout(giveUp);
             if (controller) controller.abort();
         };
-    }, [usable, second, timeMs, cast, companionUrl, mediaUrl, videoId]);
+    }, [usable, local, second, timeMs, cast, companionUrl, mediaUrl, videoId]);
 
     const voiceScene = useMemo(() => {
         if (!animation || !voices || voices.length === 0 || typeof timeMs !== 'number') return [];

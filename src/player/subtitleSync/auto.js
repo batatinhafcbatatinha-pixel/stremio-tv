@@ -20,4 +20,11 @@ const evaluate = (text, { windows, durationMs }) => {
     };
 };
 
-module.exports = { evaluate };
+// The same against a subtitle already in place (anchor.js). One that needs
+// many cuts belongs to another version of the film.
+const evaluateBeside = (text, anchor, durationMs) => {
+    const result = evaluate(text, { windows: anchor.windows, durationMs });
+    return result !== null && result.cuts <= 1 ? result : null;
+};
+
+module.exports = { evaluate, evaluateBeside };

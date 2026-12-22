@@ -92,11 +92,15 @@ function createServer(open = openTorrent) {
     let lastUse = Date.now();
     let lastProbe = lastUse;
     const clients = new Set();
+    // The app's own readers (scenes, voices, faces: ?own=1), apart from the player.
+    const helpers = new Set();
     function reset() {
         const previous = engine;
         engine = null;
-        clients.forEach((res) => res.destroy());
-        clients.clear();
+        [clients, helpers].forEach((open) => {
+            open.forEach((res) => res.destroy());
+            open.clear();
+        });
         if (previous) previous.destroy();
     }
     function use(hash) {
@@ -120,7 +124,7 @@ function createServer(open = openTorrent) {
         const ok = () => json({ success: true });
         if (path === '/settings') {
             lastProbe = Date.now();
-            return req.method === 'POST' ? ok() : json({ ...settings, values: { ...settings.values, tvCacheMiB: cacheMiB } });
+            return req.method === 'POST' ? ok() : json({ ...settings, values: { ...settings.values, tvCacheMiB: cacheMiB, tvLastError: lastError } });
         }
         if (path === '/tv-cache') return json({ cacheMiB });
         const budget = /^\/tv-cache\/([0-9]{2})$/.exec(path);
@@ -185,16 +189,19 @@ function createServer(open = openTorrent) {
         // up on an old one without closing it (a stall on a weak swarm). A 503
         // there can end the playback ("Stream failed to load" on a reopen in
         // round 3), so the oldest is dropped instead.
-        if (clients.size >= 4) {
-            const oldest = clients.values().next().value;
-            clients.delete(oldest);
+        // The app's own readers never take the player's place.
+        const own = /[?&]own=1/.test(req.url);
+        const open = own ? helpers : clients;
+        if (open.size >= (own ? 8 : 4)) {
+            const oldest = open.values().next().value;
+            open.delete(oldest);
             oldest.destroy();
         }
         const ready = () => serve(req, res, current.files[Number(action)], current);
-        clients.add(res);
+        open.add(res);
         const cleanup = () => {
             current.removeListener('ready', ready);
-            clients.delete(res);
+            open.delete(res);
             lastUse = Date.now();
         };
         res.once('close', cleanup);
@@ -203,7 +210,7 @@ function createServer(open = openTorrent) {
         else current.once('ready', ready);
     });
     const timer = setInterval(() => {
-        if (clients.size) return;
+        if (clients.size || helpers.size) return;
         if (engine && Date.now() - lastUse > ENGINE_IDLE_MS) reset();
         // Allow a quick switch back to TV, then free the Node process.
         if (!engine && Date.now() - lastProbe > 180000 && typeof tizen !== 'undefined') {
@@ -218,11 +225,19 @@ function createServer(open = openTorrent) {
     return server;
 }
 
+// A bad peer or a connection dropped halfway must not end the film: the error
+// is kept for /settings instead of ending the process.
+let lastError = null;
+const keepError = (error) => {
+    lastError = new Date().toISOString() + ' ' + String(error && error.stack || error).slice(0, 600);
+};
+
 let service;
 module.exports = {
     createServer,
     onStart() {
         if (service) return;
+        process.on('uncaughtException', keepError);
         service = createServer();
         service.on('error', () => module.exports.onExit());
         service.listen(11470, '127.0.0.1');

@@ -47,6 +47,9 @@ const main = async () => {
     // (voice, capabilities, the player come seconds later); it is a local
     // file, in place long before.
     addScript(APP, '<script async src="$WEBAPIS/webapis/webapis.js"></script>');
+    // Personal additions to one's own TV; the folder is not in the repository.
+    const local = path.join(ROOT, 'local', 'after-build.js');
+    if (fs.existsSync(local)) require(local)(APP);
     fs.copyFileSync(path.join(ROOT, 'tizen', 'config.xml'), path.join(APP, 'config.xml'));
     fs.copyFileSync(path.join(ROOT, 'assets', 'icon.png'), path.join(APP, 'icon.png'));
     const tz = findTz();

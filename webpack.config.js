@@ -14,6 +14,9 @@ module.exports = (env, argv) => ({
     entry: {
         main: './src/index.js',
         worker: './src/coreWorker.js',
+        voice: './src/voice/voiceWorker.js',
+        frames: './src/frames/framesWorker.js',
+        faces: './src/faces/facesWorker.js',
     },
     output: {
         path: path.join(__dirname, 'build'),
@@ -23,6 +26,17 @@ module.exports = (env, argv) => ({
     },
     module: {
         rules: [
+            {
+                // Loaded by onnxruntime itself, once per thread.
+                test: /ort-wasm-simd-threaded\.mjs$/,
+                type: 'asset/resource',
+                generator: { filename: 'binaries/[name].bin' },
+            },
+            {
+                test: /libheif-bundle\.js$/,
+                type: 'asset/resource',
+                generator: { filename: 'scripts/libheif.js' },
+            },
             {
                 test: /\.js$/,
                 // core-legacy: an already transpiled copy of stremio-core-web.
@@ -66,7 +80,7 @@ module.exports = (env, argv) => ({
                 generator: { filename: 'images/[name][ext]' },
             },
             {
-                test: /\.wasm$/,
+                test: /\.(wasm|f16|onnx|pack)$/,
                 type: 'asset/resource',
                 generator: { filename: 'binaries/[name][ext]' },
             },
@@ -90,7 +104,7 @@ module.exports = (env, argv) => ({
     },
     optimization: {
         minimize: argv.mode === 'production',
-        minimizer: [new TerserPlugin({ extractComments: false, terserOptions: { ecma: 5, output: { comments: false } } })],
+        minimizer: [new TerserPlugin({ exclude: /libheif/, extractComments: false, terserOptions: { ecma: 5, output: { comments: false } } })],
     },
     plugins: [
         new webpack.EnvironmentPlugin({

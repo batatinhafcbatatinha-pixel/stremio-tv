@@ -9,3 +9,4 @@ patchedDependencies:
 
 allowBuilds:
   core-js: false
+  protobufjs: false

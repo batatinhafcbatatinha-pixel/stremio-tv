@@ -8,7 +8,7 @@ const CACHE_PREFIX = 'xray.cast3.';
 const CACHE_DAYS = 7;
 const MAX_CAST = 30;
 
-// Wikidata's query service often answers 502/503 for a moment: one more try.
+// Wikidata sometimes answers 502/503 for a moment: one more try.
 // Each request gives up after 10 s so a slow source does not hold the rest.
 const getJson = (url, init, retries = 1) => {
     const controller = typeof AbortController === 'function' ? new AbortController() : null;
@@ -59,42 +59,54 @@ const seriesCast = async (imdbId, season, episode) => {
     return main.concat(guests.filter((member) => !seen.has(member.actor)));
 };
 
+// Wikidata's regular API: its query service refuses TVs (403).
+const wikidata = (params) => getJson(`https://www.wikidata.org/w/api.php?format=json&origin=*&${Object.keys(params).map((key) => `${key}=${encodeURIComponent(params[key])}`).join('&')}`);
+const BATCH = 50;
+const itemOf = (snak) => (snak && snak.datavalue && snak.datavalue.value && snak.datavalue.value.id) || null;
+
 // Character names in the language being heard: Portuguese for the dub,
 // otherwise English. Wikidata now keeps many people's names only as the
-// multilingual label ('mul'): without it Hugo Weaving was a bare Q42204 and
-// left out of The Matrix.
+// multilingual label ('mul').
 const movieCast = async (imdbId, billing, dubbed) => {
-    const query = `SELECT ?actor ?actorLabel ?roleLabel ?image WHERE {
-        ?film wdt:P345 "${imdbId.replace(/[^a-z0-9]/gi, '')}" .
-        { ?film p:P161 ?statement . ?statement ps:P161 ?actor . }
-        UNION { ?film p:P725 ?statement . ?statement ps:P725 ?actor . }
-        OPTIONAL { ?statement pq:P453 ?role . }
-        OPTIONAL { ?actor wdt:P18 ?image . }
-        SERVICE wikibase:label { bd:serviceParam wikibase:language "${dubbed ? 'pt-br,pt,mul,en' : 'en,mul,pt'}". }
-    }`;
-    const data = await getJson(`https://query.wikidata.org/sparql?format=json&query=${encodeURIComponent(query)}`, {
-        headers: { accept: 'application/sparql-results+json' },
+    const found = await wikidata({ action: 'query', list: 'search', srsearch: `haswbstatement:P345=${imdbId.replace(/[^a-z0-9]/gi, '')}` });
+    const film = found && found.query && found.query.search && found.query.search[0];
+    if (!film) return [];
+    const claimsOf = (property) => wikidata({ action: 'wbgetclaims', entity: film.title, property }).then((data) => (data.claims && data.claims[property]) || []);
+    const [cast, voices] = await Promise.all([claimsOf('P161'), claimsOf('P725')]);
+    const roles = new Map();
+    cast.concat(voices).forEach((claim) => {
+        const actor = itemOf(claim.mainsnak);
+        const role = itemOf(((claim.qualifiers && claim.qualifiers.P453) || [])[0]);
+        if (actor) roles.set(actor, roles.get(actor) || role);
     });
-    const byActor = new Map();
-    ((data && data.results && data.results.bindings) || []).forEach((row) => {
-        const actor = row.actorLabel && row.actorLabel.value;
-        if (!actor || /^Q\d+$/.test(actor)) return;
-        const role = row.roleLabel && row.roleLabel.value && !/^Q\d+$/.test(row.roleLabel.value) ? row.roleLabel.value : null;
-        const image = row.image && row.image.value ? `${https(row.image.value)}?width=240` : null;
-        const current = byActor.get(actor);
-        byActor.set(actor, {
-            actor,
-            character: (current && current.character) || role,
-            photo: (current && current.photo) || image,
-            guest: false,
-        });
-    });
+    // As many people as one request answers, and their characters in another.
+    const people = Array.from(roles.keys()).slice(0, BATCH);
+    const characters = people.map((id) => roles.get(id)).filter((id, index, all) => id && all.indexOf(id) === index);
+    if (people.length === 0) return [];
+    const languages = dubbed ? ['pt-br', 'pt', 'mul', 'en'] : ['en', 'mul', 'pt'];
+    const labelsOf = (ids) => (ids.length === 0 ? Promise.resolve({}) :
+        wikidata({ action: 'wbgetentities', ids: ids.join('|'), props: 'labels', languages: languages.join('|') }).then((data) => data.entities || {}));
+    const [names, parts, images] = await Promise.all([
+        labelsOf(people),
+        labelsOf(characters).catch(() => ({})),
+        wikidata({ action: 'query', titles: people.join('|'), prop: 'pageimages', piprop: 'thumbnail', pithumbsize: 240, pilimit: BATCH })
+            .then((data) => Object.values((data.query && data.query.pages) || {})).catch(() => []),
+    ]);
+    const labelIn = (entities, id) => {
+        const labels = (id && entities[id] && entities[id].labels) || {};
+        const language = languages.find((code) => labels[code]);
+        return language ? labels[language].value : null;
+    };
+    const photos = new Map(images.map((page) => [page.title, page.thumbnail ? https(page.thumbnail.source) : null]));
     // Wikidata has no billing order: Cinemeta's list (top billed) leads.
     const rank = (member) => {
         const index = billing.indexOf(member.actor);
         return index === -1 ? billing.length : index;
     };
-    return Array.from(byActor.values()).sort((a, b) => rank(a) - rank(b));
+    return people
+        .map((id) => ({ actor: labelIn(names, id), character: labelIn(parts, roles.get(id)), photo: photos.get(id) || null, guest: false }))
+        .filter((member) => member.actor)
+        .sort((a, b) => rank(a) - rank(b));
 };
 
 const memory = new Map();
@@ -121,8 +133,7 @@ const writeCache = (key, cast) => {
 
 const inFlight = new Map();
 
-// TV browsers may be denied by Wikidata. The companion can identify its
-// requests and fill missing portraits from TVmaze and Wikipedia.
+// The companion fills missing portraits from TVmaze and Wikipedia.
 async function companionCast(base, imdbId, billing, dubbed) {
     if (!base) return [];
     try {
@@ -152,9 +163,11 @@ export const loadCast = (type, imdbId, videoId, billing, dubbed = false, compani
             const series = await seriesCast(imdbId, season, episode).catch(() => []);
             if (series.some((member) => member.photo)) return series;
         }
-        const actors = await companionCast(companion, imdbId, billing, dubbed);
-        if (actors.length) return actors;
-        return movieCast(imdbId, billing, dubbed);
+        // The PC only when Wikidata has nobody to show: turned off, it costs 10 s.
+        const actors = await movieCast(imdbId, billing, dubbed).catch(() => []);
+        if (actors.some((member) => member.photo)) return actors;
+        const others = await companionCast(companion, imdbId, billing, dubbed);
+        return others.length > 0 ? others : actors;
     };
     const request = resolve()
         .then((cast) => {

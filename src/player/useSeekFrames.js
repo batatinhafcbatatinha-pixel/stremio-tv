@@ -1,12 +1,18 @@
 // Loads seek strip frames two at a time (one for slow torrents), latest wanted
 // first, downscaled and cached. After a few failures in a row it stops trying.
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { createTvFrames } from './tvFrames';
+import { holdListening, isListening } from './subtitleSync/tvSpeech';
 import { frameUrlFactory, toBucket, assignScenes, worthKeeping, BUCKET_MS } from './seekFrames';
 
 const WIDTH = 384;
 const MAX_CACHE = 120;
 const MAX_FAILURES = 3;
 const TIMEOUT = 20000;
+// The TV reads the film's index ahead of the first arrow, but only once the
+// film is playing (the first arrow took 7 s without it) and nobody listens for
+// the subtitles: with three readers at once the TV's torrent server stalled.
+const OPEN_AHEAD_MS = 10000;
 // Two at once: each takes seconds of ffmpeg on the server. A torrent frame
 // also makes the server fetch pieces far apart: two at once split the
 // swarm between them and timed out (2 of 7 on the PC), so one at a time.
@@ -72,10 +78,16 @@ const fetchFrame = (url, controller) => {
 
 // wanted: times (ms) in order of importance; null entries are skipped.
 // strip: { times, gap } of the scenes on screen.
+// tvUrl: the film's address when the TV cuts the scenes itself (tvFrames.js);
+// playing: it is past its first buffering.
 // Returns { available, frameAt(time) } where frameAt gives the frame of a
 // scene of the strip (assignScenes) or, for another time, the nearest one.
-const useSeekFrames = (stream, serverUrl, wanted, strip) => {
+const useSeekFrames = (stream, serverUrl, wanted, strip, tvUrl = null, playing = false) => {
+    // A film this TV cannot read (AV1, a server gone) goes back to the PC.
+    const [tvFailed, setTvFailed] = useState(null);
+    const local = tvUrl !== null && tvFailed !== tvUrl ? tvUrl : null;
     const build = useMemo(() => frameUrlFactory(stream, serverUrl), [stream, serverUrl]);
+    const tvFrames = useRef(null);
     const [failed, setFailed] = useState(false);
     const [, setVersion] = useState(0);
     // bucket: { src, time }, or null when it failed.
@@ -89,15 +101,23 @@ const useSeekFrames = (stream, serverUrl, wanted, strip) => {
 
     const pump = useRef(null);
     pump.current = () => {
-        const limit = scenes.current ? PARALLEL_SCENES : stream?.infoHash && !fast.current ? 1 : PARALLEL;
-        if (build === null || failed || busy.current.size >= limit) return;
+        const limit = scenes.current && !local ? PARALLEL_SCENES : stream?.infoHash && !fast.current ? 1 : PARALLEL;
+        if ((build === null && !local) || failed || busy.current.size >= limit) return;
         const bucket = wantedRef.current.find((value) => !cache.current.has(value) && !busy.current.has(value));
         if (bucket === undefined) return;
         const controller = typeof AbortController === 'function' ? new AbortController() : null;
         busy.current.set(bucket, controller);
         const started = Date.now();
-        const url = build(Math.round((bucket + BUCKET_MS / 2) / 1000));
-        fetchFrame(stream?.infoHash ? url + '&preview=384' : url, controller)
+        const middle = (bucket + BUCKET_MS / 2) / 1000;
+        const request = () => {
+            if (local) {
+                if (!tvFrames.current) tvFrames.current = createTvFrames(local, WIDTH);
+                return tvFrames.current.frame(middle);
+            }
+            const url = build(Math.round(middle));
+            return fetchFrame(stream?.infoHash ? url + '&preview=384' : url, controller);
+        };
+        request()
             .then(({ src, time }) => {
                 if (controller && controller.signal.aborted) {
                     URL.revokeObjectURL(src);
@@ -124,7 +144,8 @@ const useSeekFrames = (stream, serverUrl, wanted, strip) => {
                 if (!wantedRef.current.includes(bucket)) return;
                 fast.current = false;
                 failures.current += 1;
-                if (failures.current >= MAX_FAILURES) setFailed(true);
+                if (failures.current >= MAX_FAILURES && local) setTvFailed(local);
+                else if (failures.current >= MAX_FAILURES) setFailed(true);
                 else cache.current.set(bucket, null); // do not ask for this one again
             })
             .then(() => {
@@ -145,13 +166,35 @@ const useSeekFrames = (stream, serverUrl, wanted, strip) => {
         });
         const timer = setTimeout(() => pump.current(), 120);
         return () => clearTimeout(timer);
-    }, [key, build, failed]);
+    }, [key, build, failed, local]);
 
     useEffect(() => {
         failures.current = 0;
         scenes.current = false;
         setFailed(false);
-    }, [build]);
+    }, [build, local]);
+
+    // Not for scenes fetched ahead with the strip closed.
+    const onScreen = local !== null && Boolean(strip) && strip.times.some((time) => typeof time === 'number');
+    useEffect(() => {
+        holdListening(onScreen);
+        return () => holdListening(false);
+    }, [onScreen]);
+
+    // Opened a while into the film or by the first scene, kept until another film.
+    useEffect(() => {
+        if (!local || !playing) return undefined;
+        const timer = setInterval(() => {
+            if (isListening()) return;
+            clearInterval(timer);
+            if (!tvFrames.current) tvFrames.current = createTvFrames(local, WIDTH);
+        }, OPEN_AHEAD_MS);
+        return () => clearInterval(timer);
+    }, [local, playing]);
+    useEffect(() => () => {
+        if (tvFrames.current) tvFrames.current.close();
+        tvFrames.current = null;
+    }, [local]);
 
     useEffect(() => () => {
         wantedRef.current = [];
@@ -178,7 +221,7 @@ const useSeekFrames = (stream, serverUrl, wanted, strip) => {
     // TVs) would otherwise flash an empty strip until its errors add up.
     const any = inHand.length > 0;
     // possible: frames can still come (the player waits for the target's).
-    return { available: build !== null && !failed && any, possible: build !== null && !failed, frameAt };
+    return { available: (build !== null || local !== null) && !failed && any, possible: (build !== null || local !== null) && !failed, onTv: local !== null, frameAt };
 };
 
 export default useSeekFrames;

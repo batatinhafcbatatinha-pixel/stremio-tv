@@ -14,6 +14,7 @@
     },
     "dependencies": {
         "@babel/runtime": "7.29.2",
+        "@mediabunny/ac3": "1.66.8",
         "@stremio/stremio-core-web": "0.68.0",
         "@stremio/stremio-icons": "5.18.0",
         "@stremio/stremio-video": "0.3.0",
@@ -21,6 +22,9 @@
         "classnames": "2.5.1",
         "core-js": "3.51.0",
         "eventemitter3": "5.0.4",
+        "libheif-js": "1.23.7",
+        "mediabunny": "1.66.8",
+        "onnxruntime-web": "1.31.1",
         "react": "18.3.1",
         "react-dom": "18.3.1"
     },

@@ -24,6 +24,7 @@ const build = ({ skip, chrome }) => {
 const copyTo = (app) => {
     fs.rmSync(path.dirname(app), { recursive: true, force: true });
     fs.cpSync(BUILD, app, { recursive: true });
+    fs.copyFileSync(path.join(ROOT, 'THIRD_PARTY.md'), path.join(app, 'THIRD_PARTY.md'));
     for (const file of fs.readdirSync(app, { recursive: true })) {
         if (String(file).endsWith('.map')) fs.rmSync(path.join(app, String(file)));
     }

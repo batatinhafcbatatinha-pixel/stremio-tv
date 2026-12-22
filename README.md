@@ -89,7 +89,9 @@ node scripts/build-core-legacy.js <path to stremio-core>
 
 This needs `wasm-bindgen-cli` at the same version as the published package, and `wasm-opt` (binaryen) on the PATH or in `WASM_OPT`.
 
-The local service (stremio-subgen) is optional. Without it the app works, minus X-Ray, watch party, subtitles made by people or AI, and intro detection. Point the app to it in Settings › Local service, or just use the PC's streaming server: the service is looked for at the same address, on port 7861.
+The local service (stremio-subgen) is optional. Without it the app works, minus watch party, subtitles made by people or AI, and intro detection. Point the app to it in Settings › Local service, or just use the PC's streaming server: the service is looked for at the same address, on port 7861.
+
+With the TV's own server, a recent TV (Samsung 2023 or newer) makes the seek scenes, X-Ray and the subtitle timing by itself, with no PC. Each can be turned off in Settings › Playback.
 
 ## Legal
 
@@ -97,4 +99,4 @@ Unofficial project, not affiliated with Stremio or Smart Code. It doesn't host o
 
 ## License
 
-GPL-2.0, same as stremio-web.
+GPL-2.0, same as stremio-web. The libraries and models behind the media tools have their own licenses: see [THIRD_PARTY.md](THIRD_PARTY.md).

@@ -363,3 +363,22 @@ test('only accepts bounded cache sizes and applies changes to the active torrent
     expect((await (await fetch(url + 'settings')).json()).values.tvCacheMiB).toBe(64);
     expect(engine.destroy).not.toHaveBeenCalled();
 });
+
+test("the app's own readers never drop the player's connection", async () => {
+    // Streams that start and then wait for the swarm.
+    engine.files[0].createReadStream = () => {
+        const stream = new Readable({ read() {} });
+        stream.push('0');
+        return stream;
+    };
+    const film = url + hash + '/0';
+    const player = await fetch(film);
+    const readers = [];
+    for (let i = 0; i < 9; i++) readers.push(await fetch(film + '?own=1', { headers: { range: 'bytes=0-3' } }));
+    // Only the oldest of the nine was dropped.
+    await expect(readers[0].text()).rejects.toThrow();
+    const alive = Symbol('alive');
+    const wait = new Promise((resolve) => setTimeout(() => resolve(alive), 100));
+    expect(await Promise.race([player.text().catch(() => 'dropped'), wait])).toBe(alive);
+    server.release();
+});

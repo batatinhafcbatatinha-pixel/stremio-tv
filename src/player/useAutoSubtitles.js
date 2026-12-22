@@ -2,7 +2,12 @@ const { useEffect, useRef } = require('react');
 const { streamMediaUrl } = require('../common/streamMediaUrl');
 const { sampleSpeech } = require('./subtitleSync/audioReference');
 const { companionSpeech } = require('./subtitleSync/companionSpeech');
-const { evaluate } = require('./subtitleSync/auto');
+const { createTvSpeech, tvHearsSpeech } = require('./subtitleSync/tvSpeech');
+const { isTvServer } = require('../common/serverAddress');
+const { ownUrl, readTvMedia } = require('../common/tvMedia');
+const { evaluate, evaluateBeside } = require('./subtitleSync/auto');
+const { findAnchor } = require('./subtitleSync/anchor');
+const { parseSubtitles } = require('./subtitleSync/cues');
 const { DEFAULTS } = require('./subtitleSync/consensus');
 
 const { trackLanguage } = require('./subtitleMenu');
@@ -13,6 +18,8 @@ const language = (track) => trackLanguage(track);
 const MAX_PER_LANGUAGE = 6;
 // Addons may return hundreds of releases: bound the work per language.
 const MAX_ATTEMPTS = 16;
+// Stretches the TV hears before the first try (anchor.js).
+const ANCHOR_WINDOWS = 2;
 // Speech sampling that failed (torrent still starting) is tried again.
 const SAMPLE_RETRIES = 3;
 const SAMPLE_RETRY_MS = 30000;
@@ -102,6 +109,39 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, positionM
         let sample;
         let sampleTries = 0;
         let running = false;
+        // Torrents on the TV's own server: the TV finds the speech itself.
+        let tvReader = null;
+        let heard = []; // the subtitles compared with what it hears
+        let anchor = null; // kept: another language needs no more listening
+        let tvListens = isTvServer(serverUrl) && tvHearsSpeech() && readTvMedia('subtitles');
+        const listen = async () => {
+            if (!tvReader) {
+                // The subtitles say where there is dialogue to listen to.
+                const read = await Promise.all(pending.slice(0, 6).map(async (track) => {
+                    const key = track.url || track.id;
+                    try {
+                        const text = texts.get(key) || await readText(track, signal, blocked);
+                        if (text) texts.set(key, text);
+                        return text ? parseSubtitles(text) : [];
+                    } catch {
+                        return [];
+                    }
+                }));
+                if (signal.aborted) return null;
+                // Signs and songs only: they say nothing about the dialogue.
+                const subtitles = read.filter((cues) => cues.length >= 200);
+                heard = read.filter((cues) => cues.length >= 10);
+                tvReader = createTvSpeech({ mediaUrl: ownUrl(mediaUrl), durationMs: durationRef.current, positionMs: playback.current.positionMs || 0, subtitles });
+            }
+            const before = tvReader.sample().windows.length;
+            const count = await tvReader.gather(before ? before + 1 : ANCHOR_WINDOWS);
+            if (count > before && count >= ANCHOR_WINDOWS) return tvReader.sample();
+            // Sound this TV cannot decode will not change; the rest may.
+            if (/no audio|no voice model/.test(tvReader.error() || '')) tvListens = false;
+            tvReader.stop();
+            tvReader = null;
+            return null;
+        };
 
         const schedule = (ms) => {
             if (!timer && !signal.aborted) timer = setTimeout(run, ms);
@@ -142,15 +182,18 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, positionM
                 schedule(750);
                 return;
             }
-            if (canSample && torrent && playback.current.buffering) {
+            // Not for the TV's own listening: it reads what the player is waiting for.
+            const listening = tvListens && playback.current.positionMs > 0;
+            if (canSample && torrent && playback.current.buffering && !listening) {
                 schedule(3000);
                 return;
             }
             running = true;
             if (canSample && !sample) {
                 sampleTries += 1;
-                // Speech found by Subgen on the PC when it runs; else by the TV itself.
-                sample = await companionSpeech({ companionUrl, mediaUrl, durationMs: durationRef.current,
+                if (tvListens) sample = await listen();
+                // Speech found by Subgen on the PC when it runs; else by loudness.
+                if (!sample && !signal.aborted) sample = await companionSpeech({ companionUrl, mediaUrl, durationMs: durationRef.current,
                     positionMs: Math.max(nextPosition, playback.current.positionMs || 0), signal });
                 if (sample === null && !signal.aborted && (!torrent || !companionUrl || sampleTries === SAMPLE_RETRIES)) {
                     sample = await sampleSpeech({ mediaUrl, streamingServerUrl: serverUrl, durationMs: durationRef.current,
@@ -160,7 +203,7 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, positionM
                 }
             }
             if (signal.aborted) return;
-            if (!live && (!sample || sample.windows.length < DEFAULTS.minVotes)) {
+            if (!live && (!sample || sample.windows.length < (tvReader || anchor ? ANCHOR_WINDOWS : DEFAULTS.minVotes))) {
                 sample = null;
                 // Keep them for another try; meanwhile they show as they are.
                 running = false;
@@ -170,6 +213,9 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, positionM
             }
             pending.sort((a, b) => priority(b) - priority(a));
             const accepted = [];
+            // The TV listens to little: the first subtitle sure of its place
+            // lines the others up.
+            if (tvReader && !live) anchor = findAnchor(heard, sample.windows, sample.durationMs) || anchor;
             const checkTrack = async (track) => {
                 const lang = language(track);
                 if ((shown.get(lang) || 0) >= MAX_PER_LANGUAGE) return;
@@ -190,7 +236,7 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, positionM
                     const text = texts.get(key) || await readText(track, signal, blocked);
                     if (preferred(track) && text && texts.size < MAX_ATTEMPTS) texts.set(key, text);
                     if (signal.aborted || !preferred(track)) return;
-                    const result = text && evaluate(text, sample);
+                    const result = text && ((anchor && evaluateBeside(text, anchor, sample.durationMs)) || evaluate(text, sample));
                     // Mirrors of one file end up identical once in place.
                     if (result && !contents.has(`${lang}\n${result.content}`)) {
                         contents.add(`${lang}\n${result.content}`);
@@ -221,6 +267,20 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, positionM
                     content, exclusive: true, embedded: false, label: (track.label || track.lang) + ' · sync' });
             });
             if (output.length) add.current(output);
+            // Nothing fits yet: one more stretch, and all of them again.
+            if (tvReader && selected) {
+                const unheard = !tvReader.ended() || tvReader.sample().windows.length > sample.windows.length;
+                if (!shown.has(selected) && unheard) {
+                    sample = null;
+                    sampleTries = 0;
+                    attempts.clear();
+                    pending.push(...candidates.filter(preferred));
+                    schedule(0);
+                    return;
+                }
+                tvReader.stop();
+                tvReader = null;
+            }
             // A match in another language doesn't help the viewer. Try the
             // next stretch of dialogue without downloading all tracks again.
             if (torrent && companionUrl && !live && selected && sampleTries < SAMPLE_RETRIES && !shown.has(selected)) {
@@ -271,6 +331,7 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, positionM
             clearTimeout(timer);
             clearTimeout(fallbackTimer);
             controller.abort();
+            if (tvReader) tvReader.stop();
             queue.current = () => undefined;
         };
     }, [active, mediaUrl, serverUrl, companionUrl, seconds, unverifiedLabel, torrent, preferredLanguage, secondaryLanguage, cachedTrack]);
