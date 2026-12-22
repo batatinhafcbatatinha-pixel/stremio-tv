@@ -59,6 +59,65 @@ function remember(hash, torrent) {
 // per REFRESH_MS, so new peers (with free slots) join.
 const STARVED_MS = 20000;
 const REFRESH_MS = 60000;
+// The first announce gets 50 addresses per tracker, most of them dead.
+const NUM_WANT = 200;
+function askPeers(engine) {
+    const discovery = engine.discovery;
+    try {
+        if (discovery.tracker && typeof discovery.tracker.update === 'function') discovery.tracker.update({ numwant: NUM_WANT });
+    } catch (_) { /* tracker gone */ }
+    try {
+        if (discovery.dht && typeof discovery.dht.lookup === 'function') discovery.dht.lookup(engine.infoHash);
+    } catch (_) { /* DHT gone */ }
+}
+
+// The swarm forgets an address after one failed dial of 3 s, also of a peer
+// that was only full then, and nobody gives it again for 15 min: Dune stayed
+// at 16 peers, with room for 100. While someone reads and few are connected,
+// the known addresses are dialed again, some at a time, and more are asked
+// for once.
+const REDIAL_MS = 15000;
+const REDIAL_COUNT = 50;
+const ENOUGH_PEERS = 40;
+const KNOWN_PEERS = 1000;
+function redial(engine) {
+    const addresses = new Set();
+    let asked = false;
+    engine.on('peer', (addr) => {
+        if (addresses.size < KNOWN_PEERS) addresses.add(addr);
+    });
+    // Sent bad data: by IP, as the engine blocks it.
+    engine.on('blocking', (addr) => {
+        const ip = addr.split(':')[0];
+        addresses.forEach((other) => {
+            if (other.split(':')[0] === ip) addresses.delete(other);
+        });
+    });
+    const timer = setInterval(() => {
+        const { swarm } = engine;
+        if (!engine.torrent || !engine.selection.length) return;
+        if (swarm.wires.length >= ENOUGH_PEERS || swarm.queued) return;
+        if (!asked && engine.discovery) {
+            asked = true;
+            askPeers(engine);
+        }
+        const count = Math.min(REDIAL_COUNT, swarm.size - swarm.connections.length);
+        // Oldest first, then to the end of the line. Those connected or
+        // waiting to be dialed are skipped by the swarm.
+        Array.from(addresses).slice(0, Math.max(0, count)).forEach((addr) => {
+            addresses.delete(addr);
+            addresses.add(addr);
+            engine.connect(addr);
+        });
+    }, REDIAL_MS);
+    if (timer.unref) timer.unref();
+    const destroy = engine.destroy;
+    engine.destroy = function () {
+        clearInterval(timer);
+        return destroy.apply(this, arguments);
+    };
+}
+
 function watchStarvation(engine, now = Date.now) {
     let since = 0;
     let last = 0;
@@ -74,12 +133,7 @@ function watchStarvation(engine, now = Date.now) {
         if (time - since < STARVED_MS || time - last < REFRESH_MS) return;
         last = time;
         engine.emit('starved');
-        try {
-            if (discovery.tracker && typeof discovery.tracker.update === 'function') discovery.tracker.update();
-        } catch (_) { /* tracker gone */ }
-        try {
-            if (discovery.dht && typeof discovery.dht.lookup === 'function') discovery.dht.lookup(engine.infoHash);
-        } catch (_) { /* DHT gone */ }
+        askPeers(engine);
     }, 5000);
     if (timer.unref) timer.unref();
     const destroy = engine.destroy;
@@ -134,7 +188,10 @@ function openTorrent(hash, trackers, discover = true) {
     });
     engine.cacheMiB = defaultMiB;
     engine.once('ready', () => remember(hash, engine.torrent));
-    if (discover) watchStarvation(engine);
+    if (discover) {
+        watchStarvation(engine);
+        redial(engine);
+    }
     return engine;
 }
 
@@ -182,4 +239,4 @@ function streamFile(file, start, end, res, engine) {
     next();
 }
 
-module.exports = { openTorrent, streamFile, keeps, endOf, watchStarvation };
+module.exports = { openTorrent, streamFile, keeps, endOf, watchStarvation, redial };

@@ -181,6 +181,38 @@ test('asks trackers and the DHT for peers again once every peer chokes for 20 s'
     }
 });
 
+test('dials known addresses again while someone reads and few peers are connected', () => {
+    jest.useFakeTimers();
+    try {
+        const { redial } = require('../tizen/engine');
+        const update = jest.fn();
+        const engine = Object.assign(new EventEmitter(), {
+            infoHash: hash, torrent: {}, selection: [], connect: jest.fn(), destroy: jest.fn(),
+            discovery: { tracker: { update }, dht: false },
+            swarm: { wires: [], connections: [], size: 100, queued: 0 },
+        });
+        redial(engine);
+        for (let i = 0; i < 70; i++) engine.emit('peer', `10.0.0.${i}:6881`);
+        engine.emit('blocking', '10.0.0.0:6881');
+        jest.advanceTimersByTime(30000);
+        expect(engine.connect).not.toHaveBeenCalled();
+        engine.selection.push({});
+        jest.advanceTimersByTime(15000);
+        expect(engine.connect).toHaveBeenCalledTimes(50);
+        jest.advanceTimersByTime(15000);
+        const dialed = engine.connect.mock.calls.map(([addr]) => addr);
+        expect(new Set(dialed).size).toBe(69);
+        expect(dialed).not.toContain('10.0.0.0:6881');
+        expect(update.mock.calls).toEqual([[{ numwant: 200 }]]);
+        engine.swarm.wires.length = 40;
+        jest.advanceTimersByTime(30000);
+        expect(engine.connect).toHaveBeenCalledTimes(100);
+        engine.destroy();
+    } finally {
+        jest.useRealTimers();
+    }
+});
+
 test('cache keeps wanted pieces and the played file\'s ends while they fit', () => {
     const { keeps } = require('../tizen/engine');
     const MiB = 1024 * 1024;
