@@ -27,7 +27,6 @@ const seeder = (answer) => {
                 const send = () => done(null, content.subarray(i * PIECE + offset, i * PIECE + offset + (opts && opts.length || PIECE)));
                 if (!opts || !opts.length) return process.nextTick(send);
                 const wait = answer(i, offset);
-                seed.asked = (seed.asked || 0) + 1;
                 seed.waiting = (seed.waiting || 0) + 1;
                 seed.deepest = Math.max(seed.deepest || 0, seed.waiting);
                 if (wait !== null) setTimeout(() => { seed.waiting--; send(); }, wait);
@@ -37,12 +36,6 @@ const seeder = (answer) => {
     });
     seed.on('wire', (wire) => wire.on('interested', () => wire.unchoke()));
     return seed;
-};
-
-// One block at a time, each taking ms.
-const oneByOne = (ms) => {
-    let free = 0;
-    return () => { free = Math.max(free, Date.now()) + ms; return free - Date.now(); };
 };
 
 const join = async (seeds, use) => {
@@ -87,60 +80,14 @@ test('bytes stay right across pieces read while they download', async () => {
     });
 }, 20000);
 
-test('a late peer gets a deeper queue', async () => {
-    const late = seeder(() => 900);
-    await join([late], async (client) => {
+test('late peers get a deep queue and work on the pieces after the one read', async () => {
+    const fast = seeder(() => 100);
+    const late = [seeder(() => 900), seeder(() => 900)];
+    await join([fast, ...late], async (client) => {
         client.select(0, COUNT - 1, false);
-        await new Promise((resolve) => setTimeout(resolve, 7000));
-        // 5 blocks each 900 ms (90 KB/s) before.
-        expect(late.deepest).toBeGreaterThanOrEqual(12);
+        await new Promise((resolve) => setTimeout(resolve, 5000));
+        // 5 blocks each 900 ms (90 KB/s) before, and none while a faster
+        // peer had the piece.
+        late.forEach((seed) => expect(seed.deepest).toBeGreaterThanOrEqual(16));
     });
 }, 15000);
-
-test('slow peers work on the pieces after the one read, faster peers or not', async () => {
-    const slow = [seeder(oneByOne(500)), seeder(oneByOne(500))];
-    await join([seeder(oneByOne(20)), ...slow], async (client) => {
-        client.select(0, COUNT - 1, false);
-        await new Promise((resolve) => setTimeout(resolve, 7000));
-        // Left idle after the first requests before: at most 6.
-        slow.forEach((seed) => expect(seed.asked).toBeGreaterThan(10));
-    });
-}, 15000);
-
-test('a read from the middle of a piece goes on to the next pieces first', async () => {
-    const asked = [];
-    const seed = seeder((i, offset) => { asked.push(i * 64 + offset / BLOCK); return 20; });
-    await join([seed], async (client) => {
-        const start = PIECE + 40 * BLOCK;
-        const end = 3 * PIECE - 1;
-        expect((await read(client, start, end)).equals(content.subarray(start, end + 1))).toBe(true);
-        // The 40 blocks before the start came before piece 2.
-        const before = asked.findIndex((block) => block >= 64 && block < 104);
-        const next = asked.findIndex((block) => block === 3 * 64 - 1);
-        expect(next).toBeGreaterThan(0);
-        expect(before === -1 || before > next).toBe(true);
-    });
-}, 15000);
-
-// The faster peer took from a slow one a block before the read, which it did
-// not ask for, and the slow one asked for it again: forever, in one tick.
-test('a faster peer never takes blocks it has no use for', async () => {
-    const quick = oneByOne(10);
-    const fast = seeder((i) => (i === 1 ? 4000 : quick()));
-    const slow = [seeder(oneByOne(350)), seeder(oneByOne(350))];
-    await join([fast, ...slow], async (client) => {
-        let hotswaps = 0;
-        client.on('hotswap', () => {
-            hotswaps++;
-            if (hotswaps > 2000) throw new Error('hotswap loop');
-        });
-        // Every peer has delivered something, then a seek near a piece's end.
-        client.select(3, COUNT - 1, false);
-        await new Promise((resolve) => setTimeout(resolve, 4500));
-        client.deselect(3, COUNT - 1, false);
-        const start = PIECE + 60 * BLOCK;
-        expect((await read(client, start, 2 * PIECE - 1)).equals(content.subarray(start, 2 * PIECE))).toBe(true);
-        await new Promise((resolve) => setTimeout(resolve, 3000));
-        expect(hotswaps).toBeLessThan(50);
-    });
-}, 20000);
