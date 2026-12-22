@@ -1,7 +1,7 @@
 diff --git a/index.js b/index.js
 --- a/index.js
 +++ b/index.js
-@@ -24,12 +24,57 @@ var fileStream = require('./lib/file-stream')
+@@ -24,12 +24,58 @@ var fileStream = require('./lib/file-stream')
  var MAX_REQUESTS = 5
  var CHOKE_TIMEOUT = 5000
  var REQUEST_TIMEOUT = 30000
@@ -27,16 +27,17 @@ diff --git a/index.js b/index.js
 +var PARTIAL_KEPT = 4
 +
 +// A piece whose blocks are asked in order from the one a reader waits for
-+// (first), then the ones before it.
++// (first). The ones before it were read or skipped by a seek, up to 8 MiB:
++// they are asked only when nothing else is left (all).
 +var orderedPiece = function (length) {
 +  var p = piece(length)
 +  var asked = null // when each block was asked, 0 for not asked
 +  p.first = 0
 +  p.free = p._chunks
-+  p.reserve = function () {
++  p.reserve = function (all) {
 +    if (!p.free || !p.init()) return -1
 +    if (!asked) asked = new Array(p._chunks)
-+    for (var n = 0; n < p._chunks; n++) {
++    for (var n = 0; n < (all ? p._chunks : p._chunks - p.first); n++) {
 +      var i = (p.first + n) % p._chunks
 +      if (asked[i]) continue
 +      asked[i] = Date.now()
@@ -59,7 +60,7 @@ diff --git a/index.js b/index.js
  var RECHOKE_INTERVAL = 10000
  var RECHOKE_OPTIMISTIC_DURATION = 2
  
-@@ -88,12 +133,16 @@ var torrentStream = function (link, opts, cb) {
+@@ -88,12 +134,16 @@ var torrentStream = function (link, opts, cb) {
  
    var wires = swarm.wires
    var critical = []
@@ -76,7 +77,7 @@ diff --git a/index.js b/index.js
  
    engine.infoHash = infoHash
    engine.metadata = metadata
-@@ -115,8 +164,16 @@ var torrentStream = function (link, opts, cb) {
+@@ -115,8 +165,16 @@ var torrentStream = function (link, opts, cb) {
      port: DEFAULT_PORT,
      announce: opts.trackers
    })
@@ -93,7 +94,7 @@ diff --git a/index.js b/index.js
    discovery.on('peer', function (addr) {
      if (blocked.contains(addr.split(':')[0])) {
        engine.emit('blocked-peer', addr)
-@@ -144,7 +201,7 @@ var torrentStream = function (link, opts, cb) {
+@@ -144,7 +202,7 @@ var torrentStream = function (link, opts, cb) {
      var pieceRemainder = (torrent.length % pieceLength) || pieceLength
  
      var pieces = torrent.pieces.map(function (hash, i) {
@@ -102,7 +103,7 @@ diff --git a/index.js b/index.js
      })
      var reservations = torrent.pieces.map(function () {
        return []
-@@ -156,6 +213,30 @@ var torrentStream = function (link, opts, cb) {
+@@ -156,6 +214,30 @@ var torrentStream = function (link, opts, cb) {
        discovery.setTorrent(torrent)
      })
  
@@ -133,7 +134,7 @@ diff --git a/index.js b/index.js
      engine.files = torrent.files.map(function (file) {
        file = Object.create(file)
        var offsetPiece = (file.offset / torrent.pieceLength) | 0
-@@ -223,6 +304,8 @@ var torrentStream = function (link, opts, cb) {
+@@ -223,6 +305,8 @@ var torrentStream = function (link, opts, cb) {
  
        pieces[index] = null
        reservations[index] = null
@@ -142,7 +143,17 @@ diff --git a/index.js b/index.js
        engine.bitfield.set(index, true)
  
        for (var i = 0; i < wires.length; i++) wires[i].have(index)
-@@ -257,22 +340,66 @@ var torrentStream = function (link, opts, cb) {
+@@ -232,6 +316,9 @@ var torrentStream = function (link, opts, cb) {
+ 
+       engine.store.put(index, buffer)
+       gc()
++      // gc only wakes a reader whose first piece is complete. One that
++      // started in the middle of a piece is already past it.
++      onpartial(index)
+     }
+ 
+     var onhotswap = opts.hotswap === false ? falsy : function (wire, index) {
+@@ -257,29 +344,80 @@ var torrentStream = function (link, opts, cb) {
  
        if (!min) return false
  
@@ -153,12 +164,19 @@ diff --git a/index.js b/index.js
 -      for (i = 0; i < min.requests.length; i++) {
 +      // Wire.cancel removes each request and invokes its original callback,
 +      // which releases the exact reservation once, even at non-zero offsets.
++      // Only the blocks the faster peer would ask for: not the ones before
++      // the awaited one, nor endgame copies, which free no block.
++      var from = pieces[index].first * piece.BLOCK_LENGTH
++      var taken = false
 +      for (i = min.requests.length - 1; i >= 0; i--) {
          var req = min.requests[i]
 -        if (req.piece !== index) continue
 -        pieces[index].cancel((req.offset / piece.BLOCK_SIZE) | 0)
-+        if (req.piece === index) min.cancel(index, req.offset, req.length)
++        if (req.copy || req.piece !== index || req.offset < from) continue
++        taken = true
++        min.cancel(index, req.offset, req.length)
        }
++      if (!taken) return false
  
        engine.emit('hotswap', min, wire, index)
        return true
@@ -174,8 +192,9 @@ diff --git a/index.js b/index.js
 +        updating = false
 +        onupdate()
 +      })
-+    }
-+
+     }
+ 
+-    var onrequest = function (wire, index, hotswap) {
 +    waiting = function (index, offset) {
 +      var p = pieces[index]
 +      if (!p) return
@@ -214,10 +233,18 @@ diff --git a/index.js b/index.js
 +        pieces[index] = orderedPiece(pieces[index].length)
 +        reservations[index] = []
 +      })
-     }
++    }
++
++    var onrequest = function (wire, index, hotswap, all) {
+       if (!pieces[index]) return false
  
-     var onrequest = function (wire, index, hotswap) {
-@@ -298,18 +425,90 @@ var torrentStream = function (link, opts, cb) {
+       var p = pieces[index]
+-      var reservation = p.reserve()
++      var reservation = p.reserve(all)
+ 
+       if (reservation === -1 && hotswap && onhotswap(wire, index)) reservation = p.reserve()
+       if (reservation === -1) return false
+@@ -298,18 +436,92 @@ var torrentStream = function (link, opts, cb) {
          if (p !== pieces[index]) return onupdatetick()
  
          if (err) {
@@ -259,7 +286,9 @@ diff --git a/index.js b/index.js
 +        var before = wire.requests.length
 +        copies[block] = (copies[block] || 0) + 1
 +        wire.request(index, offset, p.chunkLength(block), onendgameblock(wire, index, p, block))
-+        return wire.requests.length > before
++        if (wire.requests.length === before) return false
++        wire.requests[before].copy = true
++        return true
 +      }
 +
 +      return false
@@ -311,7 +340,7 @@ diff --git a/index.js b/index.js
            engine.emit('invalid-piece', index, buffer)
            onupdatetick()
  
-@@ -332,19 +531,17 @@ var torrentStream = function (link, opts, cb) {
+@@ -332,19 +544,19 @@ var torrentStream = function (link, opts, cb) {
  
          onpiececomplete(index, buffer)
          onupdatetick()
@@ -325,28 +354,35 @@ diff --git a/index.js b/index.js
 +      if (wire.requests.length || !wire.peerPieces.length) return
  
 -      for (var i = engine.selection.length - 1; i >= 0; i--) {
-+      for (var i = 0; i < engine.selection.length; i++) {
-         var next = engine.selection[i]
+-        var next = engine.selection[i]
 -        for (var j = next.to; j >= next.from + next.offset; j--) {
++      for (var i = 0; i < 2 * engine.selection.length; i++) {
++        // Second round: the blocks before the awaited ones.
++        var all = i >= engine.selection.length
++        var next = engine.selection[i % engine.selection.length]
 +        for (var j = next.from + next.offset; j <= next.to; j++) {
            if (!wire.peerPieces[j]) continue
 -          if (onrequest(wire, j, false)) return
 +          // Every block may be asked already, of a peer that went quiet.
-+          if (onrequest(wire, j, false) || onendgame(wire, j)) return
++          if (onrequest(wire, j, false, all) || onendgame(wire, j)) return
          }
        }
      }
-@@ -388,7 +585,8 @@ var torrentStream = function (link, opts, cb) {
+@@ -387,8 +599,11 @@ var torrentStream = function (link, opts, cb) {
+       engine.selection[last] = tmp
      }
  
-     var select = function (wire, hotswap) {
+-    var select = function (wire, hotswap) {
 -      if (wire.requests.length >= MAX_REQUESTS) return true
-+      var limit = Math.max(PIPELINE_MIN, Math.min(PIPELINE_MAX, Math.ceil(PIPELINE_SECS * wire.downloadSpeed() / piece.BLOCK_LENGTH)))
++    // all: also the blocks before the awaited ones, a few at a time so they
++    // are not in the way of the next ones.
++    var select = function (wire, hotswap, all) {
++      var limit = all ? MAX_REQUESTS : Math.max(PIPELINE_MIN, Math.min(PIPELINE_MAX, Math.ceil(PIPELINE_SECS * wire.downloadSpeed() / piece.BLOCK_LENGTH)))
 +      if (wire.requests.length >= limit) return true
  
        // Pulse, or flood (default)
        if (swarm.downloaded > engine._flood && swarm.downloadSpeed() > engine._pulse) {
-@@ -400,9 +598,14 @@ var torrentStream = function (link, opts, cb) {
+@@ -400,9 +615,14 @@ var torrentStream = function (link, opts, cb) {
        for (var i = 0; i < engine.selection.length; i++) {
          var next = engine.selection[i]
          for (var j = next.from + next.offset; j <= next.to; j++) {
@@ -359,12 +395,21 @@ diff --git a/index.js b/index.js
 +          // the faster ones too, 9 of 12 unchoked peers were never asked.
 +          if (!wire.peerPieces[j] || (critical[j] && !rank(j) && !stalled(j))) continue
 +          while (wire.requests.length < limit && onendgame(wire, j)) {}
-+          while (wire.requests.length < limit && onrequest(wire, j, critical[j] || hotswap)) {}
++          while (wire.requests.length < limit && onrequest(wire, j, !all && (critical[j] || hotswap), all)) {}
 +          if (wire.requests.length < limit) continue
            if (next.priority) shufflePriority(i)
            return true
          }
-@@ -556,6 +759,8 @@ var torrentStream = function (link, opts, cb) {
+@@ -414,7 +634,7 @@ var torrentStream = function (link, opts, cb) {
+     var onupdatewire = function (wire) {
+       if (wire.peerChoking) return
+       if (!wire.downloaded) return onvalidatewire(wire)
+-      select(wire, false) || select(wire, true)
++      select(wire, false) || select(wire, true) || select(wire, false, true)
+     }
+ 
+     var onupdate = function () {
+@@ -556,6 +776,8 @@ var torrentStream = function (link, opts, cb) {
        }
  
        rechokeIntervalId = setInterval(onrechoke, RECHOKE_INTERVAL)
@@ -373,7 +418,7 @@ diff --git a/index.js b/index.js
  
        process.nextTick(function () {
          engine.emit('torrent', torrent)
-@@ -590,6 +795,7 @@ var torrentStream = function (link, opts, cb) {
+@@ -590,6 +812,7 @@ var torrentStream = function (link, opts, cb) {
  
      ontorrent(parseTorrent(buf))
  
@@ -381,7 +426,7 @@ diff --git a/index.js b/index.js
      mkdirp(path.dirname(torrentPath), function (err) {
        if (err) return engine.emit('error', err)
        fs.writeFile(torrentPath, buf, function (err) {
-@@ -609,6 +815,12 @@ var torrentStream = function (link, opts, cb) {
+@@ -609,6 +832,12 @@ var torrentStream = function (link, opts, cb) {
    if (link.files && engine.metadata) {
      swarm.resume()
      ontorrent(link)
@@ -394,7 +439,7 @@ diff --git a/index.js b/index.js
    } else {
      fs.readFile(torrentPath, function (_, buf) {
        if (destroyed) return
-@@ -632,8 +844,18 @@ var torrentStream = function (link, opts, cb) {
+@@ -632,8 +861,18 @@ var torrentStream = function (link, opts, cb) {
      })
    }
  
@@ -415,7 +460,7 @@ diff --git a/index.js b/index.js
    }
  
    engine.select = function (from, to, priority, notify) {
-@@ -664,6 +886,8 @@ var torrentStream = function (link, opts, cb) {
+@@ -664,6 +903,8 @@ var torrentStream = function (link, opts, cb) {
        break
      }
  
@@ -424,7 +469,7 @@ diff --git a/index.js b/index.js
      refresh()
    }
  
-@@ -751,6 +975,7 @@ var torrentStream = function (link, opts, cb) {
+@@ -751,6 +992,7 @@ var torrentStream = function (link, opts, cb) {
      destroyed = true
      swarm.destroy()
      clearInterval(rechokeIntervalId)
@@ -435,7 +480,7 @@ diff --git a/index.js b/index.js
 diff --git a/lib/file-stream.js b/lib/file-stream.js
 --- a/lib/file-stream.js
 +++ b/lib/file-stream.js
-@@ -35,11 +35,23 @@ FileStream.prototype._read = function () {
+@@ -35,11 +35,29 @@ FileStream.prototype._read = function () {
  
  FileStream.prototype.notify = function () {
    if (!this._reading || !this._missing) return
@@ -448,6 +493,12 @@ diff --git a/lib/file-stream.js b/lib/file-stream.js
 +    if (!blocks) return this._engine.critical(this._piece, this._critical, this._offset)
 +    if (this._missing < blocks.length) blocks = blocks.slice(0, this._missing)
 +    this._offset += blocks.length
++    // Read to its end: go on with the next piece. The blocks before the
++    // start, up to 8 MiB nobody reads, are not waited for.
++    if (this._offset === this._engine.torrent.pieceLength) {
++      this._piece++
++      this._offset = 0
++    }
 +    this._missing -= blocks.length
 +    this._reading = false
 +    this.push(blocks)
@@ -461,7 +512,7 @@ diff --git a/lib/file-stream.js b/lib/file-stream.js
    this._notifying = true
    this._engine.store.get(this._piece++, function (err, buffer) {
      self._notifying = false
-@@ -64,6 +76,8 @@ FileStream.prototype.notify = function () {
+@@ -64,6 +82,8 @@ FileStream.prototype.notify = function () {
      }
  
      self._reading = false

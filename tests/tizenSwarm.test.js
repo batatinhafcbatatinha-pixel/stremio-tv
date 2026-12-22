@@ -91,3 +91,35 @@ test('late peers get a deep queue and work on the pieces after the one read', as
         late.forEach((seed) => expect(seed.deepest).toBeGreaterThanOrEqual(16));
     });
 }, 15000);
+
+test('a read from the middle of a piece goes past its end without the blocks before', async () => {
+    const start = PIECE + 40 * BLOCK;
+    const end = 3 * PIECE - 1;
+    // The blocks before the start never come. The read waited for them.
+    const only = (i, offset) => (i === 1 && offset < 40 * BLOCK ? null : 5);
+    await join([seeder(only)], async (client) => {
+        expect((await read(client, start, end)).equals(content.subarray(start, end + 1))).toBe(true);
+        expect(client.bitfield.get(1)).toBeFalsy();
+    });
+}, 8000);
+
+test('a reader past an unfinished piece wakes up when the awaited block completes the next', async () => {
+    const start = PIECE + 40 * BLOCK;
+    const end = 3 * PIECE - 1;
+    // Block 5 of piece 2 comes after all the others, and the piece is done.
+    const answer = (i, offset) => (i === 1 && offset < 40 * BLOCK ? null : i === 2 && offset === 5 * BLOCK ? 1200 : 5);
+    await join([seeder(answer)], async (client) => {
+        expect((await read(client, start, end)).equals(content.subarray(start, end + 1))).toBe(true);
+    });
+}, 8000);
+
+test('the pieces ahead are asked for before the blocks a seek skipped', async () => {
+    const asked = [];
+    await join([seeder((i, offset) => { asked.push(i * 64 + offset / BLOCK); return 20; })], async (client) => {
+        await read(client, PIECE + 40 * BLOCK, 3 * PIECE - 1);
+        const skipped = asked.findIndex((block) => block >= 64 && block < 104);
+        const last = asked.indexOf(3 * 64 - 1);
+        expect(last).toBeGreaterThan(0);
+        expect(skipped === -1 || skipped > last).toBe(true);
+    });
+}, 8000);
