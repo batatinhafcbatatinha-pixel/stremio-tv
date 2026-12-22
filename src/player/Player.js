@@ -594,7 +594,7 @@ const Player = ({ params }) => {
         });
     }, [isTorrent, frameServer, serverUrl, readyStream]);
     const wanted = stripTime === null ? (state.paused ? [] : background) : [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead);
-    const single = useSeekFrames(readyStream, frameServer, sprites.available || state.buffering ? [] : wanted);
+    const single = useSeekFrames(readyStream, frameServer, sprites.available || (state.buffering && stripTime === null) ? [] : wanted, { times: strip, gap: stripGap });
     const frames = sprites.available ? sprites : single;
     const answers = frameServer === serverUrl || single.available || (readyStream !== null && pcAnswered === readyStream.infoHash);
     framesRef.current = { possible: sprites.available || (single.possible && answers), frameAt: frames.frameAt };

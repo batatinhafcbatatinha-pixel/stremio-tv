@@ -67,6 +67,41 @@ export const stripTimes = (time, step, duration) => {
     return [time - gap, time, time + gap].map((value) => (inside(value) ? value : null));
 };
 
+// Which frame each scene shows. The PC's server gives keyframes, up to some
+// seconds from the time asked for, and while a scene's own is on its way one
+// in hand stands in for it, at most `limit` ms away. The closest pairs go
+// first and a frame is used once: two scenes never show the same picture.
+// frames: [{ time, src, own: [scene times it was sent for] }]
+export const assignScenes = (times, frames, limit) => {
+    const pairs = [];
+    times.forEach((scene) => {
+        if (typeof scene !== 'number') return;
+        frames.forEach((frame) => {
+            const distance = Math.abs(frame.time - scene);
+            if (distance <= limit || frame.own.includes(toBucket(scene))) pairs.push({ scene, frame, distance });
+        });
+    });
+    pairs.sort((a, b) => a.distance - b.distance);
+    const shown = new Map();
+    const used = new Set();
+    pairs.forEach(({ scene, frame }) => {
+        if (shown.has(scene) || used.has(frame)) return;
+        shown.set(scene, frame.src);
+        used.add(frame);
+    });
+    return shown;
+};
+
+// Whether a request under way is still worth its wait when the arrows move
+// on: a frame near the strip is a stand-in now or a scene one key later.
+export const worthKeeping = (bucket, wanted) => {
+    if (wanted.length === 0) return false;
+    const first = Math.min(...wanted);
+    const last = Math.max(...wanted);
+    const reach = Math.max(10000, last - first);
+    return bucket >= first - reach && bucket <= last + reach;
+};
+
 // Frames fetched in the background during playback, one a minute: ahead of
 // `time` first, then behind. Each takes seconds on the server, so seeking
 // later finds a near frame ready.

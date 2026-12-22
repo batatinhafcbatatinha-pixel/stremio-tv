@@ -1,7 +1,7 @@
 // Loads seek strip frames two at a time (one for slow torrents), latest wanted
 // first, downscaled and cached. After a few failures in a row it stops trying.
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { frameUrlFactory, toBucket, BUCKET_MS } from './seekFrames';
+import { frameUrlFactory, toBucket, assignScenes, worthKeeping, BUCKET_MS } from './seekFrames';
 
 const WIDTH = 384;
 const MAX_CACHE = 120;
@@ -15,9 +15,13 @@ const PARALLEL = 2;
 // pieces): then two, so the five scenes fill while the arrows move (round 4:
 // 1-2 of 5 with a key every 1.5 s).
 const FAST_MS = 3000;
+// The PC's server of this project (it says which frame it sent) answers many
+// scenes from one pass of ffmpeg, so it gets the whole strip at once.
+const PARALLEL_SCENES = 6;
 // While a scene's own frame loads, a frame at most this far from it stands in:
-// under half the strip's gap (10 s at least), so two scenes never show one frame.
+// this many ms, or this much of the strip's gap.
 const NEAR = 4500;
+const NEAR_GAP = 0.75;
 
 const loadImage = (src) => new Promise((resolve, reject) => {
     const image = new Image();
@@ -45,9 +49,12 @@ const shrink = (blob) => {
 
 const fetchFrame = (url, controller) => {
     const timer = setTimeout(() => controller && controller.abort(), TIMEOUT);
+    let time = null;
     return fetch(url, controller ? { signal: controller.signal } : undefined)
         .then((response) => {
             if (!response.ok) throw new Error(`frame ${response.status}`);
+            const header = response.headers.get('x-frame-time');
+            if (header !== null && /^\d+$/.test(header)) time = Number(header);
             return response.blob();
         })
         .then((blob) => {
@@ -56,7 +63,7 @@ const fetchFrame = (url, controller) => {
         })
         .then((src) => {
             clearTimeout(timer);
-            return src;
+            return { src, time };
         }, (error) => {
             clearTimeout(timer);
             throw error;
@@ -64,22 +71,25 @@ const fetchFrame = (url, controller) => {
 };
 
 // wanted: times (ms) in order of importance; null entries are skipped.
-// Returns { available, frameAt(time) } where frameAt gives the cached frame
-// of that time's bucket, or the nearest one within half a minute.
-const useSeekFrames = (stream, serverUrl, wanted) => {
+// strip: { times, gap } of the scenes on screen.
+// Returns { available, frameAt(time) } where frameAt gives the frame of a
+// scene of the strip (assignScenes) or, for another time, the nearest one.
+const useSeekFrames = (stream, serverUrl, wanted, strip) => {
     const build = useMemo(() => frameUrlFactory(stream, serverUrl), [stream, serverUrl]);
     const [failed, setFailed] = useState(false);
     const [, setVersion] = useState(0);
+    // bucket: { src, time }, or null when it failed.
     const cache = useRef(new Map());
     const busy = useRef(new Map());
     const failures = useRef(0);
     const fast = useRef(false);
+    const scenes = useRef(false);
     const wantedRef = useRef([]);
     wantedRef.current = wanted.filter((time) => typeof time === 'number').map(toBucket);
 
     const pump = useRef(null);
     pump.current = () => {
-        const limit = stream?.infoHash && !fast.current ? 1 : PARALLEL;
+        const limit = scenes.current ? PARALLEL_SCENES : stream?.infoHash && !fast.current ? 1 : PARALLEL;
         if (build === null || failed || busy.current.size >= limit) return;
         const bucket = wantedRef.current.find((value) => !cache.current.has(value) && !busy.current.has(value));
         if (bucket === undefined) return;
@@ -88,18 +98,26 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
         const started = Date.now();
         const url = build(Math.round((bucket + BUCKET_MS / 2) / 1000));
         fetchFrame(stream?.infoHash ? url + '&preview=384' : url, controller)
-            .then((src) => {
+            .then(({ src, time }) => {
                 if (controller && controller.signal.aborted) {
                     URL.revokeObjectURL(src);
                     return;
                 }
                 failures.current = 0;
                 fast.current = Date.now() - started < FAST_MS;
-                cache.current.set(bucket, src);
+                scenes.current = time !== null;
+                // The same keyframe may answer two scenes.
+                let same = null;
+                if (time !== null) cache.current.forEach((frame) => {
+                    if (frame && frame.time === time) same = frame;
+                });
+                if (same) URL.revokeObjectURL(src);
+                cache.current.set(bucket, same || { src, time: time !== null ? time : bucket + BUCKET_MS / 2 });
                 while (cache.current.size > MAX_CACHE) {
                     const oldest = cache.current.keys().next().value;
-                    URL.revokeObjectURL(cache.current.get(oldest));
+                    const frame = cache.current.get(oldest);
                     cache.current.delete(oldest);
+                    if (frame && !Array.from(cache.current.values()).includes(frame)) URL.revokeObjectURL(frame.src);
                 }
                 setVersion((value) => value + 1);
             }, () => {
@@ -119,9 +137,11 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
     const key = wantedRef.current.join(',');
     useEffect(() => {
         // Free slots for the new seek target. A discarded request isn't a
-        // failure of the streaming server.
+        // failure of the streaming server. Not those close to the strip:
+        // dropped at every key, none was ever finished (0 of 5 scenes with
+        // an arrow every 1.2 s).
         busy.current.forEach((controller, bucket) => {
-            if (controller && !wantedRef.current.includes(bucket)) controller.abort();
+            if (controller && !worthKeeping(bucket, wantedRef.current)) controller.abort();
         });
         const timer = setTimeout(() => pump.current(), 120);
         return () => clearTimeout(timer);
@@ -129,37 +149,34 @@ const useSeekFrames = (stream, serverUrl, wanted) => {
 
     useEffect(() => {
         failures.current = 0;
+        scenes.current = false;
         setFailed(false);
     }, [build]);
 
     useEffect(() => () => {
         wantedRef.current = [];
         busy.current.forEach(controller => controller && controller.abort());
-        cache.current.forEach((src) => src && URL.revokeObjectURL(src));
+        cache.current.forEach((frame) => frame && URL.revokeObjectURL(frame.src));
         cache.current.clear();
     }, []);
 
+    const frames = new Map();
+    cache.current.forEach((frame, bucket) => {
+        if (!frame) return;
+        if (!frames.has(frame)) frames.set(frame, { ...frame, own: [] });
+        frames.get(frame).own.push(bucket);
+    });
+    const inHand = Array.from(frames.values());
+    const shown = strip && strip.times.length > 0 ? assignScenes(strip.times, inHand, Math.max(NEAR, strip.gap * NEAR_GAP)) : new Map();
     const frameAt = (time) => {
         if (typeof time !== 'number') return null;
-        const bucket = toBucket(time);
-        if (cache.current.get(bucket)) return cache.current.get(bucket);
-        let best = null;
-        let distance = NEAR;
-        cache.current.forEach((src, other) => {
-            if (src && Math.abs(other - bucket) < distance) {
-                best = src;
-                distance = Math.abs(other - bucket);
-            }
-        });
-        return best;
+        if (strip && strip.times.includes(time)) return shown.get(time) || null;
+        return assignScenes([time], inHand, NEAR).get(time) || null;
     };
 
     // Only once a frame came back: a server without ffmpeg (the one inside LG
     // TVs) would otherwise flash an empty strip until its errors add up.
-    let any = false;
-    cache.current.forEach((src) => {
-        if (src) any = true;
-    });
+    const any = inHand.length > 0;
     // possible: frames can still come (the player waits for the target's).
     return { available: build !== null && !failed && any, possible: build !== null && !failed, frameAt };
 };
