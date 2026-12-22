@@ -219,14 +219,16 @@ function readIndex(length, read) {
     });
 }
 
-// The byte of the last keyframe at or before `time` (ms).
+// The byte of the first keyframe at or after `time` (ms), the last one past the
+// end. AVPlay lands on that one, up to 10 s later on Dune, never on the one
+// before (all seeks measured on the Samsung, MKV and MP4).
 function offsetAt(index, time) {
     let low = 0;
     let high = index.times.length - 1;
     while (low < high) {
-        const middle = Math.ceil((low + high) / 2);
-        if (index.times[middle] <= time) low = middle;
-        else high = middle - 1;
+        const middle = Math.floor((low + high) / 2);
+        if (index.times[middle] >= time) high = middle;
+        else low = middle + 1;
     }
     return index.offsets[low];
 }

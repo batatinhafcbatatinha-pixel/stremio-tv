@@ -9,7 +9,7 @@ if (!Buffer.alloc) {
     Buffer.alloc = (size, fill) => new Buffer(size).fill(fill || 0);
     Buffer.allocUnsafe = (size) => new Buffer(size);
 }
-const { openTorrent, streamFile, prepareSeek } = require('./engine');
+const { openTorrent, streamFile, prepareSeek, seekIndexOf } = require('./engine');
 
 const { choices, defaultMiB } = require('./cache.json');
 const settings = {
@@ -37,6 +37,7 @@ function stats(engine, index) {
         streamName: file ? file.name : null, streamLen: file ? file.length : null,
         streamProgress: Math.min(1, swarm.downloaded / torrent.length),
         swarmPaused: false, sources: [], selections: [], wires: null, opts: {},
+        reads: engine.reads || [], prepared: engine.prepared || null,
     };
 }
 
@@ -67,7 +68,16 @@ function serve(req, res, file, engine) {
         'Content-Type': types[file.name.split('.').pop().toLowerCase()] || 'application/octet-stream',
     });
     if (req.method === 'HEAD' || !size) return res.end();
+    // The last places asked for, in stats.json: what a slow seek waits on.
+    const read = { at: Date.now(), start, first: null };
+    engine.reads = (engine.reads || []).slice(-7).concat(read);
+    const write = res.write;
+    res.write = function () {
+        if (read.first === null) read.first = Date.now() - read.at;
+        return write.apply(res, arguments);
+    };
     streamFile(file, start, end, res, engine);
+    if (/\.(mkv|webm|mp4|m4v)$/i.test(file.name)) seekIndexOf(engine, file).catch(() => {});
 }
 
 // A torrent nobody reads is kept this long: its peers, cache and metadata

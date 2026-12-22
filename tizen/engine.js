@@ -250,10 +250,23 @@ function readBytes(file, start, length) {
     });
 }
 
+// Read once, as the film opens: the player is bringing the same bytes then.
+// Left for the first seek it waited for them again (11.7 s).
+function seekIndexOf(engine, file) {
+    if (!engine.seekIndex || engine.seekIndex.file !== file) {
+        const current = engine.seekIndex = { file, read: readIndex(file.length, (start, length) => readBytes(file, start, length)) };
+        current.read.catch(() => { if (engine.seekIndex === current) engine.seekIndex = null; });
+    }
+    return engine.seekIndex.read;
+}
+
 // The place a seek goes to, fetched before the player asks for it. AVPlay
 // starts again once the first of it is here: `ready` tells when.
 const AHEAD_BYTES = 8 * MiB;
+// Three seconds of the film: all of 2 MiB took 3-7 s on a light episode.
 const READY_BYTES = 2 * MiB;
+const READY_LEAST = 768 * 1024;
+const READY_S = 3;
 const AHEAD_MS = 20000;
 function prepareSeek(engine, file, time) {
     if (engine.preparing) engine.preparing.cancel();
@@ -265,18 +278,17 @@ function prepareSeek(engine, file, time) {
         if (engine.preparing === current) engine.preparing = null;
     } };
     pinEnds(engine, file);
-    if (!engine.seekIndex || engine.seekIndex.file !== file) {
-        engine.seekIndex = { file, read: readIndex(file.length, (start, length) => readBytes(file, start, length)) };
-        engine.seekIndex.read.catch(() => { engine.seekIndex = null; });
-    }
-    return engine.seekIndex.read.then((index) => new Promise((resolve) => {
+    return seekIndexOf(engine, file).then((index) => new Promise((resolve) => {
         if (!index || cancelled) return resolve(false);
         const start = offsetAt(index, time);
         if (!(start < file.length)) return resolve(false);
+        const seconds = index.times[index.times.length - 1] / 1000;
+        const enough = Math.min(READY_BYTES, Math.max(READY_LEAST, seconds > 0 ? file.length / seconds * READY_S : READY_BYTES));
+        engine.prepared = { at: Date.now(), time, start };
         const end = Math.min(file.length, start + AHEAD_BYTES) - 1;
         const size = engine.torrent.pieceLength;
         const from = Math.floor((file.offset + start) / size);
-        const to = Math.floor((file.offset + Math.min(end, start + READY_BYTES)) / size);
+        const to = Math.floor((file.offset + Math.min(end, start + enough)) / size);
         // Above the window of the paused player.
         const notify = () => {};
         engine.select(from, to, 2, notify);
@@ -288,15 +300,15 @@ function prepareSeek(engine, file, time) {
             clearTimeout(timer);
             engine.deselect(from, to, 2, notify);
             reader.destroy();
-            resolve(received >= Math.min(READY_BYTES, end - start + 1));
+            resolve(received >= Math.min(enough, end - start + 1));
         };
         reader.on('data', (data) => {
             received += data.length;
-            if (received >= READY_BYTES) resolve(true);
+            if (received >= enough) resolve(true);
         });
         reader.once('error', () => current.cancel());
         reader.once('end', () => current.cancel());
     }));
 }
 
-module.exports = { openTorrent, streamFile, prepareSeek, keeps, endOf, watchStarvation, redial };
+module.exports = { openTorrent, streamFile, prepareSeek, seekIndexOf, keeps, endOf, watchStarvation, redial };
