@@ -13,7 +13,7 @@
 
 use axum::{
     body::{Body, Bytes},
-    extract::{Path, State},
+    extract::{Path, RawQuery, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -114,19 +114,25 @@ struct Reader {
     /// Where the file starts in the torrent.
     base: u64,
     start: u64,
+    /// The app's own reader (scenes, voices, faces: ?own=1), not the player.
+    own: bool,
     sent: AtomicU64,
     opened: Instant,
 }
 
 impl Reader {
-    fn new(torrent: Arc<Torrent>, base: u64, start: u64) -> Self {
+    fn new(torrent: Arc<Torrent>, base: u64, start: u64, own: bool) -> Self {
         torrent.readers.fetch_add(1, Ordering::SeqCst);
         torrent.touch();
-        Reader { torrent, base, start, sent: AtomicU64::new(0), opened: Instant::now() }
+        Reader { torrent, base, start, own, sent: AtomicU64::new(0), opened: Instant::now() }
     }
 
     fn sent(&self, bytes: u64) {
         let sent = self.sent.fetch_add(bytes, Ordering::Relaxed) + bytes;
+        // The cache window follows the player only (as tizen/service.js).
+        if self.own {
+            return;
+        }
         self.torrent.position.store(self.base + self.start + sent, Ordering::Relaxed);
     }
 }
@@ -369,12 +375,17 @@ fn range(header: Option<&HeaderValue>, len: u64) -> Result<Option<(u64, u64)>, (
     Ok(Some((start, end)))
 }
 
-async fn stream(State(app): State<Shared>, method: Method, Path((hash, file)): Path<(String, usize)>, headers: HeaderMap) -> Response {
+/// Whether the app itself reads (`ownUrl` in src/common/tvMedia.js), not the player.
+fn is_own(query: Option<&str>) -> bool {
+    query.is_some_and(|q| q.split('&').any(|pair| pair == "own=1"))
+}
+
+async fn stream(State(app): State<Shared>, method: Method, Path((hash, file)): Path<(String, usize)>, RawQuery(query): RawQuery, headers: HeaderMap) -> Response {
     let hash = hash.to_ascii_lowercase();
     if !valid_hash(&hash) {
         return StatusCode::NOT_FOUND.into_response();
     }
-    match serve(&app, &hash, file, method == Method::HEAD, &headers).await {
+    match serve(&app, &hash, file, method == Method::HEAD, is_own(query.as_deref()), &headers).await {
         Ok(response) => response,
         Err(e) => {
             eprintln!("[stream] {hash}/{file}: {e:#}");
@@ -383,7 +394,7 @@ async fn stream(State(app): State<Shared>, method: Method, Path((hash, file)): P
     }
 }
 
-async fn serve(app: &App, hash: &str, file: usize, head: bool, headers: &HeaderMap) -> anyhow::Result<Response> {
+async fn serve(app: &App, hash: &str, file: usize, head: bool, own: bool, headers: &HeaderMap) -> anyhow::Result<Response> {
     let torrent = app.torrent(hash, file).await?;
     let name = torrent
         .handle
@@ -420,7 +431,7 @@ async fn serve(app: &App, hash: &str, file: usize, head: bool, headers: &HeaderM
     reader.seek(SeekFrom::Start(start)).await?;
     eprintln!("[range] {}.. {start}-{end} of {len}", &hash[..8]);
     let base = torrent.handle.with_metadata(|m| m.file_infos.get(file).map(|f| f.offset_in_torrent)).ok().flatten().unwrap_or(0);
-    let guard = Reader::new(torrent, base, start);
+    let guard = Reader::new(torrent, base, start, own);
     let body = tokio_util::io::ReaderStream::with_capacity(reader.take(count), 64 * 1024).map(move |chunk| {
         if let Ok(bytes) = &chunk {
             guard.sent(bytes.len() as u64);
@@ -689,6 +700,14 @@ mod tests {
         assert_eq!(range(Some(&v("bytes=-10")), 100), Ok(Some((90, 99))));
         assert_eq!(range(Some(&v("bytes=100-")), 100), Err(()));
         assert_eq!(range(Some(&v("bytes=5-2")), 100), Err(()));
+    }
+
+    #[test]
+    fn own_readers() {
+        assert!(is_own(Some("own=1")));
+        assert!(is_own(Some("tr=a&own=1")));
+        assert!(!is_own(Some("own=10")));
+        assert!(!is_own(None));
     }
 
     #[test]
