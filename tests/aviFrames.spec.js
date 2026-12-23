@@ -1,5 +1,6 @@
 const { readAviIndex, readAviKeyframe } = require('../src/frames/avi');
-const { toRgba } = require('../src/frames/xvid');
+const { toRgba } = require('../src/frames/pictures');
+const { decodeKeyframe, readHeader } = require('../src/frames/xvid');
 
 const bits = (...parts) => {
     const all = parts.map(([value, count]) => value.toString(2).padStart(count, '0')).join('');
@@ -43,15 +44,18 @@ describe('keyframes of an AVI', () => {
         const index = await readAviIndex(read);
         expect(index.points.map((point) => point.time)).toEqual([0, 80]);
         const first = await readAviKeyframe(read, index, 79);
+        const light = decodeKeyframe(first.data, readHeader(index.config.description));
         expect(first.time).toBe(0);
-        expect(first.picture).toMatchObject({ width: 16, height: 16 });
-        expect(first.picture.y[0]).toBe(133);
-        expect(first.picture.cb[0]).toBe(128);
+        expect(light).toMatchObject({ width: 16, height: 16 });
+        expect(light.y[0]).toBe(133);
+        expect(light.cb[0]).toBe(128);
     }));
 
     test('a picture without the size takes it from the first one', async () => {
         const read = reader(film());
-        const { time, picture: dark } = await readAviKeyframe(read, await readAviIndex(read), 5000);
+        const index = await readAviIndex(read);
+        const { time, data } = await readAviKeyframe(read, index, 5000);
+        const dark = decodeKeyframe(data, readHeader(index.config.description));
         expect(time).toBe(80);
         expect(dark.y[0]).toBe(123);
         const rgba = toRgba(dark);
@@ -60,7 +64,7 @@ describe('keyframes of an AVI', () => {
     });
 
     test('other files are left to the other readers', async () => {
-        expect(await readAviIndex(reader(film({ codec: 'DIV3' })))).toBeNull();
+        expect(await readAviIndex(reader(film({ codec: 'WMV3' })))).toBeNull();
         expect(await readAviIndex(reader(new Uint8Array(100)))).toBeNull();
     });
 });

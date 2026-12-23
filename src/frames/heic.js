@@ -32,6 +32,38 @@ const toHeic = (config, width, height, frame) => {
     return join([ftyp, meta(ftyp.length + meta(0).length + 8), box('mdat', frame)]);
 };
 
+// In a TV recording or Blu-ray (TS) the pieces of a keyframe follow start
+// codes, its headers among them: here as the track of an MP4 has them.
+const fromStream = (data) => {
+    const starts = [];
+    for (let i = 0; i + 3 < data.length; i++) {
+        if (data[i] === 0 && data[i + 1] === 0 && data[i + 2] === 1) starts.push(i + 3);
+    }
+    const headers = { 32: [], 33: [], 34: [] };
+    const pictures = [];
+    starts.forEach((from, index) => {
+        let end = index + 1 < starts.length ? starts[index + 1] - 3 : data.length;
+        while (end > from && data[end - 1] === 0) end--;
+        const kind = data[from] >> 1 & 63;
+        if (headers[kind]) headers[kind].push(data.subarray(from, end));
+        else if (kind < 32) pictures.push(u32(end - from), data.subarray(from, end));
+    });
+    const [sps] = headers[33];
+    if (!sps || pictures.length === 0) throw new Error('hevc: no headers');
+    // The profile, without the bytes that keep it from looking like a start code.
+    const plain = [];
+    for (let i = 0; plain.length < 15 && i < sps.length; i++) {
+        if (!(i >= 2 && sps[i] === 3 && sps[i - 1] === 0 && sps[i - 2] === 0)) plain.push(sps[i]);
+    }
+    const depth = (plain[3] & 31) === 2 ? 2 : 0;
+    const arrays = [32, 33, 34].map((kind) => join([[0x80 | kind], u16(headers[kind].length)].concat(
+        ...headers[kind].map((item) => [u16(item.length), item]))));
+    return {
+        description: join([[1], plain.slice(3, 15), [0xf0, 0, 0xfc, 0xfd, 0xf8 | depth, 0xf8 | depth, 0, 0, 0x0f, 3]].concat(arrays)),
+        data: join(pictures),
+    };
+};
+
 // HDR (PQ, up to 10000 nits) shown as if on a common screen, which would
 // give a picture too dark to tell the scene: 203 nits is paper white.
 const HDR = Uint8ClampedArray.from({ length: 256 }, (_, code) => {
@@ -69,4 +101,4 @@ const toRgba = ({ y, cb, cr }, width, height, hdr = false) => {
     return out;
 };
 
-module.exports = { toHeic, toRgba };
+module.exports = { fromStream, toHeic, toRgba };

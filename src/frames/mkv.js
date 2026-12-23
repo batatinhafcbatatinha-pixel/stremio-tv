@@ -65,7 +65,22 @@ const codecName = (id, config) => {
     if (id === 'V_MPEG4/ISO/AVC') return `avc1.${[1, 2, 3].map((i) => hex(config[i]).padStart(2, '0')).join('')}`;
     // Only told apart from the others: libheif decodes it.
     if (id === 'V_MPEGH/ISO/HEVC') return 'hvc1';
+    // Decoded by the app itself (xvid.js, divx3.js, mpeg2.js).
+    if (/^V_MPEG4\/ISO\/(SP|ASP|AP)$/.test(id)) return 'mpeg4';
+    if (/^V_MPEG[12]$/.test(id)) return 'mpeg2';
+    if (id === 'V_MPEG4/MS/V3') return 'divx3';
     return null;
+};
+// Video as an AVI has it: a header of 40 bytes with its size and name, then
+// its own data. Null for a kind the app doesn't decode.
+const windowsVideo = (header) => {
+    if (header.length < 40) return null;
+    const view = new DataView(header.buffer, header.byteOffset, header.length);
+    const name = String.fromCharCode.apply(null, header.slice(16, 20));
+    const codec = /^(xvid|divx|dx50|mp4v|fmp4|3iv2|rmp4)$/i.test(name) ? 'mpeg4' :
+        /^(div[3-6]|mp43|mpg3|ap41|col1)$/i.test(name) ? 'divx3' : /^(h264|x264|avc1)$/i.test(name) ? 'h264' : null;
+    if (codec === null) return null;
+    return { codec, description: header.slice(40), codedWidth: view.getInt32(4, true), codedHeight: Math.abs(view.getInt32(8, true)) };
 };
 
 // read(start, length, enough): the bytes from `start`, stopping as soon as
@@ -84,9 +99,14 @@ const readKeyframeIndex = async (read) => {
     if (!cuesSeek || !track) return null;
     const configItem = child(head, track, IDS.codecPrivate);
     const codecId = String.fromCharCode.apply(null, slice(head, child(head, track, IDS.codec))).replace(/\0+$/, '');
-    const config = configItem ? slice(head, configItem) : null;
-    const codec = config && codecName(codecId, config);
-    if (!codec) return null;
+    let config = configItem ? slice(head, configItem) : new Uint8Array(0);
+    let codec = codecName(codecId, config);
+    const old = codecId === 'V_MS/VFW/FOURCC' ? windowsVideo(config) : null;
+    if (old && old.codec !== 'h264') {
+        codec = old.codec;
+        config = old.description;
+    }
+    if (!codec || (config.length === 0 && !/^(mpeg|divx)/.test(codec))) return null;
     // Some files drop the bytes every frame starts with, and note them here.
     let prefix = new Uint8Array(0);
     const encodings = child(head, track, IDS.encodings);
@@ -170,4 +190,4 @@ const readKeyframe = async (read, index, time) => {
     return { time: Math.round(point.time), data };
 };
 
-module.exports = { readKeyframeIndex, readKeyframe };
+module.exports = { readKeyframeIndex, readKeyframe, windowsVideo };
