@@ -8,23 +8,27 @@ Um app do Stremio feito só para TV (Samsung Tizen e LG webOS). É pensado para 
 
 ![X-Ray na TV: quem está na cena ao pausar](docs/img/xray-tv.jpg)
 
-Pausou, aparece quem está na tela, com foto e personagem. A TV não roda modelo de rosto: o [stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen/blob/main/README.pt-BR.md), no PC do servidor de streaming, pega aquele quadro, acha os rostos e compara com as fotos do elenco (TVmaze nas séries, Wikidata nos filmes). Só dá nome quando tem certeza. Em animação, onde não há rosto, mostra os personagens citados na legenda dos últimos minutos e quem dá a voz, com a dublagem brasileira quando o áudio é dublado. O app consulta o elenco durante a reprodução. O Subgen usa o identificador do título no Wikidata e pode procurar nomes no TVmaze e na Wikipédia. A análise de rostos só começa ao pausar.
+Pausou, aparece quem está na tela, com foto e personagem. Os rostos são comparados com as fotos do elenco (TVmaze nas séries, Wikidata nos filmes), e só aparece nome quando há certeza. Em animação, onde não há rosto, mostra os personagens citados na legenda dos últimos minutos e quem dá a voz, com a dublagem brasileira quando o áudio é dublado.
+
+Uma TV recente, no servidor dela mesma, acha os rostos sozinha (veja [O que a TV faz sozinha](#o-que-a-tv-faz-sozinha)). Com o servidor do PC, quem faz é o [stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen/blob/main/README.pt-BR.md), no PC.
 
 ## Assistir juntos
 
-Sala no serviço local, convite com QR e código curto, e "Entrar com código" na TV. Play, pausa e posição seguem quem mexeu por último. A sala de cinema é opcional e lembra a party do Xbox 360: o filme passa numa tela entre cortinas, as pessoas ficam nas poltronas com seus avatares, as reações ficam na tecla amarela e há um editor "Meu avatar".
+Uma sala com convite (QR e código curto), e "Entrar com código" no player da TV. O filme toca em cada aparelho, com a conta e os addons de cada um; a sala só mantém play, pausa e posição iguais e leva as reações. A sala de cinema é opcional e lembra a party do Xbox 360: o filme passa numa tela entre cortinas, as pessoas ficam nas poltronas com seus avatares, as reações ficam na tecla amarela e há um editor "Meu avatar".
+
+A sala roda no [stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen/blob/main/README.pt-BR.md), não na TV. Todos precisam alcançar o mesmo: num PC de casa, ou hospedado em algum lugar para quem está em casas diferentes. O endereço dele vai em Configurações › Serviço local (stremio-subgen).
 
 ![Sala de cinema](docs/img/sala-de-cinema.jpg)
 
 ## Servidor de streaming
 
-Torrent não toca sozinho: um servidor de streaming baixa os pedaços dos peers e entrega o vídeo ao player. O addon (Torrentio etc.) só encontra as fontes. Em Configurações › Servidor de streaming você escolhe qual usar e troca quando quiser:
+Torrent não toca sozinho: um servidor de streaming baixa os pedaços dos peers e entrega o vídeo ao player. O addon (Torrentio etc.) só encontra as fontes. Em **Configurações › Onde baixar os torrents** você escolhe qual usar e troca quando quiser:
 
 | | Servidor da TV | Servidor do PC |
 | --- | --- | --- |
 | Onde roda | Dentro do app, na própria TV (LG webOS e Samsung Tizen) | No PC, pelo [stremio-painel](https://github.com/batatinhafcbatatinha-pixel/stremio-painel/blob/main/README.pt-BR.md) (Streaming) |
 | Precisa do PC ligado | Não | Sim |
-| Faixa de cenas, X-Ray | Com o servidor do PC configurado e o Subgen para X-Ray | Sim, com Subgen para X-Ray |
+| Faixa de cenas, X-Ray, sincronia da legenda | Sim, em TVs recentes ([detalhes](#o-que-a-tv-faz-sozinha)) | Sim, com Subgen para X-Ray |
 | Converte formatos que a TV não toca (DTS, HEVC 10 bits em TVs antigas) | Não | Sim |
 | Velocidade | Menor: processador e Wi-Fi da TV, cache limitado | Maior |
 
@@ -32,15 +36,29 @@ O servidor da LG é nosso, em Rust (`webos/server`), feito para a TV: pede de no
 
 Na LG, em **Configurações** com o servidor da TV selecionado, escolha o cache automático ou um limite de 200, 500, 1000 ou 2000 MB. O automático usa 60% do espaço livre, entre 200 e 2000 MB. A mudança reinicia o servidor e limpa o cache temporário. Quando só há armazenamento em /tmp, o serviço conserva o modo automático para proteger a memória da TV.
 
-Na Samsung, escolha **Configurações › Onde baixar os torrents › Nesta TV**. O pacote `.wgt` inclui um serviço JavaScript do Tizen (`tizen/service.js`) que atende em `127.0.0.1:11470`. Ele usa `torrent-stream`, mantém um torrent ativo por vez e descarta pedaços antigos para manter o cache em torno de 48 MiB de RAM por padrão. Em **Configurações › Cache de torrents na memória da TV**, escolha 16, 32, 48 ou 64 MiB. A escolha fica salva na TV. Blocos em uso e dados em trânsito podem ocupar memória adicional. Ao mudar para **No PC**, o app encerra as conexões do torrent. O modelo e o firmware precisam permitir serviços web do Tizen.
+Na Samsung, o pacote `.wgt` inclui um serviço JavaScript do Tizen (`tizen/service.js`) que atende em `127.0.0.1:11470`. Ele usa `torrent-stream`, mantém um torrent ativo por vez e descarta pedaços antigos para manter o cache em torno de 48 MiB de RAM por padrão. Em **Configurações › Cache de torrents na memória da TV**, escolha 16, 32, 48 ou 64 MiB. A escolha fica salva na TV. Blocos em uso e dados em trânsito podem ocupar memória adicional. Ao mudar para **No PC**, o app encerra as conexões do torrent. O modelo e o firmware precisam permitir serviços web do Tizen.
 
 No servidor do PC o endereço já vem preenchido com o do PC que montou o app; se o PC mudar de IP, é só corrigir. A Melhor combinação leva em conta o servidor escolhido: com o da TV, fontes que precisariam de conversão descem na lista, e a velocidade de internet aprendida é guardada separada para cada servidor.
+
+## O que a TV faz sozinha
+
+Com o servidor da própria TV, uma Samsung recente (2023 ou mais nova) faz isto sem PC. Cada item tem uma chave em **Configurações › Reprodução**, ligada por padrão:
+
+| | Chave | Como |
+| --- | --- | --- |
+| Faixa de cenas | Cenas ao avançar feitas pela TV | Decodifica os quadros em volta do ponto para onde você vai |
+| X-Ray | X-Ray feito pela TV | Roda os modelos de rosto no quadro pausado |
+| Sincronia da legenda | Sincronizar legendas pela TV | Ouve alguns trechos com diálogo e põe as legendas no lugar |
+
+Eles se revezam, porque a TV tem pouca memória: primeiro o filme, depois a faixa na tela, depois a escuta, depois os rostos. TVs antigas não têm o decodificador de vídeo que isso exige; nelas, use o servidor do PC.
+
+## Quando uma fonte falha
 
 Quando uma fonte falha, o app tenta a próxima da lista. Desligue em Configurações › Se a fonte falhar, tentar a próxima para só ver o aviso.
 
 ## Faixa de cenas
 
-Esquerda e direita pausam e abrem uma faixa com cinco quadros acima da barra, como na Netflix. OK vai para lá e Voltar desfaz. Precisa de um servidor de streaming com ffmpeg, como o do PC; o servidor da TV não tem.
+Esquerda e direita pausam e abrem uma faixa com cinco quadros acima da barra, como na Netflix. Os quadros acompanham as setas. OK vai para lá, Voltar desfaz, e depois de 2 s vai sozinho. Uma TV recente faz os quadros ela mesma; com o servidor do PC, quem faz é o ffmpeg de lá.
 
 ![Faixa de cenas](docs/img/faixa-de-cenas.jpg)
 
@@ -55,10 +73,11 @@ Os temas do fork web: os seis do Stremio, Cinema, AMOLED, Shinobi, Código e Vil
 ## O resto
 
 - Player para o controle: os números pulam para 0-90%, CH+/CH- e as teclas de faixa trocam de episódio ou canal, e as teclas coloridas abrem legendas (vermelho), áudio (verde) e detalhes (azul). Dá para dar outras funções às teclas coloridas em Configurações › Controle remoto.
+- Tela de addons, com ícone próprio na barra lateral: buscar, instalar, desligar um sem remover (continua na conta, mas não dá fontes nem fileiras) ou remover. O que não respondeu na última vez que o app o usou ganha um "Não está funcionando" amarelo.
 - Pular abertura, recap e créditos, com detecção pelo serviço local ou marcação à mão.
-- Em Configurações, escolha o idioma da legenda e, se quiser, um segundo idioma nesta TV. O app tenta sincronizar só o primeiro disponível nessa ordem. Se nenhum estiver disponível, a análise aguarda sua escolha no menu de legendas. Ao abrir outro idioma nesse menu, o app aproveita a amostra de áudio do filme quando possível. Enquanto verifica a sincronia, mostra as faixas sem ajuste.
+- Em Configurações, escolha o idioma da legenda e, se quiser, um segundo idioma nesta TV. O app tenta sincronizar só o primeiro disponível nessa ordem. Se nenhum estiver disponível, a análise aguarda sua escolha no menu de legendas. Ao abrir outro idioma nesse menu, o app aproveita a amostra de áudio do filme quando possível. As legendas aparecem na hora, como estão, e as sincronizadas entram no lugar quando ficam prontas.
 - Fontes com etiquetas (qualidade, dublado, tamanho), ordenação por Melhor combinação (qualidade, seeders e se o arquivo acompanha a sua internet) e troca para a próxima quando uma falha (opcional).
-- Opcional: baixar um trecho antes de começar e limitar a resolução, para o PC converter para TVs que não dão conta.
+- Opcional: baixar um trecho antes de começar e limitar a resolução, para o servidor do PC converter para TVs que não dão conta.
 - Recomendado para você, a partir do que você assiste, e Semelhantes e Mais do diretor abaixo de cada título.
 - Listas Favoritos, Assistir novamente e Abandonei, no menu de cada pôster. O que foi abandonado sai de Continuar assistindo e das recomendações.
 - Descobrir com filtros de ano, duração, nota IMDb e assistidos.
@@ -89,7 +108,7 @@ node scripts/build-core-legacy.js <caminho do stremio-core>
 
 Precisa do `wasm-bindgen-cli` na mesma versão do pacote publicado e do `wasm-opt` (binaryen) no PATH ou em `WASM_OPT`.
 
-O serviço local (stremio-subgen) é opcional. Sem ele o app funciona, só fica sem X-Ray, Assistir juntos, legendas feitas por pessoas ou por IA e detecção de abertura. Aponte o app para ele em Configurações › Serviço local, ou só use o servidor de streaming do PC: o serviço é procurado no mesmo endereço, na porta 7861.
+O serviço local (stremio-subgen) é opcional. Sem ele o app funciona, só fica sem Assistir juntos, legendas feitas por pessoas ou por IA, detecção de abertura pelo áudio e sincronização de listas e marcações entre aparelhos. Aponte o app para ele em Configurações › Serviço local, ou só use o servidor de streaming do PC: o serviço é procurado no mesmo endereço, na porta 7861.
 
 ## Legal
 
@@ -97,4 +116,4 @@ Projeto não oficial, sem ligação com a Stremio ou a Smart Code. Não hospeda 
 
 ## Licença
 
-GPL-2.0, a mesma do stremio-web.
+GPL-2.0, a mesma do stremio-web. As bibliotecas e os modelos por trás das ferramentas de mídia têm licenças próprias: veja [THIRD_PARTY.md](THIRD_PARTY.md).

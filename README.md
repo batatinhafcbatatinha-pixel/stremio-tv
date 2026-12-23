@@ -8,23 +8,27 @@ A Stremio app made only for TVs (Samsung Tizen and LG webOS). It's built around 
 
 ![X-Ray on a TV: who is in the scene when you pause](docs/img/xray-tv.jpg)
 
-Pause and you see who is on screen, with photo and character. The TV doesn't run a face model itself: [stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen), on the PC with the streaming server, grabs that frame, finds the faces and compares them to the cast photos (TVmaze for series, Wikidata for films). It only names someone when it's sure. In animation, where there are no faces, it lists the characters mentioned in the recent subtitles and who voices them, with the Brazilian dub when the audio is dubbed. The app looks up movie credits during playback. Subgen sends the title ID to Wikidata and may look up actor names on TVmaze and Wikipedia. Face recognition starts only on pause.
+Pause and you see who is on screen, with photo and character. The faces are compared to the cast photos (TVmaze for series, Wikidata for films), and someone is only named when it's sure. In animation, where there are no faces, it lists the characters mentioned in the recent subtitles and who voices them, with the Brazilian dub when the audio is dubbed.
+
+A recent TV on its own server finds the faces by itself (see [What the TV does alone](#what-the-tv-does-alone)). With the PC server, [stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen) does it on the PC.
 
 ## Watch party
 
-A room on the local service, an invite with a QR code and a short code, and "Join with code" on the TV. Play, pause and position follow whoever touched them last. The cinema room is optional and looks like an Xbox 360 party: the film plays on a screen between curtains, people sit in the seats as their avatars, reactions are on the yellow key, and there's a "My avatar" editor.
+A room with an invite (QR code and a short code), and "Join with a code" in the TV's player. The film plays on each device, from its own account and addons; the room only keeps play, pause and position together and carries the reactions. The cinema room is optional and looks like an Xbox 360 party: the film plays on a screen between curtains, people sit in the seats as their avatars, reactions are on the yellow key, and there's a "My avatar" editor.
+
+The room runs on [stremio-subgen](https://github.com/batatinhafcbatatinha-pixel/stremio-subgen), not on the TV. Everyone has to reach the same one: on a PC at home, or hosted somewhere for people in different houses. Its address goes in Settings › Local service (stremio-subgen).
 
 ![Cinema room](docs/img/sala-de-cinema.jpg)
 
 ## Streaming server
 
-A torrent does not play by itself: a streaming server downloads the pieces from peers and hands the video to the player. The addon (Torrentio etc.) only finds the sources. In Settings › Streaming server you pick which one to use and can switch any time:
+A torrent does not play by itself: a streaming server downloads the pieces from peers and hands the video to the player. The addon (Torrentio etc.) only finds the sources. In **Settings › Where torrents download** you pick which one to use and can switch any time:
 
 | | TV server | PC server |
 | --- | --- | --- |
 | Runs | Inside the app, on the TV itself (LG webOS and Samsung Tizen) | On the PC, from [stremio-painel](https://github.com/batatinhafcbatatinha-pixel/stremio-painel) (Streaming) |
 | Needs the PC on | No | Yes |
-| Scene strip, X-Ray | With a configured PC server and Subgen for X-Ray | Yes, with Subgen for X-Ray |
+| Scene strip, X-Ray, subtitle timing | Yes, on recent TVs ([details](#what-the-tv-does-alone)) | Yes, with Subgen for X-Ray |
 | Converts formats the TV can't play (DTS, 10-bit HEVC on older TVs) | No | Yes |
 | Speed | Lower: the TV's CPU and Wi-Fi, limited cache | Higher |
 
@@ -32,15 +36,29 @@ The LG server is ours, in Rust (`webos/server`), built for the TV: it asks anoth
 
 On LG, select the TV server in **Settings** to choose automatic caching or a disk budget of 200, 500, 1000 or 2000 MB. Automatic uses 60% of free space, between 200 and 2000 MB. Changing the setting restarts the service and clears its temporary cache. The service keeps automatic mode on /tmp to protect TV memory.
 
-On Samsung, select **On this TV** in Settings. The `.wgt` includes a Tizen JavaScript service (`tizen/service.js`) listening on `127.0.0.1:11470`. It uses `torrent-stream`, handles one torrent at a time and evicts old pieces to keep the cache around 48 MiB of RAM by default. Choose 16, 32, 48 or 64 MiB in **Settings › TV torrent cache in memory**. This preference is saved on the TV. Active pieces and in-flight data can use additional memory. Switching to the PC closes the torrent connections. The TV model and firmware must support Tizen Web Services.
+On Samsung, the `.wgt` includes a Tizen JavaScript service (`tizen/service.js`) listening on `127.0.0.1:11470`. It uses `torrent-stream`, handles one torrent at a time and evicts old pieces to keep the cache around 48 MiB of RAM by default. Choose 16, 32, 48 or 64 MiB in **Settings › TV torrent cache in memory**. This preference is saved on the TV. Active pieces and in-flight data can use additional memory. Switching to the PC closes the torrent connections. The TV model and firmware must support Tizen Web Services.
 
 For the PC server the address comes filled in with the PC that built the app; if that PC's IP changes, just fix it. Best match takes the chosen server into account: with the TV's, sources that would need converting move down the list, and the learned internet speed is kept apart for each server.
+
+## What the TV does alone
+
+With the TV's own server, a recent Samsung (2023 or newer) does these with no PC. Each one has a switch in **Settings › Playback**, on by default:
+
+| | Switch | How |
+| --- | --- | --- |
+| Scene strip | Seek scenes made by the TV | Decodes the frames around the point you are going to |
+| X-Ray | X-Ray made by the TV | Runs the face models on the paused frame |
+| Subtitle timing | Subtitle timing by the TV | Listens to a few stretches with dialogue and moves the subtitles into place |
+
+They take turns, because the TV has little memory: the film comes first, then the strip on screen, then the listening, then the faces. Older TVs lack the video decoder these need; there, use the PC server.
+
+## When a source fails
 
 When a source fails, the app tries the next one in the list. Turn off Settings › If a source fails, try the next one to only see the warning.
 
 ## Scene strip
 
-Left and right pause and open a strip of five frames above the seek bar, Netflix style. OK jumps there and Back cancels. It needs a streaming server with ffmpeg, like the PC's; the TV server doesn't have it.
+Left and right pause and open a strip of five frames above the seek bar, Netflix style. The frames follow the arrows. OK jumps there, Back cancels, and it goes by itself after 2 s. A recent TV makes the frames itself; with the PC server, the PC's ffmpeg does.
 
 ![Scene strip](docs/img/faixa-de-cenas.jpg)
 
@@ -55,10 +73,11 @@ The web fork's themes: Stremio's six, Cinema, AMOLED, Shinobi, Código and Vila 
 ## Everything else
 
 - A player for the remote: number keys jump to 0-90%, CH+/CH- and the track keys change episode or channel, and the colored keys open subtitles (red), audio (green) and details (blue). You can give the colored keys other functions in Settings › Remote.
+- Addons screen, with its own icon in the side bar: search, install, turn one off without removing it (it stays in the account but gives no sources nor rows) or remove it. One that did not answer the last time the app used it gets a yellow "Not working".
 - Skip intro, recap and credits, detected by the local service or marked by hand.
-- In Settings, choose a subtitle language and an optional second language for this TV. Only the first available language in that order is checked for timing. If neither is available, analysis waits for you to choose a language in the subtitle menu. Opening another language there reuses the speech sample when possible. Unverified tracks remain available during analysis.
+- In Settings, choose a subtitle language and an optional second language for this TV. Only the first available language in that order is checked for timing. If neither is available, analysis waits for you to choose a language in the subtitle menu. Opening another language there reuses the speech sample when possible. The subtitles show at once as they are, and the ones in sync replace them when ready.
 - Sources with labels (quality, dubbed, size), Best match sorting (quality, seeders and whether the file keeps up with your connection) and a switch to the next source when one fails.
-- Optional: download a buffer before playing, and cap the resolution so the PC converts for TVs that can't keep up.
+- Optional: download a buffer before playing, and cap the resolution so the PC server converts for TVs that can't keep up.
 - Recommended for you, based on what you watch, and Similar and More from the director under each title.
 - Favorites, Watch again and Gave up lists, from each poster's menu. What you gave up on leaves Continue watching and the recommendations.
 - Discover filters by year, length, IMDb rating and watched.
@@ -89,9 +108,7 @@ node scripts/build-core-legacy.js <path to stremio-core>
 
 This needs `wasm-bindgen-cli` at the same version as the published package, and `wasm-opt` (binaryen) on the PATH or in `WASM_OPT`.
 
-The local service (stremio-subgen) is optional. Without it the app works, minus watch party, subtitles made by people or AI, and intro detection. Point the app to it in Settings › Local service, or just use the PC's streaming server: the service is looked for at the same address, on port 7861.
-
-With the TV's own server, a recent TV (Samsung 2023 or newer) makes the seek scenes, X-Ray and the subtitle timing by itself, with no PC. Each can be turned off in Settings › Playback.
+The local service (stremio-subgen) is optional. Without it the app works, minus watch party, subtitles made by people or AI, intro detection by the audio, and sync of lists and marks between devices. Point the app to it in Settings › Local service, or just use the PC's streaming server: the service is looked for at the same address, on port 7861.
 
 ## Legal
 
