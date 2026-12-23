@@ -1,11 +1,13 @@
 // Scenes of the film read by the TV itself: the keyframe at or before a
 // moment (mkv.js), decoded here. H.264 and the rest by WebCodecs in
 // software: with the hardware decoder, a few scenes in a row froze the film
-// on the Samsung. HEVC by libheif (heic.js).
+// on the Samsung. HEVC by libheif (heic.js), XviD by xvid.js.
 import { ALL_FORMATS, EncodedPacketSink, Input, UrlSource } from 'mediabunny';
 import heifUrl from 'libheif-js/libheif-wasm/libheif-bundle.js';
 import { toHeic, toRgba } from './heic';
 import { readKeyframe, readKeyframeIndex } from './mkv';
+import { readAviIndex, readAviKeyframe } from './avi';
+import { toRgba as xvidToRgba } from './xvid';
 
 // Loaded as the file it comes as: bundled, it takes the worker for a page.
 let heif = null;
@@ -76,6 +78,15 @@ const decodeVideo = (config, data, limit) => new Promise((resolve, reject) => {
     }, reject);
 });
 
+const drawPicture = (picture, limit) => {
+    const [full, whole] = canvasOf(picture.width, picture.height);
+    whole.putImageData(new ImageData(xvidToRgba(picture), picture.width, picture.height), 0, 0);
+    const [width, height] = fit(picture.width, picture.height, limit);
+    const [canvas, context] = canvasOf(width, height);
+    context.drawImage(full, 0, 0, width, height);
+    return canvas;
+};
+
 // One range of the film, dropped as soon as enough of it came.
 const rangeOf = (url, signal) => async (start, length, enough) => {
     const controller = new AbortController();
@@ -129,16 +140,21 @@ const generalReader = async (url) => {
 export const createSceneReader = (url) => {
     const controller = new AbortController();
     const read = rangeOf(url, controller.signal);
-    const opened = readKeyframeIndex(read).then((index) => (index ?
-        { config: index.config, hdr: index.hdr, frame: (time) => readKeyframe(read, index, time) } :
-        generalReader(url)));
+    const opened = (async () => {
+        const mkv = await readKeyframeIndex(read);
+        if (mkv) return { config: mkv.config, hdr: mkv.hdr, frame: (time) => readKeyframe(read, mkv, time) };
+        const avi = await readAviIndex(read);
+        if (avi) return { frame: (time) => readAviKeyframe(read, avi, time) };
+        return generalReader(url);
+    })();
     opened.catch(() => undefined);
     return {
         ready: opened,
         // { canvas, time (ms) } of the scene, at most `limit` pixels wide.
         at: async (seconds, limit) => {
             const { config, hdr, frame } = await opened;
-            const { time, data } = await frame(seconds * 1000);
+            const { time, data, picture } = await frame(seconds * 1000);
+            if (picture) return { canvas: drawPicture(picture, limit), time };
             const hevc = /^(hvc1|hev1|dvh1|dvhe)/.test(config.codec);
             return { canvas: await (hevc ? decodeHeif : decodeVideo)(config, data, limit, hdr), time };
         },

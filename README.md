@@ -58,7 +58,7 @@ When a source fails, the app tries the next one in the list. Turn off Settings â
 
 ## Scene strip
 
-Left and right pause and open a strip of five frames above the seek bar, Netflix style. The frames follow the arrows. OK jumps there, Back cancels, and it goes by itself after 2 s. A recent TV makes the frames itself; with the PC server, the PC's ffmpeg does.
+Left and right pause and open a strip of five frames above the seek bar, Netflix style. The frames follow the arrows. OK jumps there, Back cancels, and it goes by itself after 2 s. A recent TV makes the frames itself; with the PC server, the PC's ffmpeg does. It reads MKV and MP4 with H.264 or HEVC video, and AVI with XviD or DivX, as old series come. In a format it can't read the strip doesn't open and the arrows only move the time: there, use the PC server. The subtitle timing doesn't read AVI.
 
 ![Scene strip](docs/img/faixa-de-cenas.jpg)
 

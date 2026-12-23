@@ -7,6 +7,7 @@ Used by the seek scenes, X-Ray and the subtitle timing made on the TV.
 | [mediabunny](https://github.com/Vanilagy/mediabunny) 1.66.8 | reads the film's file | MPL-2.0 |
 | [@mediabunny/ac3](https://github.com/Vanilagy/mediabunny) 1.66.8 | Dolby AC-3 and E-AC-3 sound (contains FFmpeg code, LGPL-2.1) | MPL-2.0 |
 | [libheif-js](https://github.com/catdad-experiments/libheif-js) 1.23.7 | HEVC keyframes (libheif and libde265) | LGPL-3.0 |
+| [FFmpeg](https://github.com/FFmpeg/FFmpeg) 7.1 | the MPEG-4 Part 2 code tables in `src/frames/xvid.js` | LGPL-2.1 |
 | [onnxruntime-web](https://github.com/microsoft/onnxruntime) 1.31.1 | runs the face models | MIT |
 | [Silero VAD](https://github.com/snakers4/silero-vad) v6 | where people speak (`src/voice/silero-v6.f16`, made by `scripts/voice-model.py`) | MIT |
 | [YuNet](https://github.com/opencv/opencv_zoo/tree/main/models/face_detection_yunet) 2023mar | finds faces (`src/faces/yunet.onnx`) | MIT |

@@ -58,7 +58,7 @@ Quando uma fonte falha, o app tenta a próxima da lista. Desligue em Configuraç
 
 ## Faixa de cenas
 
-Esquerda e direita pausam e abrem uma faixa com cinco quadros acima da barra, como na Netflix. Os quadros acompanham as setas. OK vai para lá, Voltar desfaz, e depois de 2 s vai sozinho. Uma TV recente faz os quadros ela mesma; com o servidor do PC, quem faz é o ffmpeg de lá.
+Esquerda e direita pausam e abrem uma faixa com cinco quadros acima da barra, como na Netflix. Os quadros acompanham as setas. OK vai para lá, Voltar desfaz, e depois de 2 s vai sozinho. Uma TV recente faz os quadros ela mesma; com o servidor do PC, quem faz é o ffmpeg de lá. Ela lê MKV e MP4 com vídeo H.264 ou HEVC, e AVI com XviD ou DivX, comum em séries antigas. Num formato que ela não lê, a faixa não abre e as setas só mudam o tempo: nesse caso, use o servidor do PC. A sincronia da legenda não lê AVI.
 
 ![Faixa de cenas](docs/img/faixa-de-cenas.jpg)
 
