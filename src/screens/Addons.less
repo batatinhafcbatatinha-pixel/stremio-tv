@@ -1,6 +1,17 @@
 .columns {
-    max-width: 72rem;
+    display: flex;
+    align-items: flex-start;
     padding: 0.6rem var(--page-x) 6rem;
+}
+
+// The account's on the left, others to install on the right.
+.column {
+    flex: 1 1 0;
+    min-width: 0;
+
+    & + & {
+        margin-left: 2.4rem;
+    }
 }
 
 .heading {
@@ -21,7 +32,7 @@
     display: flex;
     align-items: center;
     min-height: 5rem;
-    padding: 0 1.3rem;
+    padding: 0.5rem 1.3rem;
     border-radius: 0.7rem;
     color: var(--text);
     transition: background-color 90ms ease-out, color 90ms ease-out;
@@ -31,9 +42,14 @@
         color: var(--focus-text);
 
         .description,
+        .failing,
         .value {
             color: var(--focus-text);
             opacity: 0.6;
+        }
+
+        .failing {
+            opacity: 1;
         }
     }
 }
@@ -78,6 +94,27 @@
     margin-top: 0.2rem;
     font-size: 1rem;
     color: var(--text-dim);
+}
+
+.failing {
+    display: flex;
+    align-items: center;
+    margin-top: 0.2rem;
+    font-size: 1rem;
+    color: hsl(42, 90%, 66%);
+}
+
+.mark {
+    flex: none;
+    width: 1.3rem;
+    height: 1.3rem;
+    margin-right: 0.5rem;
+    border-radius: 50%;
+    font-weight: 800;
+    line-height: 1.3rem;
+    text-align: center;
+    color: #1a1400;
+    background-color: hsl(42, 90%, 60%);
 }
 
 .value {

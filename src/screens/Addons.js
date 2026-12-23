@@ -7,6 +7,7 @@ import { core } from '../core/core';
 import useModelState from '../core/useModelState';
 import { t } from '../common/i18n';
 import { disabledAddons, isAddonDisabled, onDisabledAddons, setAddonDisabled } from '../common/disabledAddons';
+import { failingAddons, onFailingAddons } from '../common/failingAddons';
 import Picker from '../components/Picker';
 import Dialog from '../components/Dialog';
 import TextPrompt from '../components/TextPrompt';
@@ -32,7 +33,7 @@ const hostOf = (transportUrl) => {
     }
 };
 
-const AddonRow = ({ addon, value, dim, onClick }) => {
+const AddonRow = ({ addon, value, dim, failing, onClick }) => {
     const { name, description, logo } = addon.manifest;
     const [failed, setFailed] = useState(false);
     return (
@@ -42,6 +43,7 @@ const AddonRow = ({ addon, value, dim, onClick }) => {
             </div>
             <div className={styles.text}>
                 <div className={styles.name}>{name}</div>
+                {failing ? <div className={styles.failing}><span className={styles.mark}>!</span>{t('ADDON_FAILING')}</div> : null}
                 <div className={styles.description}>{[hostOf(addon.transportUrl), description].filter(Boolean).join('  ·  ')}</div>
             </div>
             <span className={styles.value}>{value}</span>
@@ -53,6 +55,8 @@ const Addons = ({ active, addons }) => {
     const remote = useModelState({ model: 'remote_addons', action: REMOTE });
     const [off, setOff] = useState(disabledAddons);
     useEffect(() => onDisabledAddons(setOff), []);
+    const [failing, setFailing] = useState(failingAddons);
+    useEffect(() => onFailingAddons(setFailing), []);
     const [picked, setPicked] = useState(null);
     const [removing, setRemoving] = useState(null);
     const [count, setCount] = useState(PAGE);
@@ -112,31 +116,36 @@ const Addons = ({ active, addons }) => {
             <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-margin={'10'}>
                 <div className={page.header}><h1 className={page.title}>{t('ADDONS')}</h1></div>
                 <div className={styles.columns}>
-                    <h2 className={styles.heading}>{t('ADDONS_INSTALLED')}</h2>
-                    <div className={styles.rows} data-nav={'addons-installed'} data-nav-autofocus={''}>
-                        {installed.map((addon) => {
-                            const system = Boolean(addon.flags && addon.flags.protected);
-                            const isOff = off.indexOf(addon.transportUrl) !== -1;
-                            return (
-                                <AddonRow
-                                    key={addon.transportUrl}
-                                    addon={addon}
-                                    dim={isOff}
-                                    value={system ? t('ADDON_SYSTEM') : isOff ? t('ADDON_OFF') : t('ADDON_ON')}
-                                    onClick={system ? undefined : () => setPicked({ addon })}
-                                />
-                            );
-                        })}
-                        <div className={styles.row} data-nav-item={''} data-nav-key={'add'} onClick={() => setAdding(true)}><span className={styles.name}>{t('ADDON_INSTALL_LINK')}</span></div>
+                    <div className={styles.column}>
+                        <h2 className={styles.heading}>{t('ADDONS_INSTALLED')}</h2>
+                        <div className={styles.rows} data-nav={'addons-installed'} data-nav-autofocus={''}>
+                            {installed.map((addon) => {
+                                const system = Boolean(addon.flags && addon.flags.protected);
+                                const isOff = off.indexOf(addon.transportUrl) !== -1;
+                                return (
+                                    <AddonRow
+                                        key={addon.transportUrl}
+                                        addon={addon}
+                                        dim={isOff}
+                                        failing={!isOff && failing.includes(addon.transportUrl)}
+                                        value={system ? t('ADDON_SYSTEM') : isOff ? t('ADDON_OFF') : t('ADDON_ON')}
+                                        onClick={system ? undefined : () => setPicked({ addon })}
+                                    />
+                                );
+                            })}
+                            <div className={styles.row} data-nav-item={''} data-nav-key={'add'} onClick={() => setAdding(true)}><span className={styles.name}>{t('ADDON_INSTALL_LINK')}</span></div>
+                        </div>
                     </div>
-                    <h2 className={styles.heading}>{t('ADDONS_DISCOVER')}</h2>
-                    <div className={styles.rows} data-nav={'addons-discover'}>
-                        {others.slice(0, count).map((addon) => (
-                            <AddonRow key={addon.transportUrl} addon={addon} value={t('EXT_INSTALL')} onClick={() => setPicked({ install: true, addon })} />
-                        ))}
-                        {others.length > count ? <div className={styles.row} data-nav-item={''} data-nav-key={'more'} onClick={() => setCount(count + PAGE)}><span className={styles.name}>{t('ADDONS_MORE')}</span></div> : null}
+                    <div className={styles.column}>
+                        <h2 className={styles.heading}>{t('ADDONS_DISCOVER')}</h2>
+                        <div className={styles.rows} data-nav={'addons-discover'}>
+                            {others.slice(0, count).map((addon) => (
+                                <AddonRow key={addon.transportUrl} addon={addon} value={t('EXT_INSTALL')} onClick={() => setPicked({ install: true, addon })} />
+                            ))}
+                            {others.length > count ? <div className={styles.row} data-nav-item={''} data-nav-key={'more'} onClick={() => setCount(count + PAGE)}><span className={styles.name}>{t('ADDONS_MORE')}</span></div> : null}
+                        </div>
+                        {others.length === 0 ? <div className={styles.message}>{content && content.type === 'Err' ? t('ADDONS_FAILED') : t('ADDONS_LOADING')}</div> : null}
                     </div>
-                    {others.length === 0 ? <div className={styles.message}>{content && content.type === 'Err' ? t('ADDONS_FAILED') : t('ADDONS_LOADING')}</div> : null}
                 </div>
             </div>
             <Picker
