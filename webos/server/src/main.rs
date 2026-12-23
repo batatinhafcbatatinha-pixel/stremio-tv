@@ -37,6 +37,8 @@ use std::{
 };
 use tokio::io::{AsyncReadExt, AsyncSeekExt};
 
+/// How long a torrent nobody reads stays while another one is being watched.
+const ABANDONED: Duration = Duration::from_secs(10);
 /// Data kept behind the playing position, for short rewinds.
 const KEEP_BEHIND: u64 = 48 * 1024 * 1024;
 
@@ -307,15 +309,19 @@ impl App {
         }
     }
 
+    /// A source left for another one (it failed, or another was picked) goes sooner:
+    /// it would download to the end, taking the line and the disk from the film on screen.
     async fn sweep(&self, idle: Duration) {
-        let stale: Vec<(String, Arc<Torrent>)> = self
-            .torrents
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(_, t)| t.readers.load(Ordering::SeqCst) == 0 && t.last_used.lock().unwrap().elapsed() > idle)
-            .map(|(hash, t)| (hash.clone(), t.clone()))
-            .collect();
+        let stale: Vec<(String, Arc<Torrent>)> = {
+            let torrents = self.torrents.lock().unwrap();
+            let watching = torrents.values().any(|t| t.readers.load(Ordering::SeqCst) > 0);
+            let idle = if watching { idle.min(ABANDONED) } else { idle };
+            torrents
+                .iter()
+                .filter(|(_, t)| t.readers.load(Ordering::SeqCst) == 0 && t.last_used.lock().unwrap().elapsed() > idle)
+                .map(|(hash, t)| (hash.clone(), t.clone()))
+                .collect()
+        };
         for (hash, torrent) in stale {
             self.torrents.lock().unwrap().remove(&hash);
             eprintln!("[torrent] {hash} idle, deleting");
@@ -665,7 +671,7 @@ async fn main() -> anyhow::Result<()> {
     let sweeper = app.clone();
     tokio::spawn(async move {
         loop {
-            tokio::time::sleep(Duration::from_secs(30)).await;
+            tokio::time::sleep(Duration::from_secs(5)).await;
             sweeper.sweep(idle).await;
         }
     });
