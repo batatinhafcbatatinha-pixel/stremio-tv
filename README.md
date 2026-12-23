@@ -73,7 +73,6 @@ The web fork's themes: Stremio's six, Cinema, AMOLED, Shinobi, Código and Vila 
 ## Everything else
 
 - A player for the remote: number keys jump to 0-90%, CH+/CH- and the track keys change episode or channel, and the colored keys open subtitles (red), audio (green) and details (blue). You can give the colored keys other functions in Settings › Remote.
-- Addons screen, with its own icon in the side bar: search, install, turn one off without removing it (it stays in the account but gives no sources nor rows) or remove it. One that did not answer the last time the app used it gets a yellow "Not working".
 - Skip intro, recap and credits, detected by the local service or marked by hand.
 - In Settings, choose a subtitle language and an optional second language for this TV. Only the first available language in that order is checked for timing. If neither is available, analysis waits for you to choose a language in the subtitle menu. Opening another language there reuses the speech sample when possible. The subtitles show at once as they are, and the ones in sync replace them when ready.
 - Sources with labels (quality, dubbed, size), Best match sorting (quality, seeders and whether the file keeps up with your connection) and a switch to the next source when one fails.

@@ -73,7 +73,6 @@ Os temas do fork web: os seis do Stremio, Cinema, AMOLED, Shinobi, Código e Vil
 ## O resto
 
 - Player para o controle: os números pulam para 0-90%, CH+/CH- e as teclas de faixa trocam de episódio ou canal, e as teclas coloridas abrem legendas (vermelho), áudio (verde) e detalhes (azul). Dá para dar outras funções às teclas coloridas em Configurações › Controle remoto.
-- Tela de addons, com ícone próprio na barra lateral: buscar, instalar, desligar um sem remover (continua na conta, mas não dá fontes nem fileiras) ou remover. O que não respondeu na última vez que o app o usou ganha um "Não está funcionando" amarelo.
 - Pular abertura, recap e créditos, com detecção pelo serviço local ou marcação à mão.
 - Em Configurações, escolha o idioma da legenda e, se quiser, um segundo idioma nesta TV. O app tenta sincronizar só o primeiro disponível nessa ordem. Se nenhum estiver disponível, a análise aguarda sua escolha no menu de legendas. Ao abrir outro idioma nesse menu, o app aproveita a amostra de áudio do filme quando possível. As legendas aparecem na hora, como estão, e as sincronizadas entram no lugar quando ficam prontas.
 - Fontes com etiquetas (qualidade, dublado, tamanho), ordenação por Melhor combinação (qualidade, seeders e se o arquivo acompanha a sua internet) e troca para a próxima quando uma falha (opcional).
