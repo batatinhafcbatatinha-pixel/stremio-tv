@@ -28,4 +28,11 @@ export const ownUrl = (url) => (url ? `${url}${url.includes('?') ? '&' : '?'}own
 // Older TVs (LG up to 2023, Samsung up to 2022) lack the decoder.
 export const canReadScenes = () => typeof Worker === 'function' && typeof VideoDecoder === 'function' && typeof OffscreenCanvas === 'function';
 
-export const tvDoes = (name, serverUrl) => isTvServer(serverUrl) && canReadScenes() && readTvMedia(name);
+// The face models took about 500 MB while loading on an LG with 1 GB: webOS
+// ended the app, and once the whole TV restarted. Such TVs report 1 (GB); the
+// Samsung where it works reports 2.
+const fitsFaces = () => !(navigator.deviceMemory <= 1);
+
+export const canDo = (name) => canReadScenes() && (name !== 'xray' || fitsFaces());
+
+export const tvDoes = (name, serverUrl) => isTvServer(serverUrl) && canDo(name) && readTvMedia(name);

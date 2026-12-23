@@ -42,7 +42,7 @@ For the PC server the address comes filled in with the PC that built the app; if
 
 ## What the TV does alone
 
-With the TV's own server, a recent Samsung (2023 or newer) does these with no PC. Each one has a switch in **Settings › Playback**, on by default:
+With the TV's own server, a recent Samsung (2023 or newer) or LG does these with no PC. Each one has a switch in **Settings › Playback**, on by default:
 
 | | Switch | How |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ With the TV's own server, a recent Samsung (2023 or newer) does these with no PC
 | X-Ray | X-Ray made by the TV | Runs the face models on the paused frame |
 | Subtitle timing | Subtitle timing by the TV | Listens to a few stretches with dialogue and moves the subtitles into place |
 
-They take turns, because the TV has little memory: the film comes first, then the strip on screen, then the listening, then the faces. Older TVs lack the video decoder these need; there, use the PC server.
+They take turns, because the TV has little memory: the film comes first, then the strip on screen, then the listening, then the faces. TVs with 1 GB of memory (such as the LG 32LR600B) don't make the X-Ray: the face models don't fit, and its switch isn't shown. Older TVs lack the video decoder these need; there, use the PC server.
 
 ## When a source fails
 

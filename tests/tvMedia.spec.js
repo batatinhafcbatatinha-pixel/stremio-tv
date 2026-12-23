@@ -15,6 +15,12 @@ describe('films read by the TV itself', () => {
         saveTvMedia('xray', false);
         expect(tvDoes('xray', 'http://127.0.0.1:11470/')).toBe(false);
         expect(tvDoes('frames', 'http://127.0.0.1:11470/')).toBe(true);
+        // An LG with 1 GB: the face models do not fit.
+        saveTvMedia('xray', true);
+        Object.defineProperty(window.navigator, 'deviceMemory', { value: 1, configurable: true });
+        expect(tvDoes('xray', 'http://127.0.0.1:11470/')).toBe(false);
+        expect(tvDoes('frames', 'http://127.0.0.1:11470/')).toBe(true);
+        delete window.navigator.deviceMemory;
         delete global.Worker;
         delete global.VideoDecoder;
         delete global.OffscreenCanvas;
