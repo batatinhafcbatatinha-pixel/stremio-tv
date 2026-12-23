@@ -24,7 +24,7 @@ import useSeekFrames from './useSeekFrames';
 import useSpriteFrames from './useSpriteFrames';
 import useExtensionsBridge, { useExtensionButtons } from './useExtensionsBridge';
 import { extensionHost } from '../common/extensions/host';
-import { backgroundTimes, BACKGROUND_STEP, warmTorrent, autoSeekDue, prepareSeek, PREPARE_DELAY_MS } from './seekFrames';
+import { backgroundTimes, BACKGROUND_STEP, warmTorrent, prepareSeek, PREPARE_DELAY_MS } from './seekFrames';
 import { STRIP_OFFSETS } from './SeekStrip';
 
 import { neighbourHref } from '../common/channels';
@@ -56,9 +56,6 @@ import useLearnSpeed from './useLearnSpeed';
 import { profileOfModel } from '../common/sourceIntelligence/serverProfile';
 import styles from './Player.less';
 
-const AUTO_SEEK_POLL_MS = 250;
-// The jump by itself waits this long for the scenes beside the target.
-const BESIDE_WAIT_MS = 2500;
 // Sala de cinema (Xbox 360 party style): an option of the party, off
 // until chosen, as in the web; without it the party looks as before.
 const PARTY_THEATER_KEY = 'party.theater';
@@ -530,43 +527,21 @@ const Player = ({ params }) => {
         endScrub();
         if (scrub !== null && scrub.wasPlaying) video.setPaused(false);
     }, [endScrub]);
-    // { possible, frameAt } of the scene strip (set once frames are known below).
-    const framesRef = useRef({ possible: false, frameAt: () => null, beside: () => true });
     // The stream when it plays from the torrent server inside the TV.
     const localTorrent = useRef(null);
-    // With no key for a moment it goes there by itself, as the hint says:
-    // 2 s after the last key, once the target's scene was seen (autoSeekDue).
-    const armAutoSeek = useCallback(() => {
+    // Only OK goes there. Meanwhile the TV's server fetches the chosen point,
+    // so it plays sooner.
+    const prepareTarget = useCallback(() => {
         clearTimeout(seekTimer.current);
-        const keyAt = Date.now();
-        let targetAt = 0;
-        let shownAt = 0;
         const local = localTorrent.current;
-        let arriving = local !== null;
-        let asked = false;
-        const check = () => {
-            const now = Date.now();
-            const frames = framesRef.current;
-            if (local !== null && !asked && now - keyAt >= PREPARE_DELAY_MS) {
-                asked = true;
-                prepareSeek(local.stream, local.serverUrl, pendingRef.current).then(() => {
-                    arriving = false;
-                });
-            }
-            if (!targetAt && frames.possible && frames.frameAt(pendingRef.current)) targetAt = now;
-            // With the scenes beside it, or without them if they take long.
-            if (targetAt && !shownAt && (frames.beside() || now - targetAt >= BESIDE_WAIT_MS)) shownAt = now;
-            if (autoSeekDue(now - keyAt, shownAt ? now - shownAt : null, frames.possible, arriving)) commitSeek();
-            else seekTimer.current = setTimeout(check, AUTO_SEEK_POLL_MS);
-        };
-        seekTimer.current = setTimeout(check, AUTO_SEEK_POLL_MS);
-    }, [commitSeek]);
-    // 0-9: 0-90% of the video (it waited for OK before).
+        if (local !== null) seekTimer.current = setTimeout(() => prepareSeek(local.stream, local.serverUrl, pendingRef.current), PREPARE_DELAY_MS);
+    }, []);
+    // 0-9: 0-90% of the video (waits for OK too).
     const jumpTo = useCallback((digit) => {
         startScrub();
         moveTo((digit / 10) * durationRef.current);
-        armAutoSeek();
-    }, [startScrub, moveTo, armAutoSeek]);
+        prepareTarget();
+    }, [startScrub, moveTo, prepareTarget]);
     const seekBy = useCallback((direction) => {
         const now = Date.now();
         repeats.current = now - lastSeekKey.current < 400 ? repeats.current + 1 : 0;
@@ -574,8 +549,8 @@ const Player = ({ params }) => {
         scrubDirection.current = direction;
         startScrub();
         moveTo((pendingRef.current ?? timeRef.current ?? 0) + direction * seekStep(repeats.current, seekBase));
-        armAutoSeek();
-    }, [startScrub, moveTo, seekBase, armAutoSeek]);
+        prepareTarget();
+    }, [startScrub, moveTo, seekBase, prepareTarget]);
     useEffect(() => () => clearTimeout(seekTimer.current), []);
 
     // Scene strip while choosing (when the streaming server can cut frames):
@@ -601,23 +576,14 @@ const Player = ({ params }) => {
     const tvStrip = isTorrent && readyStream && tvDoes('frames', serverUrl) ? ownUrl(streamMediaUrl(readyStream, serverUrl)) : null;
     localTorrent.current = isTorrent && readyStream && isTvServer(serverUrl) ? { stream: readyStream, serverUrl } : null;
     const warmed = useRef(null);
-    // The torrent the PC answered for: with it off, no scene is waited for.
-    const [pcAnswered, setPcAnswered] = useState(null);
     useEffect(() => {
         if (!isTorrent || tvStrip || frameServer === serverUrl || !readyStream || warmed.current === readyStream.infoHash) return;
         warmed.current = readyStream.infoHash;
-        const { infoHash } = readyStream;
-        const warming = warmTorrent(readyStream, frameServer);
-        if (warming) warming.then((response) => {
-            if (response && response.ok && warmed.current === infoHash) setPcAnswered(infoHash);
-        });
+        warmTorrent(readyStream, frameServer);
     }, [isTorrent, tvStrip, frameServer, serverUrl, readyStream]);
     const wanted = stripTime === null ? (state.paused ? [] : background) : [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead);
     const single = useSeekFrames(readyStream, frameServer, sprites.available || (state.buffering && stripTime === null) ? [] : wanted, { times: strip, gap: stripGap }, tvStrip, state.time > 0 && !state.buffering);
     const frames = sprites.available ? sprites : single;
-    const answers = single.onTv || frameServer === serverUrl || single.available || (readyStream !== null && pcAnswered === readyStream.infoHash);
-    framesRef.current = { possible: sprites.available || (single.possible && answers), frameAt: frames.frameAt,
-        beside: () => [strip[1], strip[3]].every((time) => typeof time !== 'number' || Boolean(frames.frameAt(time))) };
 
     const togglePaused = useCallback(() => {
         if (typeof pausedRef.current === 'boolean') video.setPaused(!pausedRef.current);

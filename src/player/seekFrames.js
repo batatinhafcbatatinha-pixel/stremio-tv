@@ -55,20 +55,6 @@ export const prepareSeek = (stream, serverUrl, time) => {
         .then((answer) => Boolean(answer && answer.ready), () => false);
 };
 
-// The scene strip goes to the chosen point by itself after this long without a key.
-const AUTO_SEEK_MS = 2000;
-// ...but not before the target's scene has been on screen this long, when a
-// server that answers can cut frames: a torrent frame takes ~2 s, so the strip
-// never showed for a number key (round 4). At most AUTO_SEEK_CAP_MS.
-const FRAME_LOOK_MS = 1200;
-const AUTO_SEEK_CAP_MS = 8000;
-
-// waited: ms since the last key; shown: ms the target's scene has been on
-// screen, null when it is not; expected: whether it can still come; arriving:
-// the TV's torrent server is still fetching the target (prepareSeek).
-export const autoSeekDue = (waited, shown, expected, arriving = false) =>
-    waited >= AUTO_SEEK_CAP_MS || (waited >= AUTO_SEEK_MS && !arriving && (!expected || (shown !== null && shown >= FRAME_LOOK_MS)));
-
 export const toBucket = (time) => Math.max(0, Math.floor(time / BUCKET_MS) * BUCKET_MS);
 
 // The scenes shown while seeking: one step before, the target, one after
