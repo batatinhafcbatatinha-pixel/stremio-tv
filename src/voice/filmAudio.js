@@ -46,6 +46,21 @@ const mix = (sample, pcm, at, rate) => {
 // TV with too little for the rest.
 const CACHE_BYTES = 8 * 1024 * 1024;
 
+// Before Chrome 106 (LG up to 2024) a decoder says nothing when it takes work
+// off its queue, and the library waits to hear it: the queue is watched.
+if (typeof AudioDecoder === 'function' && !AudioDecoder.prototype.addEventListener) {
+    AudioDecoder.prototype.addEventListener = function (type, listener) {
+        if (type !== 'dequeue') return;
+        let before = 0;
+        const timer = setInterval(() => {
+            const now = this.state === 'closed' ? 0 : this.decodeQueueSize;
+            if (now === 0 || now < before) listener();
+            before = now;
+            if (this.state === 'closed') clearInterval(timer);
+        }, 20);
+    };
+}
+
 // { samples(from, to) } in seconds, the decoded blocks one by one.
 const openAudio = async (url) => {
     registerAc3Decoder();
