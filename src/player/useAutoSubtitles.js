@@ -20,6 +20,8 @@ const MAX_PER_LANGUAGE = 6;
 const MAX_ATTEMPTS = 16;
 // Stretches the TV hears before the first try (anchor.js).
 const ANCHOR_WINDOWS = 2;
+// Subtitles read before choosing where to listen; three outvote one out of time.
+const ENOUGH_SUBTITLES = 3;
 // Speech sampling that failed (torrent still starting) is tried again.
 const SAMPLE_RETRIES = 3;
 const SAMPLE_RETRY_MS = 30000;
@@ -116,21 +118,28 @@ const useAutoSubtitles = ({ stream, serverUrl, companionUrl, duration, positionM
         let tvListens = isTvServer(serverUrl) && tvHearsSpeech() && readTvMedia('subtitles');
         const listen = async () => {
             if (!tvReader) {
-                // The subtitles say where there is dialogue to listen to.
-                const read = await Promise.all(pending.slice(0, 6).map(async (track) => {
+                // The subtitles say where there is dialogue to listen to: the
+                // first few that come, not the slowest addon's. The others
+                // still count when the sound is compared.
+                heard = [];
+                const mine = heard;
+                const useful = [];
+                let enough;
+                const subtitles = new Promise((resolve) => { enough = resolve; });
+                Promise.all(pending.slice(0, 6).map(async (track) => {
                     const key = track.url || track.id;
                     try {
                         const text = texts.get(key) || await readText(track, signal, blocked);
                         if (text) texts.set(key, text);
-                        return text ? parseSubtitles(text) : [];
+                        const cues = text ? parseSubtitles(text) : [];
+                        if (cues.length >= 10) mine.push(cues);
+                        // Signs and songs only: they say nothing about the dialogue.
+                        if (cues.length >= 200) useful.push(cues);
+                        if (useful.length >= ENOUGH_SUBTITLES) enough(useful.slice());
                     } catch {
-                        return [];
+                        // Ignore malformed captions.
                     }
-                }));
-                if (signal.aborted) return null;
-                // Signs and songs only: they say nothing about the dialogue.
-                const subtitles = read.filter((cues) => cues.length >= 200);
-                heard = read.filter((cues) => cues.length >= 10);
+                })).then(() => enough(useful.slice()));
                 tvReader = createTvSpeech({ mediaUrl: ownUrl(mediaUrl), durationMs: durationRef.current, positionMs: playback.current.positionMs || 0, subtitles });
             }
             const before = tvReader.sample().windows.length;

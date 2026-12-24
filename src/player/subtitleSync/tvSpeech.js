@@ -66,6 +66,8 @@ const watchHold = (listener) => {
 
 const tvHearsSpeech = () => typeof Worker === 'function' && typeof AudioDecoder === 'function' && typeof WebAssembly === 'object';
 
+// subtitles: lists of cues, or a promise of them. The stretches come in the
+// order picked, one message each.
 const createTvSpeech = ({ mediaUrl, durationMs, positionMs = 0, subtitles = [] }) => {
     const windows = [];
     let waiting = [];
@@ -93,8 +95,14 @@ const createTvSpeech = ({ mediaUrl, durationMs, positionMs = 0, subtitles = [] }
     };
     const last = durationMs / 1000 - MAX_WINDOWS * SECONDS;
     const from = Math.max(0, Math.min(Math.max(OPENING, positionMs / 1000), last));
-    const starts = pickStretches(from, durationMs / 1000, subtitles);
+    // Null until the subtitles are read; meanwhile the worker opens the film's
+    // sound and the voice model.
+    let starts = null;
     const listen = () => {
+        if (!worker) open();
+        worker.postMessage({ url: mediaUrl, starts: starts.slice(windows.length), seconds: SECONDS });
+    };
+    const open = () => {
         worker = new Worker('scripts/voice.js');
         worker.onmessage = ({ data }) => {
             if (data.end) {
@@ -109,16 +117,29 @@ const createTvSpeech = ({ mediaUrl, durationMs, positionMs = 0, subtitles = [] }
             error = (event && event.message) || 'worker';
             stop();
         };
-        // They come in this order, one message each.
-        worker.postMessage({ url: mediaUrl, starts: starts.slice(windows.length), seconds: SECONDS });
+    };
+    const warm = () => {
+        open();
+        worker.postMessage({ url: mediaUrl });
     };
     function turn() {
         if (held) rest();
+        else if (starts === null) warm();
         else if (windows.length < starts.length) listen();
         else stop();
     }
     listeners.add(turn);
-    if (!held) listen();
+    const begin = (list) => {
+        if (ended) return;
+        starts = pickStretches(from, durationMs / 1000, list);
+        if (!held) listen();
+    };
+    if (Array.isArray(subtitles)) {
+        begin(subtitles);
+    } else {
+        if (!held) warm();
+        subtitles.then(begin, () => begin([]));
+    }
     return {
         // How many there are once `count` of them, or no more, are ready.
         gather: (count) => new Promise((resolve) => {

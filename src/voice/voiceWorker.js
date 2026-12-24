@@ -10,11 +10,22 @@ import weightsUrl from './silero-v6.f16';
 
 const RATE = 16000;
 
+// Asked for without stretches first, while the subtitles that choose them are
+// on their way.
+let opened = null;
+const open = (url) => {
+    if (opened === null) {
+        opened = Promise.all([
+            readFile(weightsUrl).catch(() => { throw new Error('no voice model'); }).then(createVoiceModel),
+            openAudio(url),
+        ]);
+        opened.catch(() => undefined);
+    }
+    return opened;
+};
+
 const run = async ({ url, starts, seconds }) => {
-    const [detect, sink] = await Promise.all([
-        readFile(weightsUrl).catch(() => { throw new Error('no voice model'); }).then(createVoiceModel),
-        openAudio(url),
-    ]);
+    const [detect, sink] = await open(url);
     const size = seconds * RATE;
     let next = 0;
     while (next < starts.length) {
@@ -42,5 +53,9 @@ const run = async ({ url, starts, seconds }) => {
 };
 
 self.onmessage = ({ data }) => {
+    if (!data.starts) {
+        open(data.url);
+        return;
+    }
     run(data).then(() => self.postMessage({ end: true }), (error) => self.postMessage({ end: true, error: String(error && error.message || error) }));
 };

@@ -55,6 +55,15 @@ export const prepareSeek = (stream, serverUrl, time) => {
         .then((answer) => Boolean(answer && answer.ready), () => false);
 };
 
+// Where OK goes: to the picture shown for the chosen time, a keyframe that may
+// be seconds before it. Not when that would undo the step: the film was
+// already past the picture.
+export const landingTime = (target, pictured, origin) => {
+    if (typeof pictured !== 'number') return target;
+    if (typeof origin === 'number' && target > origin && pictured <= origin) return target;
+    return pictured;
+};
+
 export const toBucket = (time) => Math.max(0, Math.floor(time / BUCKET_MS) * BUCKET_MS);
 
 // The scenes shown while seeking: one step before, the target, one after

@@ -81,7 +81,8 @@ const fetchFrame = (url, controller) => {
 // tvUrl: the film's address when the TV cuts the scenes itself (tvFrames.js);
 // playing: it is past its first buffering.
 // Returns { available, frameAt(time) } where frameAt gives the frame of a
-// scene of the strip (assignScenes) or, for another time, the nearest one.
+// scene of the strip (assignScenes) or, for another time, the nearest one, and
+// timeAt the moment of the film it was taken from (null when not known).
 const useSeekFrames = (stream, serverUrl, wanted, strip, tvUrl = null, playing = false) => {
     // A film this TV cannot read (AV1, a server gone) goes back to the PC.
     const [tvFailed, setTvFailed] = useState(null);
@@ -101,7 +102,9 @@ const useSeekFrames = (stream, serverUrl, wanted, strip, tvUrl = null, playing =
 
     const pump = useRef(null);
     pump.current = () => {
-        const limit = scenes.current && !local ? PARALLEL_SCENES : stream?.infoHash && !fast.current ? 1 : PARALLEL;
+        // The TV reads them one by one itself (sceneReader.js): the second is
+        // read while the first decodes.
+        const limit = local ? PARALLEL : scenes.current ? PARALLEL_SCENES : stream?.infoHash && !fast.current ? 1 : PARALLEL;
         if ((build === null && !local) || failed || busy.current.size >= limit) return;
         const bucket = wantedRef.current.find((value) => !cache.current.has(value) && !busy.current.has(value));
         if (bucket === undefined) return;
@@ -112,7 +115,7 @@ const useSeekFrames = (stream, serverUrl, wanted, strip, tvUrl = null, playing =
         const request = () => {
             if (local) {
                 if (!tvFrames.current) tvFrames.current = createTvFrames(local, WIDTH);
-                return tvFrames.current.frame(middle);
+                return tvFrames.current.frame(middle, controller ? controller.signal : undefined);
             }
             const url = build(Math.round(middle));
             return fetchFrame(stream?.infoHash ? url + '&preview=384' : url, controller);
@@ -132,7 +135,7 @@ const useSeekFrames = (stream, serverUrl, wanted, strip, tvUrl = null, playing =
                     if (frame && frame.time === time) same = frame;
                 });
                 if (same) URL.revokeObjectURL(src);
-                cache.current.set(bucket, same || { src, time: time !== null ? time : bucket + BUCKET_MS / 2 });
+                cache.current.set(bucket, same || { src, time: time !== null ? time : bucket + BUCKET_MS / 2, known: time !== null });
                 while (cache.current.size > MAX_CACHE) {
                     const oldest = cache.current.keys().next().value;
                     const frame = cache.current.get(oldest);
@@ -217,11 +220,17 @@ const useSeekFrames = (stream, serverUrl, wanted, strip, tvUrl = null, playing =
         return assignScenes([time], inHand, NEAR).get(time) || null;
     };
 
+    const timeAt = (time) => {
+        const src = frameAt(time);
+        const frame = src === null ? null : inHand.find((other) => other.src === src);
+        return frame && frame.known ? frame.time : null;
+    };
+
     // Only once a frame came back: a server without ffmpeg (the one inside LG
     // TVs) would otherwise flash an empty strip until its errors add up.
     const any = inHand.length > 0;
     // possible: frames can still come (the player waits for the target's).
-    return { available: (build !== null || local !== null) && !failed && any, possible: (build !== null || local !== null) && !failed, onTv: local !== null, frameAt };
+    return { available: (build !== null || local !== null) && !failed && any, possible: (build !== null || local !== null) && !failed, onTv: local !== null, frameAt, timeAt };
 };
 
 export default useSeekFrames;

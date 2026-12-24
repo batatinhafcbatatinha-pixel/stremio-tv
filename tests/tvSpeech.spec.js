@@ -70,6 +70,21 @@ describe('voice on the TV', () => {
         delete global.Worker;
     });
 
+    it('opens the film while the subtitles are read, then says where to listen', async () => {
+        const sent = [];
+        global.Worker = class {
+            constructor() { this.terminate = jest.fn(); }
+            postMessage(message) { sent.push(message); }
+        };
+        const reader = createTvSpeech({ mediaUrl: 'u', durationMs: 6000000, positionMs: 0, subtitles: Promise.resolve([]) });
+        expect(sent).toEqual([{ url: 'u' }]);
+        await Promise.resolve();
+        expect(sent).toHaveLength(2);
+        expect(sent[1].starts[0]).toBe(120);
+        reader.stop();
+        delete global.Worker;
+    });
+
     it('listens where the subtitle has dialogue', () => {
         // 12 s of captions in each of these stretches; talk without a pause in the one at 300.
         const cues = [100, 160, 220, 400].map((start) => ({ start: start * 1000, end: start * 1000 + 12000 })).concat({ start: 300000, end: 330000 });

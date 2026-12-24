@@ -24,7 +24,7 @@ import useSeekFrames from './useSeekFrames';
 import useSpriteFrames from './useSpriteFrames';
 import useExtensionsBridge, { useExtensionButtons } from './useExtensionsBridge';
 import { extensionHost } from '../common/extensions/host';
-import { backgroundTimes, BACKGROUND_STEP, warmTorrent, prepareSeek, PREPARE_DELAY_MS } from './seekFrames';
+import { backgroundTimes, BACKGROUND_STEP, landingTime, warmTorrent, prepareSeek, PREPARE_DELAY_MS } from './seekFrames';
 import { STRIP_OFFSETS } from './SeekStrip';
 
 import { neighbourHref } from '../common/channels';
@@ -516,17 +516,25 @@ const Player = ({ params }) => {
         pendingRef.current = next;
         setPendingTime(next);
     }, []);
+    // The moment of the picture in the middle of the strip, once there is one.
+    const framesRef = useRef(null);
+    const landing = useCallback(() => {
+        const target = pendingRef.current;
+        const pictured = framesRef.current && framesRef.current.timeAt ? framesRef.current.timeAt(target) : null;
+        return landingTime(target, pictured, scrubRef.current && scrubRef.current.origin);
+    }, []);
     // OK: seek there and play.
     const commitSeek = useCallback(() => {
         clearTimeout(seekTimer.current);
         if (pendingRef.current !== null) {
-            video.setTime(pendingRef.current);
-            core.dispatch({ action: 'Player', args: { action: 'Seek', args: { time: Math.round(pendingRef.current), duration: Math.round(durationRef.current ?? 0), device: platformName() } } }, 'player');
+            const time = landing();
+            video.setTime(time);
+            core.dispatch({ action: 'Player', args: { action: 'Seek', args: { time: Math.round(time), duration: Math.round(durationRef.current ?? 0), device: platformName() } } }, 'player');
         }
         const scrub = scrubRef.current;
         endScrub();
         if (scrub !== null) video.setPaused(false);
-    }, [endScrub]);
+    }, [endScrub, landing]);
     // Back: where it was, playing again if it was.
     const cancelScrub = useCallback(() => {
         const scrub = scrubRef.current;
@@ -540,8 +548,8 @@ const Player = ({ params }) => {
     const prepareTarget = useCallback(() => {
         clearTimeout(seekTimer.current);
         const local = localTorrent.current;
-        if (local !== null) seekTimer.current = setTimeout(() => prepareSeek(local.stream, local.serverUrl, pendingRef.current), PREPARE_DELAY_MS);
-    }, []);
+        if (local !== null) seekTimer.current = setTimeout(() => prepareSeek(local.stream, local.serverUrl, landing()), PREPARE_DELAY_MS);
+    }, [landing]);
     // 0-9: 0-90% of the video (waits for OK too).
     const jumpTo = useCallback((digit) => {
         startScrub();
@@ -590,6 +598,12 @@ const Player = ({ params }) => {
     const wanted = stripTime === null ? (state.paused ? [] : background) : [strip[2], strip[1], strip[3], strip[0], strip[4]].concat(ahead);
     const single = useSeekFrames(readyStream, frameServer, sprites.available || (state.buffering && stripTime === null) ? [] : wanted, { times: strip, gap: stripGap }, tvStrip, state.time > 0 && !state.buffering);
     const frames = sprites.available ? sprites : single;
+    framesRef.current = frames;
+    // The picture came after the arrow: the TV's server prepares its moment.
+    const picturedTime = stripTime !== null && frames.timeAt ? frames.timeAt(stripTime) : null;
+    useEffect(() => {
+        if (picturedTime !== null) prepareTarget();
+    }, [picturedTime, prepareTarget]);
 
     const togglePaused = useCallback(() => {
         if (typeof pausedRef.current === 'boolean') video.setPaused(!pausedRef.current);

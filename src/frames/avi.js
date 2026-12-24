@@ -83,12 +83,19 @@ export const readAviIndex = async (read) => {
     };
 };
 
-// The keyframe at or before a moment (ms): { time, data }.
-export const readAviKeyframe = async (read, { points, before }, time) => {
+const pointAt = (points, time) => {
     let point = points[0];
     points.forEach((other) => {
         if (other.time <= time && other.size > 0) point = other;
     });
+    return point;
+};
+// When it is (ms), from the index alone.
+export const aviKeyframeTime = ({ points }, time) => Math.round(pointAt(points, time).time);
+
+// The keyframe at or before a moment (ms): { time, data }.
+export const readAviKeyframe = async (read, { points, before }, time) => {
+    const point = pointAt(points, time);
     const data = await read(point.at, point.size);
     if (data.length < point.size) throw new Error('no scene');
     if (!before) return { time: Math.round(point.time), data };

@@ -6,8 +6,8 @@
 import { ALL_FORMATS, EncodedPacketSink, Input, UrlSource } from 'mediabunny';
 import heifUrl from 'libheif-js/libheif-wasm/libheif-bundle.js';
 import { fromStream, toHeic, toRgba } from './heic';
-import { readKeyframe, readKeyframeIndex } from './mkv';
-import { readAviIndex, readAviKeyframe } from './avi';
+import { keyframeTime, readKeyframe, readKeyframeIndex } from './mkv';
+import { aviKeyframeTime, readAviIndex, readAviKeyframe } from './avi';
 import { rangeOf } from './rangeOf';
 import { decodeDivx3 } from './divx3';
 import { readMpegIndex, readMpegKeyframe } from './mpegStream';
@@ -150,28 +150,59 @@ const sizeOf = async (url, signal) => {
     return size > 0 ? size : 0;
 };
 
+const inTurn = () => {
+    let last = Promise.resolve();
+    return (work) => {
+        const result = last.then(work);
+        last = result.catch(() => undefined);
+        return result;
+    };
+};
+const stopped = (signal) => {
+    if (signal.aborted) throw new Error('cancelled');
+};
+
 export const createSceneReader = (url) => {
     const controller = new AbortController();
     const read = rangeOf(url, controller.signal);
     const opened = (async () => {
         const mkv = await readKeyframeIndex(read);
-        if (mkv) return { config: mkv.config, hdr: mkv.hdr, frame: (time) => readKeyframe(read, mkv, time) };
+        if (mkv) return { config: mkv.config, hdr: mkv.hdr, locate: (time) => keyframeTime(mkv, time), frame: (time, from) => readKeyframe(from, mkv, time) };
         const avi = await readAviIndex(read);
-        if (avi) return { config: avi.config, frame: (time) => readAviKeyframe(read, avi, time) };
+        if (avi) return { config: avi.config, locate: (time) => aviKeyframeTime(avi, time), frame: (time, from) => readAviKeyframe(from, avi, time) };
         const mpeg = await readMpegIndex(read, await sizeOf(url, controller.signal));
-        if (mpeg) return { config: { codec: 'mpeg2', description: mpeg.description }, frame: (time) => readMpegKeyframe(read, mpeg, time) };
+        if (mpeg) return { config: { codec: 'mpeg2', description: mpeg.description }, frame: (time, from) => readMpegKeyframe(from, mpeg, time) };
         return generalReader(url, read);
     })();
     opened.catch(() => undefined);
+    // One scene is read at a time, so the torrent's peers are not split
+    // between two, and one decoded at a time, for the memory. The next one is
+    // read while this one decodes.
+    const reading = inTurn();
+    const decoding = inTurn();
     return {
         ready: opened,
+        // The time (ms) of the keyframe a scene shows; null when only reading tells.
+        timeOf: async (seconds) => {
+            const { locate } = await opened;
+            return locate ? locate(seconds * 1000) : null;
+        },
         // { canvas, time (ms) } of the scene, at most `limit` pixels wide.
-        at: async (seconds, limit) => {
+        at: async (seconds, limit, signal, onRead) => {
             const { config, hdr, frame } = await opened;
-            const { time, data } = await frame(seconds * 1000);
-            if (/^(mpeg|divx)/.test(config.codec)) return { canvas: drawPicture(decodeOld(config, data), limit), time };
-            const hevc = /^(hvc1|hev1|dvh1|dvhe)/.test(config.codec);
-            return { canvas: await (hevc ? decodeHeif : decodeVideo)(config, data, limit, hdr), time };
+            const { time, data } = await reading(() => {
+                stopped(signal);
+                onRead();
+                return frame(seconds * 1000, rangeOf(url, signal));
+            });
+            // Lets the next one ask for its bytes before the decoder takes the thread.
+            await new Promise((resolve) => setTimeout(resolve, 0));
+            return decoding(async () => {
+                stopped(signal);
+                if (/^(mpeg|divx)/.test(config.codec)) return { canvas: drawPicture(decodeOld(config, data), limit), time };
+                const hevc = /^(hvc1|hev1|dvh1|dvhe)/.test(config.codec);
+                return { canvas: await (hevc ? decodeHeif : decodeVideo)(config, data, limit, hdr), time };
+            });
         },
         close: () => {
             controller.abort();

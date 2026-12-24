@@ -175,12 +175,19 @@ const frameIn = (bytes, { trackNumber, prefix }, point) => {
     return null;
 };
 
-// The keyframe at or before a moment (ms): { time, data }.
-const readKeyframe = async (read, index, time) => {
+const pointAt = (index, time) => {
     let point = index.points[0];
     index.points.forEach((other) => {
         if (other.time <= time && other.time >= point.time) point = other;
     });
+    return point;
+};
+// When it is (ms), from the index alone.
+const keyframeTime = (index, time) => Math.round(pointAt(index, time).time);
+
+// The keyframe at or before a moment (ms): { time, data }.
+const readKeyframe = async (read, index, time) => {
+    const point = pointAt(index, time);
     let data = null;
     await read(point.cluster, FRAME_BYTES, (bytes) => {
         data = frameIn(bytes, index, point);
@@ -190,4 +197,4 @@ const readKeyframe = async (read, index, time) => {
     return { time: Math.round(point.time), data };
 };
 
-module.exports = { readKeyframeIndex, readKeyframe, windowsVideo };
+module.exports = { readKeyframeIndex, readKeyframe, keyframeTime, windowsVideo };

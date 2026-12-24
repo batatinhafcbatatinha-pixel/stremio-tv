@@ -43,18 +43,18 @@ const fromTvmaze = (credit, guest) => {
 const seriesCast = async (imdbId, season, episode) => {
     const show = await getJson(`https://api.tvmaze.com/lookup/shows?imdb=${encodeURIComponent(imdbId)}`);
     if (!show || !show.id) return [];
-    const main = (await getJson(`https://api.tvmaze.com/shows/${show.id}/cast`)).map((credit) => fromTvmaze(credit, false)).filter(Boolean);
-    let guests = [];
-    if (season !== null && episode !== null) {
+    const guestsOf = async () => {
+        if (season === null || episode === null) return [];
         try {
             const found = await getJson(`https://api.tvmaze.com/shows/${show.id}/episodebynumber?season=${season}&number=${episode}`);
-            if (found && found.id) {
-                guests = (await getJson(`https://api.tvmaze.com/episodes/${found.id}/guestcast`)).map((credit) => fromTvmaze(credit, true)).filter(Boolean);
-            }
+            if (!found || !found.id) return [];
+            return (await getJson(`https://api.tvmaze.com/episodes/${found.id}/guestcast`)).map((credit) => fromTvmaze(credit, true)).filter(Boolean);
         } catch (error) {
-            // no guest list: the main cast is still there
+            return []; // the main cast is still there
         }
-    }
+    };
+    const [credits, guests] = await Promise.all([getJson(`https://api.tvmaze.com/shows/${show.id}/cast`), guestsOf()]);
+    const main = credits.map((credit) => fromTvmaze(credit, false)).filter(Boolean);
     const seen = new Set(main.map((member) => member.actor));
     return main.concat(guests.filter((member) => !seen.has(member.actor)));
 };

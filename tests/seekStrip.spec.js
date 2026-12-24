@@ -1,6 +1,6 @@
 import React, { act } from 'react';
 import { createRoot } from 'react-dom/client';
-import { assignScenes, worthKeeping } from '../src/player/seekFrames';
+import { assignScenes, landingTime, worthKeeping } from '../src/player/seekFrames';
 import useSeekFrames from '../src/player/useSeekFrames';
 
 global.IS_REACT_ACT_ENVIRONMENT = true;
@@ -8,6 +8,13 @@ global.IS_REACT_ACT_ENVIRONMENT = true;
 const frame = (time, own = []) => ({ time, src: `f${time}`, own });
 
 describe('scenes of the strip', () => {
+    it('plays from the picture shown, unless that undoes the step', () => {
+        expect(landingTime(110000, 104200, 100000)).toBe(104200);
+        expect(landingTime(110000, 99000, 100000)).toBe(110000);
+        expect(landingTime(90000, 84000, 100000)).toBe(84000);
+        expect(landingTime(90000, null, 100000)).toBe(90000);
+    });
+
     it('gives each scene the closest frame, each frame once', () => {
         const shown = assignScenes([null, 0, 10000, 20000], [frame(400), frame(9000), frame(12000)], 7500);
         expect(shown.get(0)).toBe('f400');

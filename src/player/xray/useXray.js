@@ -171,6 +171,7 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, onTv =
         if (local) {
             let cancel = null;
             let settle = null;
+            const controller = typeof AbortController === 'function' ? new AbortController() : null;
             const look = () => {
                 // The subtitles go first: the faces' model does not fit in the
                 // Samsung's memory beside the one that listens for them.
@@ -179,7 +180,7 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, onTv =
                     return;
                 }
                 if (!scenes.current) scenes.current = openTvScenes(ownUrl(mediaUrl));
-                const picture = scenes.current.frame(timeMs / 1000, SCENE_WIDTH).then(({ blob }) => blob);
+                const picture = scenes.current.frame(timeMs / 1000, SCENE_WIDTH, controller ? controller.signal : undefined).then(({ blob }) => blob);
                 cancel = askFaces({ picture, cast, onAnswer: (answer) => {
                     if (answer.error) {
                         setTvFailed(mediaUrl);
@@ -193,6 +194,7 @@ const useXray = ({ active, meta, videoId, mediaUrl, timeMs, companionUrl, onTv =
             return () => {
                 clearTimeout(settle);
                 if (cancel) cancel();
+                if (controller) controller.abort();
             };
         }
         if (!companionUrl) return undefined;

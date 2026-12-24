@@ -18,20 +18,38 @@ const createWorker = (url) => {
         settle(entry);
         if (waiting.size === 0) holdLearning(false);
     };
-    worker.onmessage = ({ data: { id, blob, time, error } }) => finish(id, ({ resolve, reject }) => {
-        if (error) reject(new Error(error));
-        else resolve({ blob, time });
-    });
+    // Given up on: its turn goes to the next one.
+    const drop = (id, reason) => {
+        if (!waiting.has(id)) return;
+        worker.postMessage({ cancel: id });
+        finish(id, ({ reject }) => reject(new Error(reason)));
+    };
+    const giveUp = (id) => setTimeout(() => drop(id, 'timeout'), TIMEOUT);
+    worker.onmessage = ({ data: { id, started, blob, time, error } }) => {
+        if (started) {
+            // The wait behind another scene does not count.
+            const entry = waiting.get(id);
+            if (!entry) return;
+            clearTimeout(entry.timer);
+            entry.timer = giveUp(id);
+            return;
+        }
+        finish(id, ({ resolve, reject }) => {
+            if (error) reject(new Error(error));
+            else resolve({ blob, time });
+        });
+    };
     worker.onerror = () => Array.from(waiting.keys()).forEach((id) => finish(id, ({ reject }) => reject(new Error('worker'))));
     worker.postMessage({ url });
     return {
-        frame: (seconds, width) => new Promise((resolve, reject) => {
-            if (closed) {
+        frame: (seconds, width, signal) => new Promise((resolve, reject) => {
+            if (closed || (signal && signal.aborted)) {
                 reject(new Error('closed'));
                 return;
             }
             const id = next++;
-            waiting.set(id, { resolve, reject, timer: setTimeout(() => finish(id, (entry) => entry.reject(new Error('timeout'))), TIMEOUT) });
+            waiting.set(id, { resolve, reject, timer: giveUp(id) });
+            if (signal) signal.addEventListener('abort', () => drop(id, 'cancelled'));
             holdLearning(true);
             worker.postMessage({ id, url, seconds, width });
         }),
@@ -65,7 +83,7 @@ const openFilm = (url) => {
 export const createTvFrames = (url, width) => {
     const film = openFilm(url);
     return {
-        frame: (seconds) => film.frame(seconds, width).then(({ blob, time }) => ({ src: URL.createObjectURL(blob), time })),
+        frame: (seconds, signal) => film.frame(seconds, width, signal).then(({ blob, time }) => ({ src: URL.createObjectURL(blob), time })),
         close: film.close,
     };
 };
