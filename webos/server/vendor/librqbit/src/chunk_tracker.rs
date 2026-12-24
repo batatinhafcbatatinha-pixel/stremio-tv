@@ -249,6 +249,15 @@ impl ChunkTracker {
         }
     }
 
+    /// stremio-tv-server patch: queue a piece again after its peer hung up, keeping
+    /// the chunks that arrived. Upstream forgets them; a piece of 2 MiB then never
+    /// completes from a peer that hangs up every few seconds.
+    pub fn requeue_piece_if_not_have(&mut self, index: ValidPieceIndex) {
+        if !self.have.as_slice()[index.get() as usize] {
+            self.queue_pieces.set(index.get() as usize, true);
+        }
+    }
+
     pub fn mark_piece_downloaded(&mut self, idx: ValidPieceIndex) {
         let id = idx.get() as usize;
         if !self.have.as_slice()[id] {

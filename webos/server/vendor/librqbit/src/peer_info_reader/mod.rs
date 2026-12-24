@@ -1,4 +1,4 @@
-use std::{net::SocketAddr, sync::Arc};
+use std::{collections::HashMap, net::SocketAddr, sync::Arc};
 
 use bencode::from_bytes;
 use buffers::{ByteBuf, ByteBufOwned};
@@ -9,7 +9,7 @@ use librqbit_core::{
     lengths::{last_element_size, ChunkInfo},
     torrent_metainfo::TorrentMetaV1Info,
 };
-use parking_lot::{Mutex, RwLock};
+use parking_lot::Mutex;
 use peer_binary_protocol::{
     extended::{handshake::ExtendedHandshake, ut_metadata::UtMetadata, ExtendedMessage},
     Handshake, Message,
@@ -26,6 +26,13 @@ use crate::{
     stream_connect::StreamConnector,
 };
 
+/// stremio-tv-server patch: the parts of the info received so far, by its size,
+/// shared by all peers. Many hang up after a few seconds: an info of 500 KB (a
+/// collection of seasons) never came whole from one of them.
+pub(crate) type SharedParts = Arc<Mutex<HashMap<u32, HandlerLocked>>>;
+/// A wrong size announced by a peer costs its buffer.
+const MAX_SIZES: usize = 3;
+
 pub(crate) async fn read_metainfo_from_peer(
     addr: SocketAddr,
     peer_id: Id20,
@@ -33,6 +40,7 @@ pub(crate) async fn read_metainfo_from_peer(
     peer_connection_options: Option<PeerConnectionOptions>,
     spawner: BlockingSpawner,
     connector: Arc<StreamConnector>,
+    parts: SharedParts,
 ) -> anyhow::Result<TorrentAndInfoBytes> {
     let (result_tx, result_rx) = tokio::sync::oneshot::channel::<
         anyhow::Result<(TorrentMetaV1Info<ByteBufOwned>, ByteBufOwned)>,
@@ -43,7 +51,8 @@ pub(crate) async fn read_metainfo_from_peer(
         info_hash,
         writer_tx,
         result_tx: Mutex::new(Some(result_tx)),
-        locked: RwLock::new(None),
+        parts,
+        metadata_size: Mutex::new(None),
     };
     let connection = PeerConnection::new(
         addr,
@@ -69,7 +78,7 @@ pub(crate) async fn read_metainfo_from_peer(
 }
 
 #[derive(Default)]
-struct HandlerLocked {
+pub(crate) struct HandlerLocked {
     metadata_size: u32,
     total_pieces: usize,
     buffer: Vec<u8>,
@@ -117,7 +126,7 @@ impl HandlerLocked {
             );
         }
         if self.received_pieces[index as usize] {
-            anyhow::bail!("already received piece {}", index);
+            return Ok(false); // another peer was quicker
         }
         let offset_end = offset + size;
         self.buffer[offset..offset_end].copy_from_slice(data);
@@ -144,7 +153,8 @@ struct Handler {
     info_hash: Id20,
     writer_tx: UnboundedSender<WriterRequest>,
     result_tx: Mutex<Option<tokio::sync::oneshot::Sender<anyhow::Result<TorrentAndInfoBytes>>>>,
-    locked: RwLock<Option<HandlerLocked>>,
+    parts: SharedParts,
+    metadata_size: Mutex<Option<u32>>,
 }
 
 impl PeerConnectionHandler for Handler {
@@ -172,14 +182,28 @@ impl PeerConnectionHandler for Handler {
             data,
         })) = msg
         {
-            let piece_ready =
-                self.locked
-                    .write()
-                    .as_mut()
-                    .unwrap()
-                    .record_piece(piece, &data, self.info_hash)?;
-            if piece_ready {
-                let buf = Bytes::from(self.locked.write().take().unwrap().buffer);
+            let complete = {
+                let Some(size) = *self.metadata_size.lock() else {
+                    anyhow::bail!("ut_metadata data before the extended handshake");
+                };
+                let mut parts = self.parts.lock();
+                let Some(shared) = parts.get_mut(&size) else {
+                    return Ok(()); // complete already
+                };
+                match shared.record_piece(piece, &data, self.info_hash) {
+                    Ok(true) => parts.remove(&size),
+                    Ok(false) => None,
+                    Err(e) => {
+                        // All parts are there and do not add up: start over.
+                        if shared.received_pieces.iter().all(|p| *p) {
+                            parts.remove(&size);
+                        }
+                        return Err(e);
+                    }
+                }
+            };
+            if let Some(complete) = complete {
+                let buf = Bytes::from(complete.buffer);
                 let info = from_bytes::<TorrentMetaV1Info<ByteBuf>>(&buf)
                     .map(|i| {
                         use clone_to_owned::CloneToOwned;
@@ -224,12 +248,25 @@ impl PeerConnectionHandler for Handler {
         self.writer_tx
             .send(WriterRequest::Message(Message::Interested))?;
 
-        let inner = HandlerLocked::new(metadata_size)?;
-        let total_pieces = inner.total_pieces;
+        self.metadata_size.lock().replace(metadata_size);
+        let mut missing: Vec<usize> = {
+            let mut parts = self.parts.lock();
+            if !parts.contains_key(&metadata_size) {
+                if parts.len() >= MAX_SIZES {
+                    anyhow::bail!("too many different metadata sizes");
+                }
+                parts.insert(metadata_size, HandlerLocked::new(metadata_size)?);
+            }
+            let received = &parts[&metadata_size].received_pieces;
+            (0..received.len()).filter(|i| !received[*i]).collect()
+        };
+        // Peers asked at the same time start at different parts.
+        if !missing.is_empty() {
+            let start = self.addr.port() as usize % missing.len();
+            missing.rotate_left(start);
+        }
 
-        self.locked.write().replace(inner);
-
-        for i in 0..total_pieces {
+        for i in missing {
             self.writer_tx
                 .send(WriterRequest::Message(Message::Extended(
                     ExtendedMessage::UtMetadata(UtMetadata::Request(i.try_into()?)),
@@ -278,7 +315,8 @@ mod tests {
             info_hash,
             None,
             BlockingSpawner::new(true),
-            Arc::new(Default::default())
+            Arc::new(Default::default()),
+            Default::default()
         )
         .await
         .unwrap());

@@ -147,6 +147,11 @@ const MAX_PIECE_HELPERS: usize = 16;
 /// stremio-tv-server patch: drop a peer that sent no chunk for this long.
 const SNUB_TIMEOUT: Duration = Duration::from_secs(30);
 
+/// stremio-tv-server patch: see on_peer_died.
+const RECONNECT_DELAY: Duration = Duration::from_secs(1);
+const RECONNECT_DELAY_FEW: Duration = Duration::from_secs(5);
+const FEW_PEERS: u32 = 4;
+
 /// stremio-tv-server patch: see peer_semaphore.
 const MAX_PEER_CONNECTIONS: usize = 48;
 
@@ -497,6 +502,7 @@ impl TorrentStateLive {
                 rate_since: Instant::now(),
                 rate_bytes: 0,
                 last_chunk: Instant::now(),
+                got_chunk: false,
             }),
             requests_sem: Semaphore::new(0),
             state: self.clone(),
@@ -568,6 +574,7 @@ impl TorrentStateLive {
                 rate_since: Instant::now(),
                 rate_bytes: 0,
                 last_chunk: Instant::now(),
+                got_chunk: false,
             }),
             requests_sem: Semaphore::new(0),
             state: state.clone(),
@@ -1052,6 +1059,8 @@ struct PeerHandlerLocked {
     rate_bytes: u64,
     /// stremio-tv-server patch: when this peer last sent us a chunk.
     last_chunk: Instant,
+    /// stremio-tv-server patch: this connection brought at least one chunk.
+    got_chunk: bool,
 }
 
 // All peer state that would never be used by other actors should pe put here.
@@ -1264,41 +1273,34 @@ impl PeerHandler {
             }
         };
         let prev = pe.value_mut().take_state(peers);
+        let was_live = matches!(prev, PeerState::Live(_));
 
         match prev {
             PeerState::Connecting(_) => {}
-            PeerState::Live(live) => {
+            PeerState::Live(_) => {
                 let mut g = self.state.lock_write("mark_chunk_requests_canceled");
-                for req in live.inflight_requests {
-                    trace!(
-                        "peer dead, marking chunk request cancelled, index={}, chunk={}",
-                        req.piece_index.get(),
-                        req.chunk_index
-                    );
-                    // stremio-tv-server patch: a piece another peer still downloads
-                    // keeps the chunks it has. A helper leaves; a dead owner hands
-                    // the piece to a helper, which asked for every missing chunk.
-                    let still_owned = match g.inflight_pieces.get_mut(&req.piece_index) {
-                        Some(p) if p.peer == handle => match p.helpers.pop() {
-                            Some(helper) => {
-                                p.peer = helper;
-                                true
-                            }
-                            None => false,
-                        },
-                        Some(p) => {
-                            p.helpers.retain(|h| *h != handle);
-                            true
+                // stremio-tv-server patch: hand over every piece of this peer, also
+                // one with no request in flight. Upstream leaves the piece in the
+                // dead peer's name: once it reconnects, the piece counts as being
+                // fetched and is never asked for again. A piece another peer still
+                // downloads keeps its chunks: a helper leaves; a dead owner hands
+                // the piece to a helper, which asked for every missing chunk.
+                let mut orphans = Vec::new();
+                for (id, p) in g.inflight_pieces.iter_mut() {
+                    p.helpers.retain(|h| *h != handle);
+                    if p.peer == handle {
+                        match p.helpers.pop() {
+                            Some(helper) => p.peer = helper,
+                            None => orphans.push(*id),
                         }
-                        None => false,
-                    };
-                    if still_owned {
-                        continue;
                     }
-                    g.get_chunks_mut()?
-                        .mark_piece_broken_if_not_have(req.piece_index);
-                    self.state.new_pieces_notify.notify_waiters();
                 }
+                for id in orphans {
+                    trace!("peer dead, piece {} queued again", id.get());
+                    g.inflight_pieces.remove(&id);
+                    g.get_chunks_mut()?.requeue_piece_if_not_have(id);
+                }
+                self.state.new_pieces_notify.notify_waiters();
             }
             PeerState::NotNeeded => {
                 // Restore it as std::mem::take() replaced it above.
@@ -1342,7 +1344,22 @@ impl PeerHandler {
             return Ok(());
         }
 
-        let backoff = pe.value_mut().stats.backoff.next_backoff();
+        // stremio-tv-server patch: a peer that sent data and hung up is called again at
+        // once, and with hardly anyone else connected no known peer waits long.
+        // Upstream waits 10 s, 1 min, 6 min...: small swarms then stand still.
+        let backoff = if self.locked.read().got_chunk {
+            pe.value_mut().stats.backoff.reset();
+            Some(RECONNECT_DELAY)
+        } else {
+            let delivered = pe.value().stats.counters.fetched_bytes.load(Ordering::Relaxed) > 0;
+            let few = peers.stats.live.load(Ordering::Relaxed) < FEW_PEERS;
+            let wait = pe.value_mut().stats.backoff.next_backoff();
+            if few && (was_live || delivered) {
+                wait.map(|d| d.min(RECONNECT_DELAY_FEW))
+            } else {
+                wait
+            }
+        };
 
         // Prevent deadlocks.
         drop(pe);
@@ -1924,6 +1941,7 @@ impl PeerHandler {
     fn grow_pipeline(&self, bytes: u64) {
         let mut l = self.locked.write();
         l.last_chunk = Instant::now();
+        l.got_chunk = true;
         l.rate_bytes += bytes;
         let elapsed = l.rate_since.elapsed();
         if elapsed < Duration::from_secs(1) {
