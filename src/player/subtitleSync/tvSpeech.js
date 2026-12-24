@@ -58,6 +58,12 @@ const holdListening = (on) => {
     listeners.forEach((listener) => listener());
 };
 
+const isHeld = () => held;
+const watchHold = (listener) => {
+    listeners.add(listener);
+    return () => listeners.delete(listener);
+};
+
 const tvHearsSpeech = () => typeof Worker === 'function' && typeof AudioDecoder === 'function' && typeof WebAssembly === 'object';
 
 const createTvSpeech = ({ mediaUrl, durationMs, positionMs = 0, subtitles = [] }) => {
@@ -126,4 +132,4 @@ const createTvSpeech = ({ mediaUrl, durationMs, positionMs = 0, subtitles = [] }
     };
 };
 
-module.exports = { createTvSpeech, tvHearsSpeech, pickStretches, isListening, holdListening };
+module.exports = { createTvSpeech, tvHearsSpeech, pickStretches, isListening, isHeld, watchHold, holdListening };

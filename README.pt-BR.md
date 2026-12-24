@@ -49,6 +49,7 @@ Com o servidor da própria TV, uma Samsung recente (2023 ou mais nova) ou uma LG
 | Faixa de cenas | Cenas ao avançar feitas pela TV | Decodifica os quadros em volta do ponto para onde você vai |
 | X-Ray | X-Ray feito pela TV | Roda os modelos de rosto no quadro pausado |
 | Sincronia da legenda | Sincronizar legendas pela TV | Ouve alguns trechos com diálogo e põe as legendas no lugar |
+| Pular abertura | Achar a abertura pelo áudio | Quando os bancos públicos não conhecem o episódio, ouve os 10 primeiros minutos e acha a música que ele tem em comum com outro da temporada. Funciona a partir do segundo episódio visto |
 
 Eles se revezam, porque a TV tem pouca memória: primeiro o filme, depois a faixa na tela, depois a escuta, depois os rostos. Em TVs com 1 GB de memória (como a LG 32LR600B) o X-Ray vem desligado: os modelos de rosto mal cabem, e ligar pode fechar o app. TVs antigas não têm o decodificador de vídeo que isso exige; nelas, use o servidor do PC.
 
@@ -73,7 +74,7 @@ Os temas do fork web: os seis do Stremio, Cinema, AMOLED, Shinobi, Código e Vil
 ## O resto
 
 - Player para o controle: os números pulam para 0-90%, CH+/CH- e as teclas de faixa trocam de episódio ou canal, e as teclas coloridas abrem legendas (vermelho), áudio (verde) e detalhes (azul). Dá para dar outras funções às teclas coloridas em Configurações › Controle remoto.
-- Pular abertura, recap e créditos, com detecção pelo serviço local ou marcação à mão.
+- Pular abertura, recap e créditos, pelos tempos do TheIntroDB e do IntroDB, pelo áudio (na própria TV ou no serviço local) ou marcando à mão.
 - Em Configurações, escolha o idioma da legenda e, se quiser, um segundo idioma nesta TV. O app tenta sincronizar só o primeiro disponível nessa ordem. Se nenhum estiver disponível, a análise aguarda sua escolha no menu de legendas. Ao abrir outro idioma nesse menu, o app aproveita a amostra de áudio do filme quando possível. As legendas aparecem na hora, como estão, e as sincronizadas entram no lugar quando ficam prontas.
 - Fontes com etiquetas (qualidade, dublado, tamanho), ordenação por Melhor combinação (qualidade, seeders e se o arquivo acompanha a sua internet) e troca para a próxima quando uma falha (opcional).
 - Opcional: baixar um trecho antes de começar e limitar a resolução, para o servidor do PC converter para TVs que não dão conta.
@@ -107,7 +108,7 @@ node scripts/build-core-legacy.js <caminho do stremio-core>
 
 Precisa do `wasm-bindgen-cli` na mesma versão do pacote publicado e do `wasm-opt` (binaryen) no PATH ou em `WASM_OPT`.
 
-O serviço local (stremio-subgen) é opcional. Sem ele o app funciona, só fica sem Assistir juntos, legendas feitas por pessoas ou por IA, detecção de abertura pelo áudio e sincronização de listas e marcações entre aparelhos. Aponte o app para ele em Configurações › Serviço local, ou só use o servidor de streaming do PC: o serviço é procurado no mesmo endereço, na porta 7861.
+O serviço local (stremio-subgen) é opcional. Sem ele o app funciona, só fica sem Assistir juntos, legendas feitas por pessoas ou por IA e sincronização de listas e marcações entre aparelhos. Aponte o app para ele em Configurações › Serviço local, ou só use o servidor de streaming do PC: o serviço é procurado no mesmo endereço, na porta 7861.
 
 ## Legal
 

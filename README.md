@@ -49,6 +49,7 @@ With the TV's own server, a recent Samsung (2023 or newer) or LG does these with
 | Scene strip | Seek scenes made by the TV | Decodes the frames around the point you are going to |
 | X-Ray | X-Ray made by the TV | Runs the face models on the paused frame |
 | Subtitle timing | Subtitle timing by the TV | Listens to a few stretches with dialogue and moves the subtitles into place |
+| Skip intro | Find intros by their sound | When the public databases do not know the episode, listens to its first 10 minutes for the music it shares with another one of the season. Works from the second episode watched on |
 
 They take turns, because the TV has little memory: the film comes first, then the strip on screen, then the listening, then the faces. On TVs with 1 GB of memory (such as the LG 32LR600B) X-Ray starts off: the face models barely fit, and turning it on can close the app. Older TVs lack the video decoder these need; there, use the PC server.
 
@@ -73,7 +74,7 @@ The web fork's themes: Stremio's six, Cinema, AMOLED, Shinobi, Código and Vila 
 ## Everything else
 
 - A player for the remote: number keys jump to 0-90%, CH+/CH- and the track keys change episode or channel, and the colored keys open subtitles (red), audio (green) and details (blue). You can give the colored keys other functions in Settings › Remote.
-- Skip intro, recap and credits, detected by the local service or marked by hand.
+- Skip intro, recap and credits, from TheIntroDB and IntroDB, by the audio (on the TV itself or in the local service) or marked by hand.
 - In Settings, choose a subtitle language and an optional second language for this TV. Only the first available language in that order is checked for timing. If neither is available, analysis waits for you to choose a language in the subtitle menu. Opening another language there reuses the speech sample when possible. The subtitles show at once as they are, and the ones in sync replace them when ready.
 - Sources with labels (quality, dubbed, size), Best match sorting (quality, seeders and whether the file keeps up with your connection) and a switch to the next source when one fails.
 - Optional: download a buffer before playing, and cap the resolution so the PC server converts for TVs that can't keep up.
@@ -107,7 +108,7 @@ node scripts/build-core-legacy.js <path to stremio-core>
 
 This needs `wasm-bindgen-cli` at the same version as the published package, and `wasm-opt` (binaryen) on the PATH or in `WASM_OPT`.
 
-The local service (stremio-subgen) is optional. Without it the app works, minus watch party, subtitles made by people or AI, intro detection by the audio, and sync of lists and marks between devices. Point the app to it in Settings › Local service, or just use the PC's streaming server: the service is looked for at the same address, on port 7861.
+The local service (stremio-subgen) is optional. Without it the app works, minus watch party, subtitles made by people or AI, and sync of lists and marks between devices. Point the app to it in Settings › Local service, or just use the PC's streaming server: the service is looked for at the same address, on port 7861.
 
 ## Legal
 

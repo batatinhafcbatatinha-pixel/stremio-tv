@@ -13,6 +13,8 @@ serde_json = "1"
 tokio = { version = "1", features = ["rt-multi-thread", "macros", "net", "io-util", "time", "sync", "fs", "signal"] }
 tokio-util = { version = "0.7", features = ["io"] }
 futures = "0.3"
+# Already in librqbit.
+reqwest = { version = "0.12", default-features = false, features = ["rustls-tls"] }
 tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt", "env-filter"] }
 
 [target.'cfg(unix)'.dependencies]

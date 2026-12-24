@@ -1,5 +1,6 @@
 // Entry point of the Samsung Web Service. Only one active torrent per TV.
 const http = require('http');
+const https = require('https');
 // Tizen 3 ships Node 4.4, where Buffer inherits an incompatible TypedArray.from.
 if (!Buffer.alloc) {
     Object.defineProperty(Buffer, 'from', { value(data, encoding) {
@@ -142,6 +143,16 @@ function createServer(open = openTorrent) {
             announced = null;
             lastProbe = 0;
             return ok();
+        }
+        // IntroDB answers only its own site, so the app asks through here.
+        const introdb = /^\/introdb\/(tt\d+)\/(\d+)\/(\d+)$/.exec(path);
+        if (introdb) {
+            const ask = https.get(`https://api.introdb.app/segments?imdb_id=${introdb[1]}&season=${introdb[2]}&episode=${introdb[3]}`, (answer) => {
+                res.writeHead(answer.statusCode, { 'Content-Type': 'application/json' });
+                answer.pipe(res);
+            });
+            ask.setTimeout(8000, () => ask.abort());
+            return ask.on('error', () => (res.headersSent ? res.end() : reply(res, 502)));
         }
         const match = /^\/([a-f0-9]{40})\/(?:(\d+)\/)?(create|stats\.json|seek|\d+)$/i.exec(path);
         if (!match) return reply(res, 404);

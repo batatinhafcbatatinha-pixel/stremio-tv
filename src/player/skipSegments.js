@@ -74,6 +74,12 @@ const skipDbUrl = ({ imdb, season, episode }, duration) => {
     return `https://api.skipdb.tv/api/segments?${params.toString()}`;
 };
 
+// IntroDB (introdb.app) answers only its own site: the TV's server asks it.
+const fromIntroDb = (data) => TYPES.map((type) => {
+    const item = data && data[type];
+    return item ? { type, start: item.start_ms, end: item.end_ms, source: 'introdb', confidence: item.confidence ?? null } : null;
+}).filter((segment) => segment !== null && validSegment(segment));
+
 // Which skip button applies at `time`: recap first, then intro.
 // Returns { from, to, type } in the shape the player's intro logic uses.
 const skipTarget = (segments, time) => {
@@ -107,4 +113,4 @@ const offerAt = (segments, time, hasNext, dismissed = {}) => {
     return null;
 };
 
-module.exports = { parseEpisodeId, mergeSegments, localMarks, saveLocalMark, fromSkipDb, skipDbUrl, skipTarget, introOutroFromSegments, offerAt };
+module.exports = { parseEpisodeId, mergeSegments, localMarks, saveLocalMark, fromSkipDb, fromIntroDb, skipDbUrl, skipTarget, introOutroFromSegments, offerAt };

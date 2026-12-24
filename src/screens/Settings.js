@@ -130,7 +130,7 @@ const Section = ({ id, title, children, autofocus }) => (
 
 const Settings = ({ active, ctx }) => {
     const [prepare, setPrepare] = useState(readPreparation);
-    const [tvMedia, setTvMedia] = useState(() => ({ frames: readTvMedia('frames'), xray: readTvMedia('xray'), subtitles: readTvMedia('subtitles') }));
+    const [tvMedia, setTvMedia] = useState(() => ({ frames: readTvMedia('frames'), xray: readTvMedia('xray'), subtitles: readTvMedia('subtitles'), intro: readTvMedia('intro') }));
     const [autoFallback, setAutoFallback] = useState(readAutoFallback);
     const [lgCache, setLgCache] = useState(readLgCache);
     const [cacheMiB, setCacheMiB] = useState(readTvCache);

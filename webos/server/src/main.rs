@@ -448,6 +448,20 @@ async fn serve(app: &App, hash: &str, file: usize, head: bool, own: bool, header
 }
 
 /// The fields of the Stremio server's `stats.json` the TV app and core read.
+/// IntroDB answers only its own site, so the app asks through here.
+async fn introdb(Path((imdb, season, episode)): Path<(String, u32, u32)>) -> Response {
+    let known = imdb.strip_prefix("tt").is_some_and(|n| !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()));
+    if !known {
+        return StatusCode::NOT_FOUND.into_response();
+    }
+    let url = format!("https://api.introdb.app/segments?imdb_id={imdb}&season={season}&episode={episode}");
+    let ask = async { reqwest::Client::new().get(url).timeout(Duration::from_secs(8)).send().await?.error_for_status()?.bytes().await };
+    match ask.await {
+        Ok(body) => ([(header::CONTENT_TYPE, "application/json")], body).into_response(),
+        Err(_) => StatusCode::BAD_GATEWAY.into_response(),
+    }
+}
+
 async fn stats(State(app): State<Shared>, Path((hash, file)): Path<(String, usize)>) -> Json<Value> {
     Json(stats_of(&app, &hash.to_ascii_lowercase(), Some(file)))
 }
@@ -681,6 +695,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/device-info", get(|| async { Json(json!({ "availableHardwareAccelerations": [] })) }))
         .route("/casting", get(|| async { Json(json!([])) }))
         .route("/heartbeat", get(ok))
+        .route("/introdb/{imdb}/{season}/{episode}", get(introdb))
         .route("/{hash}/create", post(create))
         .route("/{hash}/stats.json", get(torrent_stats))
         .route("/{hash}/{file}", get(stream))

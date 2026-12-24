@@ -15,6 +15,7 @@ module.exports = (env, argv) => ({
         main: './src/index.js',
         worker: './src/coreWorker.js',
         voice: './src/voice/voiceWorker.js',
+        intro: './src/intro/introWorker.js',
         frames: './src/frames/framesWorker.js',
         faces: './src/faces/facesWorker.js',
     },

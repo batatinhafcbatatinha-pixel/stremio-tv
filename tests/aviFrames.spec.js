@@ -1,4 +1,4 @@
-const { readAviIndex, readAviKeyframe } = require('../src/frames/avi');
+const { readAviIndex, readAviKeyframe, readAviSound } = require('../src/frames/avi');
 const { toRgba } = require('../src/frames/pictures');
 const { decodeKeyframe, readHeader } = require('../src/frames/xvid');
 
@@ -20,7 +20,7 @@ const chunk = (id, body) => text(id).concat(little(body.length), body, body.leng
 const film = ({ codec = 'XVID', absolute = false } = {}) => {
     const list = (id, body) => chunk('LIST', text(id).concat(body));
     const strh = (type, scale, rate) => chunk('strh', text(type).concat(new Array(16).fill(0), little(scale), little(rate), new Array(28).fill(0)));
-    const sound = list('strl', strh('auds', 1, 100).concat(chunk('strf', new Array(18).fill(0))));
+    const sound = list('strl', strh('auds', 1, 100).concat(chunk('strf', [0x55, 0].concat(new Array(16).fill(0)))));
     const video = list('strl', strh('vids', 1, 25).concat(chunk('strf', new Array(16).fill(0).concat(text(codec), new Array(20).fill(0)))));
     const head = text('RIFF').concat(little(0), text('AVI '), list('hdrl', sound.concat(video)));
     const parts = [['01dc', 16, header.concat(picture(5))], ['00wb', 16, [1, 2, 3]], ['01dc', 0, [9, 9]], ['01dc', 16, picture(-5)]];
@@ -66,5 +66,13 @@ describe('keyframes of an AVI', () => {
     test('other files are left to the other readers', async () => {
         expect(await readAviIndex(reader(film({ codec: 'WMV3' })))).toBeNull();
         expect(await readAviIndex(reader(new Uint8Array(100)))).toBeNull();
+    });
+
+    it('finds the MP3 sound between the pictures', async () => {
+        const file = film();
+        const [piece, ...others] = await readAviSound(reader(file));
+        expect(others).toEqual([]);
+        expect(piece.time).toBe(0);
+        expect(Array.from(file.slice(piece.at, piece.at + piece.size))).toEqual([1, 2, 3]);
     });
 });

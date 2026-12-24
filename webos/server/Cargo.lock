@@ -2386,6 +2386,7 @@ dependencies = [
  "futures",
  "libc",
  "librqbit",
+ "reqwest",
  "serde_json",
  "tokio",
  "tokio-util",

@@ -376,6 +376,7 @@ const Player = ({ params }) => {
     const skip = useSkipSegments({
         episodeId: params.videoId,
         duration: state.duration,
+        time: state.time,
         stream: player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null,
         serverUrl: server && server.selected ? server.selected.transportUrl : null,
     });
