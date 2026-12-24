@@ -106,7 +106,7 @@ export const readAviSound = async (read) => {
     if (stream < 0) return null;
     const { header } = parts.streams[stream];
     const scale = number(header, 20) / number(header, 24);
-    const sampleSize = number(header, 44); // 0: a piece is `scale` long whatever its size
+    const sampleSize = number(header, 44); // 0: a piece is one scale long whatever its size
     const chunks = [];
     let units = 0;
     parts.pieces(`${String(stream).padStart(2, '0')}w`).forEach(({ at, size }) => {

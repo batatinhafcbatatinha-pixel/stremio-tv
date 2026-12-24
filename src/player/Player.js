@@ -424,6 +424,11 @@ const Player = ({ params }) => {
         if (!current) return;
         if (current.kind === 'skip') {
             video.setTime(current.target.to);
+            // The TV may land some seconds early, on the frame before: the
+            // button does not come back for them.
+            const { type } = current.target;
+            setDismissed((all) => ({ ...all, [type]: true }));
+            setTimeout(() => setDismissed((all) => ({ ...all, [type]: false })), 12000);
             core.dispatch({ action: 'Player', args: { action: 'Seek', args: { time: Math.round(current.target.to), duration: Math.round(durationRef.current ?? 0), device: platformName() } } }, 'player');
         } else if (nextHref) {
             core.dispatch({ action: 'Player', args: { action: 'NextVideo' } }, 'player');
