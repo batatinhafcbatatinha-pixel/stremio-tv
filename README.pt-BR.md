@@ -42,7 +42,7 @@ No servidor do PC o endereço já vem preenchido com o do PC que montou o app; s
 
 ## O que a TV faz sozinha
 
-Com o servidor da própria TV, uma Samsung recente (2023 ou mais nova) ou uma LG recente faz isto sem PC. Cada item tem uma chave em **Configurações › Reprodução**, ligada por padrão:
+Com o servidor da própria TV, uma Samsung recente (2023 ou mais nova) ou uma LG recente faz isto sem PC. Cada item tem uma chave em **Configurações › Reprodução**, ligada por padrão (o X-Ray vem desligado em TVs com 1 GB):
 
 | | Chave | Como |
 | --- | --- | --- |
@@ -50,7 +50,7 @@ Com o servidor da própria TV, uma Samsung recente (2023 ou mais nova) ou uma LG
 | X-Ray | X-Ray feito pela TV | Roda os modelos de rosto no quadro pausado |
 | Sincronia da legenda | Sincronizar legendas pela TV | Ouve alguns trechos com diálogo e põe as legendas no lugar |
 
-Eles se revezam, porque a TV tem pouca memória: primeiro o filme, depois a faixa na tela, depois a escuta, depois os rostos. TVs com 1 GB de memória (como a LG 32LR600B) não fazem o X-Ray: os modelos de rosto não cabem, e a chave nem aparece. TVs antigas não têm o decodificador de vídeo que isso exige; nelas, use o servidor do PC.
+Eles se revezam, porque a TV tem pouca memória: primeiro o filme, depois a faixa na tela, depois a escuta, depois os rostos. Em TVs com 1 GB de memória (como a LG 32LR600B) o X-Ray vem desligado: os modelos de rosto mal cabem, e ligar pode fechar o app. TVs antigas não têm o decodificador de vídeo que isso exige; nelas, use o servidor do PC.
 
 ## Quando uma fonte falha
 

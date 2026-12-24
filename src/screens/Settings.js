@@ -21,7 +21,7 @@ import { isUrlTheme } from '../themes/themeSpec';
 import TextPrompt from '../components/TextPrompt';
 import Dialog from '../components/Dialog';
 import { companionServiceUrl } from '../common/companion';
-import { canDo, readTvMedia, saveTvMedia } from '../common/tvMedia';
+import { canReadScenes, readTvMedia, saveTvMedia } from '../common/tvMedia';
 import { TV_SERVER_URL, isTvServer, normalizeServerUrl, pcServerUrl, savePcServerUrl, onTvServerState } from '../common/tvServer';
 import page from './Page.less';
 import { COLOR_KEYS, KEY_ACTIONS, readColorKeys, saveColorKey } from '../common/colorKeys';
@@ -294,7 +294,7 @@ const Settings = ({ active, ctx }) => {
                     </Section>
                     <Section id={'settings-playback'} title={t('PLAYBACK')}>
                         <Row navKey={'prepareBeforePlay'} label={t('PREPARE_VIDEO')} toggle={prepare} onClick={() => { savePreparation(!prepare); setPrepare(readPreparation()); }} />
-                        {Object.keys(tvMedia).filter(canDo).map((name) => (
+                        {canReadScenes() && Object.keys(tvMedia).map((name) => (
                             <Row key={name} navKey={`tv-${name}`} label={t(`TV_${name.toUpperCase()}`)} toggle={tvMedia[name]} onClick={() => {
                                 saveTvMedia(name, !tvMedia[name]);
                                 setTvMedia({ ...tvMedia, [name]: !tvMedia[name] });
