@@ -6,6 +6,7 @@ import classNames from 'classnames';
 import { imdbRating, genres as genresOf, logo as logoOf, background as backgroundOf } from '../common/images';
 import { canUseWorkerImages, useWorkerImage } from '../common/decoded';
 import { SMALL_TV } from '../common/smallTv';
+import EndTime from './EndTime';
 import styles from './Hero.less';
 
 // Long enough for a ↑↓ to the next row to pass without fetching, decoding
@@ -113,7 +114,8 @@ const Artwork = ({ url: original }) => {
 // rows: parts of the screen stay undrawn. It gets the text only.
 const Backdrop = SMALL_TV ? () => null : Artwork;
 
-export const HeroText = ({ item, kicker }) => {
+// remaining: what is left of the video these sources play, for when it ends.
+export const HeroText = ({ item, kicker, remaining }) => {
     const [logoFailed, setLogoFailed] = useState(false);
     useEffect(() => setLogoFailed(false), [item?.logo]);
     if (!item) return null;
@@ -133,6 +135,7 @@ export const HeroText = ({ item, kicker }) => {
                     <h1 className={styles.name}>{item.name}</h1>
             }
             {facts.length > 0 || genres.length > 0 ? <div className={styles.facts}>{facts.concat(genres).join('  ·  ')}</div> : null}
+            <EndTime className={styles.ends} remaining={remaining} />
             {item.description ? <p className={styles.description}>{item.description}</p> : null}
         </div>
     );

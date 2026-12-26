@@ -10,6 +10,7 @@ import Picker from '../components/Picker';
 import { Backdrop, HeroText } from '../components/Hero';
 import { go } from '../router';
 import { t } from '../common/i18n';
+import { remainingOf } from '../common/endTime';
 import { detectCapabilities, sourcesFor, analyzeAll, sortAnalyzed, chipsFor, runtimeMs, profileOfModel } from '../common/sourceIntelligence';
 import useModelState from '../core/useModelState';
 import { saveSourceQueue } from '../common/sourceIntelligence/sourceQueue';
@@ -43,7 +44,7 @@ const preferredLanguages = () => {
     return language.indexOf('pt') === 0 ? ['pt-BR', 'dual'] : [];
 };
 
-const Sources = ({ meta, videoId, groups }) => {
+const Sources = ({ meta, videoId, groups, libraryItem }) => {
     const [addon, setAddon] = useState(ALL);
     // The server that will download decides the speed and what plays at all.
     const streamingServer = useModelState({ model: 'streaming_server' });
@@ -120,7 +121,7 @@ const Sources = ({ meta, videoId, groups }) => {
         <div className={styles.sources}>
             <Backdrop url={video?.thumbnail && !meta.background ? video.thumbnail : meta.background} />
             <div className={styles.top}>
-                <HeroText item={heroItem} kicker={kicker} />
+                <HeroText item={heroItem} kicker={kicker} remaining={remainingOf(libraryItem, videoId, runtimeMs(meta.runtime))} />
             </div>
             <div className={styles.tools}>
                 {ready.length > 1 ? <div className={styles.chips}><Chips id={'addons'} options={chips} selected={addon} onSelect={setAddon} delay={300} /></div> : <div className={styles.chips} />}

@@ -20,6 +20,8 @@ import useSkipSegments from './useSkipSegments';
 import { takeNextSource, readAutoFallback } from '../common/sourceIntelligence/sourceQueue';
 import { titlePrefs, saveTitlePref, bestTrack } from '../common/trackPrefs';
 import { cachedSubtitle, saveSubtitle, subtitleCacheKey } from '../common/subtitleCache';
+import { resumePoint } from '../common/endTime';
+import EndTime from '../components/EndTime';
 import useSeekFrames from './useSeekFrames';
 import useSpriteFrames from './useSpriteFrames';
 import useExtensionsBridge, { useExtensionButtons } from './useExtensionsBridge';
@@ -220,8 +222,7 @@ const Player = ({ params }) => {
         if (loadedFor.current === key) return;
         loadedFor.current = key;
         const library = player.libraryItem;
-        const sameVideo = library && library.state && library.state.video_id === params.videoId;
-        const resumeAt = sameVideo && library.state.timeOffset > 0 && (!library.state.duration || library.state.timeOffset < library.state.duration * 0.95) ? library.state.timeOffset : 0;
+        const resumeAt = resumePoint(library, params.videoId);
         setPreparation(null);
         video.load({
             stream: { ...player.stream.content, subtitles: [] },
@@ -1062,7 +1063,10 @@ const Player = ({ params }) => {
                         {extensionButtons.map((button) => <Button key={button.key} variant={'chip'} icon={'addons-outline'} label={button.label} onClick={() => extensionHost.clickButton(button.key)} navKey={`ext-${button.key}`} />)}
                         <div className={styles.spacer} />
                         {scrubbing ? <div className={styles.hint}>{t('SCRUB_HINT')}</div> : null}
-                        <div className={styles.time}>{formatTime(shownTime)} / {formatTime(state.duration)}</div>
+                        <div className={styles.time}>
+                            {formatTime(shownTime)} / {formatTime(state.duration)}
+                            {meta && meta.type === 'tv' ? null : <EndTime className={styles.ends} remaining={state.duration - shownTime} speed={state.playbackSpeed ?? 1} />}
+                        </div>
                     </div>
                 </div>
             </div>
