@@ -8,16 +8,26 @@ const MiniCssExtractPlugin = require('mini-css-extract-plugin');
 const TerserPlugin = require('terser-webpack-plugin');
 const packageJson = require('./package.json');
 
+// The 2018-2019 LGs (build-webos.js --webos4): no seek strip and no X-Ray.
+const OLD_TV = process.env.TV_CHROME === '53';
+const LEFT_OUT = [
+    [/^\.\/(useSeekFrames|useSpriteFrames)$/, 'noScenes.js'],
+    [/^\.\/(SeekStrip|xray\/XrayPanel)$/, 'noPanel.js'],
+    [/^\.\/xray\/useXray$/, 'noXray.js'],
+];
+
 module.exports = (env, argv) => ({
     mode: argv.mode,
     devtool: argv.mode === 'production' ? false : 'eval-source-map',
     entry: {
         main: './src/index.js',
         worker: './src/coreWorker.js',
-        voice: './src/voice/voiceWorker.js',
-        intro: './src/intro/introWorker.js',
-        frames: './src/frames/framesWorker.js',
-        faces: './src/faces/facesWorker.js',
+        ...(OLD_TV ? {} : {
+            voice: './src/voice/voiceWorker.js',
+            intro: './src/intro/introWorker.js',
+            frames: './src/frames/framesWorker.js',
+            faces: './src/faces/facesWorker.js',
+        }),
     },
     output: {
         path: path.join(__dirname, 'build'),
@@ -113,7 +123,9 @@ module.exports = (env, argv) => ({
             VERSION: packageJson.version,
             // The PC address the Control Center fills in when it installs the app.
             PC_SERVER_URL: '',
+            NO_SCENES: OLD_TV,
         }),
+        ...(OLD_TV ? LEFT_OUT.map(([name, file]) => new webpack.NormalModuleReplacementPlugin(name, path.join(__dirname, 'src', 'player', file))) : []),
         new webpack.ProvidePlugin({ Buffer: ['buffer', 'Buffer'] }),
         new MiniCssExtractPlugin({ filename: 'styles/[name].css', chunkFilename: 'styles/[name].chunk.css' }),
         new HtmlWebPackPlugin({ template: './src/index.html', inject: false, scriptLoading: 'blocking' }),

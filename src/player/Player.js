@@ -591,7 +591,8 @@ const Player = ({ params }) => {
     localTorrent.current = isTorrent && readyStream && isTvServer(serverUrl) ? { stream: readyStream, serverUrl } : null;
     const warmed = useRef(null);
     useEffect(() => {
-        if (!isTorrent || tvStrip || frameServer === serverUrl || !readyStream || warmed.current === readyStream.infoHash) return;
+        // NO_SCENES: a package without the strip has nothing to ask the PC.
+        if (process.env.NO_SCENES || !isTorrent || tvStrip || frameServer === serverUrl || !readyStream || warmed.current === readyStream.infoHash) return;
         warmed.current = readyStream.infoHash;
         warmTorrent(readyStream, frameServer);
     }, [isTorrent, tvStrip, frameServer, serverUrl, readyStream]);
