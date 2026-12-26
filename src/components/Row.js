@@ -6,13 +6,13 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Poster from './Poster';
 import { itemKeys } from '../common/itemKeys';
+import { firstPicture } from '../common/rowPictures';
 import { SMALL_TV } from '../common/smallTv';
 import styles from './Row.less';
 
 const AHEAD = 10;
 const INITIAL = 12;
-// Pictures kept around the focused poster (about 8 fit on screen).
-const IMAGES_BEHIND = 2;
+// Pictures kept after the focused poster (before it: common/rowPictures.js).
 const IMAGES_AHEAD = SMALL_TV ? 8 : 10;
 
 // enterAtStart: the row is entered on its first poster, not on the one in line
@@ -52,7 +52,7 @@ const Row = ({ id, rowIndex, title, items, near, isDefault, enterAtStart, warm, 
             <div className={styles.viewport}>
                 <div className={styles.track} data-nav-scroll={'x'} data-nav-scroll-clamp={''}>
                     {items.slice(0, count).map((item, index) => (
-                        <Poster key={keys[index]} index={index} item={item} shape={shape} showImage={near && index >= focus - IMAGES_BEHIND && index <= focus + IMAGES_AHEAD} isEntry={enterAtStart && index === 0} warm={warm} onClick={onClick} />
+                        <Poster key={keys[index]} index={index} item={item} shape={shape} showImage={near && index >= firstPicture(focus, items.length) && index <= focus + IMAGES_AHEAD} isEntry={enterAtStart && index === 0} warm={warm} onClick={onClick} />
                     ))}
                 </div>
             </div>
