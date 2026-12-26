@@ -191,7 +191,11 @@ const createNavigation = () => {
                 }
                 // A row scrolled to its last items keeps the screen full instead of an empty tail.
                 if (axis === 'x' && node.hasAttribute('data-nav-scroll-clamp') && node.parentElement) {
-                    offset = Math.min(offset, Math.max(0, node.scrollWidth - node.parentElement.clientWidth));
+                    // clientWidth counts the padding, and the row starts after it:
+                    // without this the last poster stayed cut at the edge.
+                    const { paddingLeft, paddingRight } = window.getComputedStyle(node.parentElement);
+                    const room = node.parentElement.clientWidth - (parseFloat(paddingLeft) || 0) - (parseFloat(paddingRight) || 0);
+                    offset = Math.min(offset, Math.max(0, node.scrollWidth - room));
                 }
                 const transform = translate(axis === 'x' ? `${-offset}px` : '0', axis === 'x' ? '0' : `${-offset}px`);
                 if (node.style.transform !== transform) node.style.transform = transform;

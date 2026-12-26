@@ -52,6 +52,26 @@ describe('navigation', () => {
         expect(scroll.style.transform).toBe('translate3d(0, -660px, 0)');
     });
 
+    it('brings the last item of a row whole on screen, inside the margins', () => {
+        const items = Array.from({ length: 20 }, (_, index) => item(`p${index}`, `${index * 200} 0 180 260`)).join('');
+        document.body.innerHTML = `
+            <div id="viewport" style="padding: 10px 50px"><div id="track" data-nav="row" data-nav-scroll="x" data-nav-scroll-clamp data-nav-autofocus>${items}</div></div>`;
+        const track = document.getElementById('track');
+        Object.defineProperty(document.getElementById('viewport'), 'clientWidth', { value: 1100 });
+        Object.defineProperty(track, 'scrollWidth', { value: 3980 });
+        document.querySelectorAll('[data-nav-item]').forEach((element, index) => {
+            Object.defineProperty(element, 'offsetLeft', { value: index * 200 });
+            Object.defineProperty(element, 'offsetParent', { value: track });
+        });
+        const navigation = createNavigation();
+        navigation.check();
+        navigation.focus(document.querySelector('[data-nav-key="p5"]'));
+        expect(track.style.transform).toBe('translate3d(-1000px, 0, 0)');
+        // 3980 of posters in the 1000 between the margins.
+        navigation.focus(document.querySelector('[data-nav-key="p19"]'));
+        expect(track.style.transform).toBe('translate3d(-2980px, 0, 0)');
+    });
+
     it('goes left from the top of a long list to the menu beside it, not to what is beside its middle', () => {
         const rows = Array.from({ length: 30 }, (_, index) => item(`r${index}`, `160 ${160 + index * 85} 1000 80`)).join('');
         document.body.innerHTML = `
