@@ -105,7 +105,7 @@ const Detail = ({ params, query = {} }) => {
                 <div className={styles.screen}>
                     {
                         videoId ?
-                            <Sources meta={meta} videoId={videoId} groups={details.streams ?? []} />
+                            <Sources meta={meta} videoId={videoId} groups={details.streams ?? []} libraryItem={details.libraryItem} />
                             :
                             hasEpisodes ? <Episodes meta={meta} libraryItem={details.libraryItem} /> : null
                     }
