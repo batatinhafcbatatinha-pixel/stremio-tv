@@ -121,7 +121,11 @@ img {
 
 // LG webOS 4: every scrolled row as a layer of its own fills the video memory
 // (common/smallTv.js), so rows are drawn into the page and jump into place.
-[data-small-tv] * {
+// The focus ring too (an ::after): while its opacity moved, everything over it
+// became a layer, and every key drew the whole screen again, 165 ms for 77.
+[data-small-tv] *,
+[data-small-tv] *::before,
+[data-small-tv] *::after {
     will-change: auto !important;
     transition: none !important;
 }
