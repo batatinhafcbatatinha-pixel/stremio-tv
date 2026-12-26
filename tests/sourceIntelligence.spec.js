@@ -16,6 +16,20 @@ const streams = [
 const caps = { avc: true, hevc: false, av1: false, vp9: true, hdr: false, dv: false, ac3: true, eac3: true, dts: false, truehd: false };
 
 describe('source intelligence', () => {
+    it('hides 4K on a Full HD LG', () => {
+        const { isFullHdLg, sourcesFor } = require('../src/common/sourceIntelligence/capabilities');
+        expect(isFullHdLg('{"modelName":"43LK5750PSA"}')).toBe(true);
+        expect(['55UK6530PSF', 'OLED55C8PSA', '55SK8500PSA'].map((modelName) => isFullHdLg(JSON.stringify({ modelName })))).toEqual([false, false, false]);
+        expect(isFullHdLg(undefined)).toBe(false);
+        const list = [
+            torrentio('Film.2019.UHD.BluRay.2160p.HEVC\n👤 900 💾 15 GB'),
+            torrentio('Film 2019 1080p UHD BluRay DD+5.1 x264\n👤 80 💾 8 GB', 'Torrentio\n1080p'),
+        ];
+        expect(sourcesFor(list, { ...caps, uhd: false })).toEqual([list[1]]);
+        expect(sourcesFor(list, { ...caps, uhd: true })).toEqual(list);
+        expect(sourcesFor(list, caps)).toEqual(list);
+    });
+
     it('reads release names and addon markers', () => {
         const facts = analyzeStream(streams[0]);
         expect(facts).toMatchObject({ resolution: 2160, codec: 'hevc', source: 'web-dl', audio: 'atmos', audioBase: 'eac3', channels: '5.1', seeders: 52, torrent: true });

@@ -3,12 +3,24 @@
 // What this device plays directly. Anything else goes through the streaming
 // server's transcoding (works, but costs CPU and quality) or fails.
 
+const { analyzeStream } = require('./analyze');
+
 let cached = null;
 
 const canPlay = (video, type) => {
     try {
         if (typeof MediaSource !== 'undefined' && MediaSource.isTypeSupported(type)) return true;
         return video !== null && video.canPlayType(type) !== '';
+    } catch {
+        return false;
+    }
+};
+
+// LG's Full HD models (43LK5750, 32LM6300...) refuse a 4K file at once. The
+// system reports a 1920x1080 screen on 4K panels too, so the name tells.
+const isFullHdLg = (deviceInfo) => {
+    try {
+        return /^\d{2}L[A-Z]\d/.test(JSON.parse(deviceInfo).modelName);
     } catch {
         return false;
     }
@@ -39,6 +51,7 @@ const detectCapabilities = () => {
             eac3: canPlay(video, 'audio/mp4; codecs="ec-3"'),
             dts: false,
             truehd: false,
+            uhd: !isFullHdLg(globalThis.PalmSystem && globalThis.PalmSystem.deviceInfo),
             platform: 'web',
         };
     return cached;
@@ -58,4 +71,7 @@ const compatibilityIssues = (facts, caps) => {
     return issues;
 };
 
-module.exports = { detectCapabilities, compatibilityIssues };
+// The sources this TV can show: a Full HD one refuses every 4K file.
+const sourcesFor = (streams, caps) => (caps.uhd === false ? streams.filter((stream) => !(analyzeStream(stream).resolution >= 2160)) : streams);
+
+module.exports = { sourcesFor, isFullHdLg, detectCapabilities, compatibilityIssues };

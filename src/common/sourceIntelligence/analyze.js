@@ -6,9 +6,11 @@
 // (👤 seeders, 💾 size, flags for languages).
 
 const RESOLUTIONS = [
-    [/\b(2160p|4k|uhd)\b/i, 2160],
+    [/\b(2160p|4k)\b/i, 2160],
     [/\b1440p\b/i, 1440],
     [/\b(1080p|1080i|fhd|full ?hd)\b/i, 1080],
+    // After 1080p: "1080p UHD BluRay" is a 1080p file made from the 4K disc.
+    [/\buhd\b/i, 2160],
     [/\b(720p|hd)\b/i, 720],
     [/\b(576p|540p|480p|sd|dvdrip)\b/i, 480],
     [/\b(360p|240p)\b/i, 360],

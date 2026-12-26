@@ -10,7 +10,7 @@ import Picker from '../components/Picker';
 import { Backdrop, HeroText } from '../components/Hero';
 import { go } from '../router';
 import { t } from '../common/i18n';
-import { detectCapabilities, analyzeAll, sortAnalyzed, chipsFor, runtimeMs, profileOfModel } from '../common/sourceIntelligence';
+import { detectCapabilities, sourcesFor, analyzeAll, sortAnalyzed, chipsFor, runtimeMs, profileOfModel } from '../common/sourceIntelligence';
 import useModelState from '../core/useModelState';
 import { saveSourceQueue } from '../common/sourceIntelligence/sourceQueue';
 import navigation from '../nav/navigation';
@@ -50,7 +50,10 @@ const Sources = ({ meta, videoId, groups }) => {
     const server = profileOfModel(streamingServer);
     const [sort, setSort] = useState(savedSort);
     const [picking, setPicking] = useState(false);
-    const ready = useMemo(() => groups.filter((group) => group.content?.type === 'Ready' && group.content.content.length > 0), [groups]);
+    const ready = useMemo(() => groups
+        .filter((group) => group.content?.type === 'Ready')
+        .map((group) => ({ ...group, content: { ...group.content, content: sourcesFor(group.content.content, detectCapabilities()) } }))
+        .filter((group) => group.content.content.length > 0), [groups]);
     // No groups yet is loading too: the core lists the addons a moment after
     // the route changes, and "no sources" flashed in between.
     const loading = groups.length === 0 || groups.some((group) => group.content?.type === 'Loading');
