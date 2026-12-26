@@ -40,6 +40,22 @@ var mkdirp = function (dir) {
     fs.mkdirSync(dir);
 };
 
+// The films' pieces are only for the current run. A run that ended badly on a
+// full disk left them there, the folder refused the write test, and the server
+// moved to the TV's memory for good: they go before the test.
+var removeAll = function (target) {
+    try {
+        if (fs.lstatSync(target).isDirectory()) {
+            fs.readdirSync(target).forEach(function (name) { removeAll(path.join(target, name)); });
+            fs.rmdirSync(target);
+        } else {
+            fs.unlinkSync(target);
+        }
+    } catch (error) {
+        if (error.code !== 'ENOENT') remember('cannot remove ' + target + ': ' + error.code);
+    }
+};
+
 // Where the service may write (the binary's copy and the torrents): it runs
 // as its own user in webOS's jail, so this is tried, not assumed. The disk
 // first; /tmp is memory on a TV, the last resort.
@@ -54,6 +70,7 @@ var dataDir = function () {
         '/tmp/stremiotv-server',
     ].filter(Boolean);
     for (var i = 0; i < candidates.length; i += 1) {
+        removeAll(path.join(candidates[i], 'cache'));
         try {
             mkdirp(candidates[i]);
             fs.writeFileSync(path.join(candidates[i], '.write-test'), 'ok');
