@@ -37,18 +37,10 @@ describe('lazyWasm', () => {
         expect(result.instance).toEqual({ exports: {} });
     });
 
-    it('frees the compiled module where the collector is exposed (webOS 4)', async () => {
-        jest.useFakeTimers();
+    it('keeps no compiled module on webOS 4, so it is freed', async () => {
         const s = scope('Chrome/53.0.2785.34');
-        s.gc = jest.fn();
         installLazyWasm(s);
-        const started = s.WebAssembly.instantiate(new ArrayBuffer(8), {});
-        // Before the instance exists V8 5.3 would collect the code it needs.
-        expect(s.gc).not.toHaveBeenCalled();
-        jest.runAllTimers();
-        jest.useRealTimers();
-        expect(s.gc).toHaveBeenCalledTimes(2);
-        expect(await started).toEqual({ module: null, instance: { exports: {} } });
+        await expect(s.WebAssembly.instantiate(new ArrayBuffer(8), {})).resolves.toEqual({ module: null, instance: { exports: {} } });
     });
 
     it('passes a compiled module through', async () => {

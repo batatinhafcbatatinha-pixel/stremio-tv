@@ -23,8 +23,9 @@ const hasAres = () => {
     }
 };
 
-// One function compiled at a time: all at once hold 75 MB more. --expose-gc: src/lazyWasm.js.
-const V8_FLAGS = ' --wasm-num-compilation-tasks=0 --expose-gc';
+// One function compiled at a time: all at once hold 75 MB more. And memory
+// collected sooner: 173 MB instead of 248 half a minute after the start.
+const V8_FLAGS = ' --wasm-num-compilation-tasks=0 --optimize-for-size';
 
 try {
     // webOS 5 (Chrome 68) is the oldest LG the app supports.

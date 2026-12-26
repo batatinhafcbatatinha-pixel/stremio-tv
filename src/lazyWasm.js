@@ -18,21 +18,18 @@ const installLazyWasm = (scope) => {
     const chrome = chromeVersion(scope.navigator && scope.navigator.userAgent);
     if (chrome === null || chrome >= 69 || !wasm || typeof wasm.Module !== 'function') return false;
     const instantiate = wasm.instantiate.bind(wasm);
-    // The webOS 4 package exposes V8's collector: the TV closes the app when
-    // memory runs out, and the compiled module, which nothing uses again, goes
-    // as soon as the core runs.
-    const free = typeof scope.gc === 'function' ? scope.gc : null;
+    // On webOS 4 the compiled module holds 60 MB and the TV closes the app when
+    // memory runs out: nothing keeps it, so V8 frees it once the core runs.
+    const small = chrome < 68;
     const isBytes = (source) => source instanceof ArrayBuffer || ArrayBuffer.isView(source);
     const fromBytes = (bytes, imports) => new Promise((resolve) => {
         let module = new wasm.Module(bytes);
-        if (!free) {
+        if (!small) {
             resolve(instantiate(module, imports).then((instance) => ({ module, instance })));
             return;
         }
         const started = instantiate(module, imports).then((instance) => ({ module: null, instance }));
         module = null;
-        setTimeout(free, 0);
-        setTimeout(free, 5000);
         resolve(started);
     });
     wasm.instantiate = (source, imports) => (isBytes(source) ? fromBytes(source, imports) : instantiate(source, imports));
