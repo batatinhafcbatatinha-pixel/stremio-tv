@@ -2,5 +2,6 @@ node_modules/
 build/
 dist-tizen/
 dist-webos/
+dist-webos4/
 *.log
 webos/server/target/
