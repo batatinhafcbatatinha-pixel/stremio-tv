@@ -13,7 +13,7 @@
 
 use axum::{
     body::{Body, Bytes},
-    extract::{Path, RawQuery, State},
+    extract::{Path, Query, RawQuery, State},
     http::{header, HeaderMap, HeaderValue, Method, StatusCode},
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -41,6 +41,12 @@ use tokio::io::{AsyncReadExt, AsyncSeekExt};
 const ABANDONED: Duration = Duration::from_secs(10);
 /// Data kept behind the playing position, for short rewinds.
 const KEEP_BEHIND: u64 = 48 * 1024 * 1024;
+/// What the player may keep in memory, when the app reports it (`/buffered`),
+/// but never under PLAYER_SECONDS.
+const PLAYER_BYTES: f64 = 40e6;
+const PLAYER_SECONDS: f64 = 8.0;
+/// A report holds this long at most: an app that stops reporting is served as usual.
+const HOLD: Duration = Duration::from_secs(2);
 
 /// How much torrent data the cache may hold: TV_SERVER_CACHE_MB, or 60% of the
 /// free space where it lives (up to 2 GB). Never more than is free: a floor of
@@ -120,11 +126,17 @@ struct Torrent {
     last_used: Mutex<Instant>,
     /// Byte offset in the torrent last sent to the player: where it is playing.
     position: AtomicU64,
+    /// Nothing goes to the player before this (`buffered`).
+    hold: Mutex<Option<Instant>>,
 }
 
 impl Torrent {
     fn touch(&self) {
         *self.last_used.lock().unwrap() = Instant::now();
+    }
+
+    fn held(&self) -> bool {
+        self.hold.lock().unwrap().is_some_and(|until| Instant::now() < until)
     }
 }
 
@@ -249,6 +261,7 @@ impl App {
             readers: AtomicUsize::new(0),
             last_used: Mutex::new(Instant::now()),
             position: AtomicU64::new(0),
+            hold: Mutex::new(None),
         });
         self.torrents.lock().unwrap().insert(hash.to_owned(), torrent.clone());
         Ok((torrent, file))
@@ -439,6 +452,22 @@ fn range(header: Option<&HeaderValue>, len: u64) -> Result<Option<(u64, u64)>, (
     Ok(Some((start, end)))
 }
 
+/// Whether `ahead` seconds of a film of `len` bytes are enough for the player.
+fn enough(ahead: f64, duration: f64, len: u64) -> bool {
+    duration > 0.0 && ahead >= PLAYER_SECONDS && ahead * len as f64 / duration > PLAYER_BYTES
+}
+
+/// The app says how much film the player has in memory.
+async fn buffered(State(app): State<Shared>, Path((hash, file)): Path<(String, i64)>, Query(report): Query<HashMap<String, f64>>) -> Json<Value> {
+    let Some(torrent) = app.get(&hash.to_ascii_lowercase()) else { return Json(Value::Null) };
+    let file = usize::try_from(file).unwrap_or_else(|_| main_file(&torrent.handle));
+    let len = torrent.handle.with_metadata(|m| m.file_infos.get(file).map(|f| f.len)).ok().flatten().unwrap_or(0);
+    let number = |name: &str| report.get(name).copied().unwrap_or(0.0);
+    let hold = enough(number("ahead"), number("duration"), len);
+    *torrent.hold.lock().unwrap() = hold.then(|| Instant::now() + HOLD);
+    Json(json!({ "hold": hold }))
+}
+
 /// Whether the app itself reads (`ownUrl` in src/common/tvMedia.js), not the player.
 fn is_own(query: Option<&str>) -> bool {
     query.is_some_and(|q| q.split('&').any(|pair| pair == "own=1"))
@@ -496,12 +525,18 @@ async fn serve(app: &App, hash: &str, file: Option<usize>, head: bool, own: bool
     reader.seek(SeekFrom::Start(start)).await?;
     eprintln!("[range] {}.. {start}-{end} of {len}", &hash[..8]);
     let base = torrent.handle.with_metadata(|m| m.file_infos.get(file).map(|f| f.offset_in_torrent)).ok().flatten().unwrap_or(0);
-    let guard = Reader::new(torrent, base, start, own);
-    let body = tokio_util::io::ReaderStream::with_capacity(reader.take(count), 64 * 1024).map(move |chunk| {
-        if let Ok(bytes) = &chunk {
-            guard.sent(bytes.len() as u64);
+    let guard = Arc::new(Reader::new(torrent, base, start, own));
+    let body = tokio_util::io::ReaderStream::with_capacity(reader.take(count), 64 * 1024).then(move |chunk| {
+        let guard = guard.clone();
+        async move {
+            while !guard.own && guard.torrent.held() {
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+            if let Ok(bytes) = &chunk {
+                guard.sent(bytes.len() as u64);
+            }
+            chunk
         }
-        chunk
     });
     Ok(response.body(Body::from_stream(body))?)
 }
@@ -769,6 +804,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/{hash}/stats.json", get(torrent_stats))
         .route("/{hash}/{file}", get(stream))
         .route("/{hash}/{file}/stats.json", get(stats))
+        .route("/{hash}/{file}/buffered", get(buffered))
         .layer(axum::middleware::from_fn(cors))
         .with_state(app);
     eprintln!("stremio-tv-server {} on http://{listen}", env!("CARGO_PKG_VERSION"));
@@ -798,6 +834,16 @@ mod tests {
         assert_eq!(range(Some(&v("bytes=-10")), 100), Ok(Some((90, 99))));
         assert_eq!(range(Some(&v("bytes=100-")), 100), Err(()));
         assert_eq!(range(Some(&v("bytes=5-2")), 100), Err(()));
+    }
+
+    #[test]
+    fn player_memory() {
+        // 26 GB in 95 min: about 9 s. 5 GB: never held in the player's own 30 s.
+        assert!(!enough(8.0, 5712.0, 26_030_000_000));
+        assert!(enough(9.0, 5712.0, 26_030_000_000));
+        assert!(!enough(7.9, 600.0, 26_030_000_000));
+        assert!(!enough(30.0, 5712.0, 5_000_000_000));
+        assert!(!enough(30.0, 0.0, 5_000_000_000));
     }
 
     #[test]

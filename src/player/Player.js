@@ -22,6 +22,7 @@ import { titlePrefs, saveTitlePref, bestTrack } from '../common/trackPrefs';
 import { cachedSubtitle, saveSubtitle, subtitleCacheKey } from '../common/subtitleCache';
 import useSeekFrames from './useSeekFrames';
 import useSpriteFrames from './useSpriteFrames';
+import usePlayerBuffer from './usePlayerBuffer';
 import useExtensionsBridge, { useExtensionButtons } from './useExtensionsBridge';
 import { extensionHost } from '../common/extensions/host';
 import { backgroundTimes, BACKGROUND_STEP, landingTime, warmTorrent, prepareSeek, PREPARE_DELAY_MS } from './seekFrames';
@@ -589,6 +590,7 @@ const Player = ({ params }) => {
     const frameServer = isTorrent && isTvServer(serverUrl) ? pcServerUrl() : serverUrl;
     const tvStrip = isTorrent && readyStream && tvDoes('frames', serverUrl) ? ownUrl(streamMediaUrl(readyStream, serverUrl)) : null;
     localTorrent.current = isTorrent && readyStream && isTvServer(serverUrl) ? { stream: readyStream, serverUrl } : null;
+    usePlayerBuffer(video.containerRef, isTorrent && isTvServer(serverUrl) ? readyStream : null, serverUrl);
     const warmed = useRef(null);
     useEffect(() => {
         // NO_SCENES: a package without the strip has nothing to ask the PC.
