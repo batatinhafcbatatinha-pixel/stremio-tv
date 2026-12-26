@@ -118,3 +118,16 @@ img {
 [hidden] {
     display: none !important;
 }
+
+// LG webOS 4: every scrolled row as a layer of its own fills the video memory
+// (common/smallTv.js), so rows are drawn into the page and jump into place.
+[data-small-tv] * {
+    will-change: auto !important;
+    transition: none !important;
+}
+
+// Without will-change a scrolled box stops being the offsetParent of its rows,
+// which the navigation measures from.
+[data-small-tv] [data-nav-scroll] {
+    position: relative;
+}

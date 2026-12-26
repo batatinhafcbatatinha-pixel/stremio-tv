@@ -6,13 +6,14 @@
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Poster from './Poster';
 import { itemKeys } from '../common/itemKeys';
+import { SMALL_TV } from '../common/smallTv';
 import styles from './Row.less';
 
 const AHEAD = 10;
 const INITIAL = 12;
 // Pictures kept around the focused poster (about 8 fit on screen).
 const IMAGES_BEHIND = 2;
-const IMAGES_AHEAD = 10;
+const IMAGES_AHEAD = SMALL_TV ? 8 : 10;
 
 // enterAtStart: the row is entered on its first poster, not on the one in line
 // with where focus comes from (search results under a centred field).

@@ -28,6 +28,7 @@ import navigation from './nav/navigation';
 import useModelState from './core/useModelState';
 import { MAIN_ROUTES, replace, useRoute } from './router';
 import { repaintImages } from './common/decoded';
+import { SMALL_TV } from './common/smallTv';
 import { exitApp } from './common/platform';
 import { isPortuguese, setLanguage, t } from './common/i18n';
 import { followAccountTheme } from './common/themes';
@@ -141,7 +142,10 @@ const App = () => {
         if (routeRef.current.name === 'intro') window.history.back();
     }, []);
 
-    const detailParams = route.name === 'detail' ? route.params : (route.name === 'player' ? lastDetail : null);
+    // The small TV (common/smallTv.js) ends the app when a film plays with the
+    // other screens still in memory: there they go, and load again after it.
+    const alone = SMALL_TV && route.name === 'player';
+    const detailParams = route.name === 'detail' ? route.params : (route.name === 'player' && !alone ? lastDetail : null);
     return (
         <div className={classNames(styles.app, { [styles.withSidebar]: isMain })}>
             <React.Fragment key={languageKey}>
@@ -149,10 +153,10 @@ const App = () => {
                 {/* Home stays mounted, hidden under the others: the screens are
                     see-through, so the theme's background and scene show. */}
                 <div className={styles.home} hidden={route.name !== 'home'}>
-                    <ErrorBoundary resetKey={route.path}><Home active={route.name === 'home'} /></ErrorBoundary>
+                    {alone ? null : <ErrorBoundary resetKey={route.path}><Home active={route.name === 'home'} /></ErrorBoundary>}
                 </div>
                 {
-                    base ?
+                    base && !alone ?
                         <div key={base.name} className={styles.screen} hidden={route.name !== base.name}>
                             <ErrorBoundary resetKey={route.path}><MainScreen route={base} active={route.name === base.name} ctx={ctx} user={user} /></ErrorBoundary>
                         </div>

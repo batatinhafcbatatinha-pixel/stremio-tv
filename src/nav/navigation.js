@@ -30,6 +30,11 @@
 //   data-nav-disabled        an item that cannot be focused
 
 import { pickNext, pickAligned } from './geometry';
+import { SMALL_TV } from '../common/smallTv';
+
+// A 3D transform gives the container a layer of its own, which the small TV
+// has no video memory for.
+const translate = SMALL_TV ? (x, y) => `translate(${x}, ${y})` : (x, y) => `translate3d(${x}, ${y}, 0)`;
 
 const KEYS = {
     up: [38, 29460],
@@ -188,7 +193,7 @@ const createNavigation = () => {
                 if (axis === 'x' && node.hasAttribute('data-nav-scroll-clamp') && node.parentElement) {
                     offset = Math.min(offset, Math.max(0, node.scrollWidth - node.parentElement.clientWidth));
                 }
-                const transform = axis === 'x' ? `translate3d(${-offset}px, 0, 0)` : `translate3d(0, ${-offset}px, 0)`;
+                const transform = translate(axis === 'x' ? `${-offset}px` : '0', axis === 'x' ? '0' : `${-offset}px`);
                 if (node.style.transform !== transform) node.style.transform = transform;
             }
             node = node.parentElement;
@@ -413,7 +418,7 @@ const createNavigation = () => {
         },
         // Reset the scroll of a container (a new page of content).
         resetScroll(container) {
-            if (container) container.style.transform = 'translate3d(0, 0, 0)';
+            if (container) container.style.transform = translate('0', '0');
         },
         get current() {
             return current;

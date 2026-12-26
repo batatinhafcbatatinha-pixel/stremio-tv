@@ -20,6 +20,7 @@ import { typeName } from '../common/types';
 import useCustomLists from '../common/useCustomLists';
 import { toBoardItem } from '../common/customLists';
 import { recommend } from '../common/tasteProfile';
+import { SMALL_TV } from '../common/smallTv';
 import styles from './Home.less';
 
 // "Recommended for you": from the watch history (never what was already
@@ -197,7 +198,7 @@ const Home = ({ active }) => {
                             rowIndex={index}
                             title={row.title}
                             items={row.items}
-                            near={index >= focusedRow - 1 && index <= focusedRow + 2}
+                            near={index >= focusedRow - (SMALL_TV ? 0 : 1) && index <= focusedRow + (SMALL_TV ? 1 : 2)}
                             isDefault={index === 0}
                             warm={index === 0}
                             onFocusItem={onFocusItem}

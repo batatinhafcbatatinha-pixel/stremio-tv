@@ -11,6 +11,7 @@ import navigation from './nav/navigation';
 import { platformName, registerKeys } from './common/platform';
 import { registerVoice } from './common/voice';
 import { warmImages } from './common/decoded';
+import { SMALL_TV } from './common/smallTv';
 
 // Steps of the start, for the Web Inspector (performance.getEntriesByType
 // ('mark')): tv:worker (index.html), tv:script, tv:core, tv:render, tv:sync.
@@ -26,6 +27,7 @@ mark('tv:script');
 warmImages();
 
 applyTheme(savedTheme());
+if (SMALL_TV) document.documentElement.setAttribute('data-small-tv', '');
 
 const sync = () => {
     mark('tv:sync');

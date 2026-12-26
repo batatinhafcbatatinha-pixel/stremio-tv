@@ -9,6 +9,7 @@
 // at; the bitmap is copied into a canvas, which keeps the pixels.
 import { useLayoutEffect, useRef, useState } from 'react';
 import { createBitmapCache, createDrawQueue, createRequestQueue } from './imageQueue';
+import { SMALL_TV } from './smallTv';
 
 const WORKER = `
 const scaled = async (url, width, height, anchorTop) => {
@@ -86,7 +87,7 @@ const getWorker = () => {
 
 export const canUseWorkerImages = (() => {
     try {
-        return typeof Worker === 'function' && typeof createImageBitmap === 'function' && typeof Blob === 'function';
+        return !SMALL_TV && typeof Worker === 'function' && typeof createImageBitmap === 'function' && typeof Blob === 'function';
     } catch (error) {
         return false;
     }

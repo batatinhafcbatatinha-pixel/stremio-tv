@@ -5,6 +5,7 @@ import React, { useEffect, useRef, useState } from 'react';
 import classNames from 'classnames';
 import { imdbRating, genres as genresOf, logo as logoOf, background as backgroundOf } from '../common/images';
 import { canUseWorkerImages, useWorkerImage } from '../common/decoded';
+import { SMALL_TV } from '../common/smallTv';
 import styles from './Hero.less';
 
 // Long enough for a ↑↓ to the next row to pass without fetching, decoding
@@ -54,7 +55,7 @@ const CanvasLayer = ({ url, scale, onShown, onFailed }) => {
     return <canvas ref={canvas} className={classNames(styles.layer, styles.baked, { [styles.waiting]: !shown })} />;
 };
 
-const Backdrop = ({ url: original }) => {
+const Artwork = ({ url: original }) => {
     const url = backgroundOf(original);
     // [{ url, key, shown, plain }]: the one on screen, and the next one while it loads.
     const [layers, setLayers] = useState([]);
@@ -107,6 +108,10 @@ const Backdrop = ({ url: original }) => {
         </div>
     );
 };
+
+// The 2018-2019 LG runs out of video memory with the artwork behind the
+// rows: parts of the screen stay undrawn. It gets the text only.
+const Backdrop = SMALL_TV ? () => null : Artwork;
 
 export const HeroText = ({ item, kicker }) => {
     const [logoFailed, setLogoFailed] = useState(false);
