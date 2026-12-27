@@ -567,7 +567,8 @@ async fn stats(State(app): State<Shared>, Path((hash, file)): Path<(String, i64)
 /// `["hash", ...]` -> `{ "hash": seeders now }`.
 async fn count_seeders(body: Bytes) -> Json<Value> {
     let mut hashes: Vec<String> = serde_json::from_slice(&body).unwrap_or_default();
-    hashes.truncate(300);
+    // Project Hail Mary has 318 sources; the ones left out kept the addon's old number.
+    hashes.truncate(1000);
     Json(json!(seeders::count(&hashes, &TRACKERS).await))
 }
 

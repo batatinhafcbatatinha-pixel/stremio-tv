@@ -3,7 +3,7 @@
 // Another server does not count them, and the addon's number stays.
 const known = new Map(); // hash -> { at, seeders }
 const KEEP_MS = 5 * 60 * 1000;
-const KEEP_MOST = 600;
+const KEEP_MOST = 2000;
 
 // { hash: seeders } of those the trackers answered about; the rest is missing.
 const countSeeders = (serverUrl, hashes, { now = Date.now, request = globalThis.fetch } = {}) => {
