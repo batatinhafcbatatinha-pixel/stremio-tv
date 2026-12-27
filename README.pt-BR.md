@@ -86,6 +86,16 @@ Os temas do fork web: os seis do Stremio, Cinema, AMOLED, Shinobi, Código e Vil
 - Extensões (as mesmas da web) e sincronização de listas, marcações de abertura, filtros, extensões e avatar entre os aparelhos da conta.
 - Biblioteca sem conta, salva na TV.
 
+## LG de 2018 e 2019 (webOS 4)
+
+Essas TVs rodam Chrome 53 e têm pouca memória, então a versão delas fica numa branch própria, a [`lg-webos4`](https://github.com/batatinhafcbatatinha-pixel/stremio-tv/tree/lg-webos4). Numa LG 43LK5750 de 2018, a única em que foi testada, a tela inicial abre em 9 s em vez de 27, e o player guarda menos do filme na memória para o webOS não fechar o app. Ela não tem X-Ray nem faixa de cenas: a TV não consegue fazer. TVs mais novas não precisam dela.
+
+```
+git checkout lg-webos4
+pnpm install
+node scripts/build-webos.js --webos4   # pacote .ipk em dist-webos4
+```
+
 ## Rodar e montar
 
 ```

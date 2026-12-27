@@ -86,6 +86,16 @@ The web fork's themes: Stremio's six, Cinema, AMOLED, Shinobi, Código and Vila 
 - Extensions (the same as on the web) and sync of lists, intro marks, filters, extensions and avatar across the account's devices.
 - A library without an account, saved on the TV.
 
+## 2018 and 2019 LGs (webOS 4)
+
+These run Chrome 53 and have little memory, so their version lives in a branch of its own, [`lg-webos4`](https://github.com/batatinhafcbatatinha-pixel/stremio-tv/tree/lg-webos4). On a 2018 LG 43LK5750, the only one it was tested on, the home is up in 9 s instead of 27, and the player keeps less of the film in memory so that webOS doesn't close the app. It has no X-Ray and no scene strip: the TV can't make them. Newer TVs don't need it.
+
+```
+git checkout lg-webos4
+pnpm install
+node scripts/build-webos.js --webos4   # .ipk in dist-webos4
+```
+
 ## Run and build
 
 ```
