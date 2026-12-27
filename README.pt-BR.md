@@ -55,7 +55,7 @@ Eles se revezam, porque a TV tem pouca memória: primeiro o filme, depois a faix
 
 ## Quando uma fonte falha
 
-Quando uma fonte falha, o app tenta a próxima da lista. Desligue em Configurações › Se a fonte falhar, tentar a próxima para só ver o aviso.
+Quando uma fonte falha, o app tenta a próxima da lista. Desligue em Configurações › Se a fonte falhar, tentar a próxima para só ver o aviso. Quando ninguém está mandando a fonte, o player avisa e oferece a próxima.
 
 ## Faixa de cenas
 
@@ -77,6 +77,8 @@ Os temas do fork web: os seis do Stremio, Cinema, AMOLED, Shinobi, Código e Vil
 - Pular abertura, recap e créditos, pelos tempos do TheIntroDB e do IntroDB, pelo áudio (na própria TV ou no serviço local) ou marcando à mão.
 - Em Configurações, escolha o idioma da legenda e, se quiser, um segundo idioma nesta TV. O app tenta sincronizar só o primeiro disponível nessa ordem. Se nenhum estiver disponível, a análise aguarda sua escolha no menu de legendas. Ao abrir outro idioma nesse menu, o app aproveita a amostra de áudio do filme quando possível. As legendas aparecem na hora, como estão, e as sincronizadas entram no lugar quando ficam prontas.
 - Fontes com etiquetas (qualidade, dublado, tamanho), ordenação por Melhor combinação (qualidade, seeders e se o arquivo acompanha a sua internet) e troca para a próxima quando uma falha (opcional).
+- Fontes que só dariam erro ficam de fora: imagem que a TV não decodifica sem um servidor que converta, 4K numa LG Full HD e, com o servidor da própria LG, torrents cujos seeders de agora não dão conta do filme. Dá também para ordenar por mais seeders.
+- A hora em que o filme termina, antes de começar e no player.
 - Opcional: baixar um trecho antes de começar e limitar a resolução, para o servidor do PC converter para TVs que não dão conta.
 - Recomendado para você, a partir do que você assiste, e Semelhantes e Mais do diretor abaixo de cada título.
 - Listas Favoritos, Assistir novamente e Abandonei, no menu de cada pôster. O que foi abandonado sai de Continuar assistindo e das recomendações.
@@ -88,13 +90,13 @@ Os temas do fork web: os seis do Stremio, Cinema, AMOLED, Shinobi, Código e Vil
 
 ## LG de 2018 e 2019 (webOS 4)
 
-Essas TVs rodam Chrome 53 e têm pouca memória, então a versão delas fica numa branch própria, a [`lg-webos4`](https://github.com/batatinhafcbatatinha-pixel/stremio-tv/tree/lg-webos4). Numa LG 43LK5750 de 2018, a única em que foi testada, a tela inicial abre em 9 s em vez de 27, e o player guarda menos do filme na memória para o webOS não fechar o app. Ela não tem X-Ray nem faixa de cenas: a TV não consegue fazer. TVs mais novas não precisam dela.
+Essas TVs rodam Chrome 53 e têm pouca memória, então usam um pacote próprio, mais leve:
 
 ```
-git checkout lg-webos4
-pnpm install
 node scripts/build-webos.js --webos4   # pacote .ipk em dist-webos4
 ```
+
+Numa LG 43LK5750 de 2018, a única em que foi testado, a tela inicial abre em 9 s em vez de 27, e o player guarda menos do filme na memória para o webOS não fechar o app. Ele não tem X-Ray nem faixa de cenas: a TV não consegue fazer. As LGs mais novas usam o pacote normal, com tudo.
 
 ## Rodar e montar
 

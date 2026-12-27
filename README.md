@@ -55,7 +55,7 @@ They take turns, because the TV has little memory: the film comes first, then th
 
 ## When a source fails
 
-When a source fails, the app tries the next one in the list. Turn off Settings › If a source fails, try the next one to only see the warning.
+When a source fails, the app tries the next one in the list. Turn off Settings › If a source fails, try the next one to only see the warning. When nobody is sending the source, the player says so and offers the next one.
 
 ## Scene strip
 
@@ -77,6 +77,8 @@ The web fork's themes: Stremio's six, Cinema, AMOLED, Shinobi, Código and Vila 
 - Skip intro, recap and credits, from TheIntroDB and IntroDB, by the audio (on the TV itself or in the local service) or marked by hand.
 - In Settings, choose a subtitle language and an optional second language for this TV. Only the first available language in that order is checked for timing. If neither is available, analysis waits for you to choose a language in the subtitle menu. Opening another language there reuses the speech sample when possible. The subtitles show at once as they are, and the ones in sync replace them when ready.
 - Sources with labels (quality, dubbed, size), Best match sorting (quality, seeders and whether the file keeps up with your connection) and a switch to the next source when one fails.
+- Sources that would only end in an error are left out: a picture the TV can't decode with no server to convert it, 4K on a Full HD LG and, with the LG's own server, torrents whose seeders right now can't keep up with the film. There is also a sort by most seeders.
+- The time the film ends, before it starts and in the player.
 - Optional: download a buffer before playing, and cap the resolution so the PC server converts for TVs that can't keep up.
 - Recommended for you, based on what you watch, and Similar and More from the director under each title.
 - Favorites, Watch again and Gave up lists, from each poster's menu. What you gave up on leaves Continue watching and the recommendations.
@@ -88,13 +90,13 @@ The web fork's themes: Stremio's six, Cinema, AMOLED, Shinobi, Código and Vila 
 
 ## 2018 and 2019 LGs (webOS 4)
 
-These run Chrome 53 and have little memory, so their version lives in a branch of its own, [`lg-webos4`](https://github.com/batatinhafcbatatinha-pixel/stremio-tv/tree/lg-webos4). On a 2018 LG 43LK5750, the only one it was tested on, the home is up in 9 s instead of 27, and the player keeps less of the film in memory so that webOS doesn't close the app. It has no X-Ray and no scene strip: the TV can't make them. Newer TVs don't need it.
+These run Chrome 53 and have little memory, so they get a lighter package of their own:
 
 ```
-git checkout lg-webos4
-pnpm install
 node scripts/build-webos.js --webos4   # .ipk in dist-webos4
 ```
+
+On a 2018 LG 43LK5750, the only one it was tested on, the home is up in 9 s instead of 27, and the player keeps less of the film in memory so that webOS doesn't close the app. It has no X-Ray and no scene strip: the TV can't make them. Newer LGs use the usual package, with everything.
 
 ## Run and build
 
