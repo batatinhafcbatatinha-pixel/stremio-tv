@@ -130,6 +130,22 @@ describe('navigation', () => {
         expect(navigation.current.getAttribute('data-nav-key')).toBe('profile');
     });
 
+    it('goes back in line with the focus when a block above it leaves', () => {
+        document.body.innerHTML = `<div id="screen"><div id="scroll" data-nav-scroll="y">
+            <section id="notice"></section><section id="row" data-nav-anchor data-nav="row" data-nav-autofocus>${item('a', '0 100 100 100')}</section></div></div>`;
+        const scroll = document.getElementById('scroll'), notice = document.getElementById('notice'), row = document.getElementById('row');
+        let top = 112;
+        Object.defineProperty(row, 'offsetTop', { get: () => top });
+        [notice, row].forEach((element) => Object.defineProperty(element, 'offsetParent', { value: scroll }));
+        const navigation = createNavigation();
+        navigation.focus(row.firstElementChild);
+        expect(scroll.style.transform).toContain('-112px');
+        notice.remove();
+        top = 0;
+        navigation.settle();
+        expect(scroll.style.transform).not.toContain('-112px');
+    });
+
     it('counts arrow presses, so a screen can tell whether the user moved', () => {
         document.body.innerHTML = `<div data-nav="row" data-box="0 0 1000 100">${item('a', '0 0 100 100')}${item('b', '120 0 100 100')}</div>`;
         const navigation = createNavigation();

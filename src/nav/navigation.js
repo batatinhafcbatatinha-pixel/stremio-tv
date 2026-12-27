@@ -396,6 +396,10 @@ const createNavigation = () => {
             return () => listeners.delete(listener);
         },
         focus,
+        // Something above the focus came or went: back in line with it.
+        settle() {
+            if (current && current.isConnected) scrollTo(current);
+        },
         focusArea(id) {
             const area = document.querySelector(`[data-nav="${id}"]`);
             if (area) focusArea(area);

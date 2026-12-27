@@ -37,18 +37,37 @@ describe('lazyWasm', () => {
         expect(result.instance).toEqual({ exports: {} });
     });
 
-    it('frees the compiled module where the collector is exposed (webOS 4)', async () => {
+    it('keeps no compiled module on webOS 4, so it is freed', async () => {
+        const s = scope('Chrome/53.0.2785.34');
+        installLazyWasm(s);
+        await expect(s.WebAssembly.instantiate(new ArrayBuffer(8), {})).resolves.toEqual({ module: null, instance: { exports: {} } });
+    });
+
+    it('gives the core its parts on webOS 4, those of the first screens after a while', async () => {
         jest.useFakeTimers();
         const s = scope('Chrome/53.0.2785.34');
-        s.gc = jest.fn();
+        const read = [];
+        s.setTimeout = setTimeout;
+        s.XMLHttpRequest = function () {
+            this.open = (method, url, async) => { this.url = url; this.async = async; read.push(url); };
+            this.send = () => {
+                this.response = this.async ? { parts: 3, soon: 2 } : new ArrayBuffer(4);
+                if (this.async) this.onload();
+            };
+        };
+        s.WebAssembly.Instance = jest.fn();
+        const ensure = jest.fn();
+        s.WebAssembly.instantiate = jest.fn(() => Promise.resolve({ exports: { ensure, memory: 'm', table: 't' } }));
         installLazyWasm(s);
-        const started = s.WebAssembly.instantiate(new ArrayBuffer(8), {});
-        // Before the instance exists V8 5.3 would collect the code it needs.
-        expect(s.gc).not.toHaveBeenCalled();
-        jest.runAllTimers();
+        const imports = {};
+        await s.WebAssembly.instantiate(new ArrayBuffer(8), imports);
+        expect(ensure).not.toHaveBeenCalled();
+        jest.advanceTimersByTime(10000);
+        expect(ensure.mock.calls).toEqual([[0, 0], [0, 1]]);
+        imports.parts.load(2);
+        expect(read).toEqual(['../binaries/core-parts.json', '../binaries/core-2.wasm']);
+        expect(s.WebAssembly.Instance.mock.calls[0][1]).toEqual({ core: { memory: 'm', table: 't' } });
         jest.useRealTimers();
-        expect(s.gc).toHaveBeenCalledTimes(2);
-        expect(await started).toEqual({ module: null, instance: { exports: {} } });
     });
 
     it('passes a compiled module through', async () => {

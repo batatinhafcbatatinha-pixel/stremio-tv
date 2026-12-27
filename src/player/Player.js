@@ -25,6 +25,7 @@ import { createProgressSaver } from './saveProgress';
 import EndTime from '../components/EndTime';
 import useSeekFrames from './useSeekFrames';
 import useSpriteFrames from './useSpriteFrames';
+import usePlayerBuffer from './usePlayerBuffer';
 import useExtensionsBridge, { useExtensionButtons } from './useExtensionsBridge';
 import { extensionHost } from '../common/extensions/host';
 import { backgroundTimes, BACKGROUND_STEP, landingTime, warmTorrent, prepareSeek, PREPARE_DELAY_MS } from './seekFrames';
@@ -593,9 +594,11 @@ const Player = ({ params }) => {
     const frameServer = isTorrent && isTvServer(serverUrl) ? pcServerUrl() : serverUrl;
     const tvStrip = isTorrent && readyStream && tvDoes('frames', serverUrl) ? ownUrl(streamMediaUrl(readyStream, serverUrl)) : null;
     localTorrent.current = isTorrent && readyStream && isTvServer(serverUrl) ? { stream: readyStream, serverUrl } : null;
+    usePlayerBuffer(video.containerRef, isTorrent && isTvServer(serverUrl) ? readyStream : null, serverUrl);
     const warmed = useRef(null);
     useEffect(() => {
-        if (!isTorrent || tvStrip || frameServer === serverUrl || !readyStream || warmed.current === readyStream.infoHash) return;
+        // NO_SCENES: a package without the strip has nothing to ask the PC.
+        if (process.env.NO_SCENES || !isTorrent || tvStrip || frameServer === serverUrl || !readyStream || warmed.current === readyStream.infoHash) return;
         warmed.current = readyStream.infoHash;
         warmTorrent(readyStream, frameServer);
     }, [isTorrent, tvStrip, frameServer, serverUrl, readyStream]);

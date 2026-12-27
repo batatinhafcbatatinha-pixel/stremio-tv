@@ -1,7 +1,7 @@
 // Home: the focused title on top (hero) and the rows below, one in view at a
 // time. Rows load a few ahead of the focus; posters get their images only
 // near it.
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import useModelState from '../core/useModelState';
 import { core } from '../core/core';
 import Row from '../components/Row';
@@ -12,6 +12,7 @@ import FocusedHero from '../components/FocusedHero';
 import ItemMenu from '../components/ItemMenu';
 import Button from '../components/Button';
 import { go } from '../router';
+import navigation from '../nav/navigation';
 import { createStore } from '../common/store';
 import { poster } from '../common/images';
 import { onDisabledAddons } from '../common/disabledAddons';
@@ -102,6 +103,8 @@ const mapOnce = (list, map) => {
 
 const sameCatalogItem = (mapped, item) => mapped.id === item.id && mapped.name === item.name && mapped.poster === poster(item.poster);
 
+const SERVER_STARTS_MS = 12000;
+
 const Home = ({ active }) => {
     const stableCatalogs = useMemo(() => createStableLists(fromCatalog, sameCatalogItem), []);
     // "Continue watching" is filtered again on every board state: same items, same array.
@@ -114,7 +117,18 @@ const Home = ({ active }) => {
     const lists = useCustomLists();
     // No streaming server (a Samsung, or the PC off): say where to set it.
     const server = useModelState({ model: 'streaming_server' });
-    const serverMissing = server && server.settings && server.settings.type === 'Err';
+    // The TV's own starts with the app, a few seconds after the home is up.
+    const serverFailed = !!(server && server.settings && server.settings.type === 'Err');
+    const [serverMissing, setServerMissing] = useState(false);
+    useEffect(() => {
+        if (!serverFailed) {
+            setServerMissing(false);
+            return undefined;
+        }
+        const timer = setTimeout(() => setServerMissing(true), SERVER_STARTS_MS);
+        return () => clearTimeout(timer);
+    }, [serverFailed]);
+    useLayoutEffect(() => navigation.settle(), [serverMissing]);
     const recommended = useRecommendations();
 
     const catalogs = board?.catalogs ?? [];

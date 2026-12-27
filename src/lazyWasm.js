@@ -13,26 +13,64 @@ const chromeVersion = (userAgent) => {
     return match ? Number(match[1]) : null;
 };
 
+// The core in parts (scripts/part-wasm.js): load(k) is called by the core when
+// it needs a function of part k, and waits for it. Those the first screens use
+// come one at a time once the home is up, so that a click finds them there.
+const SOON_MS = 4000;
+const NEXT_MS = 300;
+
+const loadParts = (scope, imports) => {
+    const parts = { instance: null };
+    const read = (file, type, done) => {
+        const request = new scope.XMLHttpRequest();
+        request.open('GET', `../binaries/${file}`, done !== undefined);
+        request.responseType = type;
+        if (done) request.onload = () => done(request.response);
+        request.send();
+        return request.response;
+    };
+    imports.parts = {
+        load: (k) => {
+            const { memory, table } = parts.instance.exports;
+            new scope.WebAssembly.Instance(new scope.WebAssembly.Module(read(`core-${k}.wasm`, 'arraybuffer')), { core: { memory, table } });
+        },
+    };
+    parts.start = (instance) => {
+        parts.instance = instance;
+        if (!instance.exports.ensure) return;
+        read('core-parts.json', 'json', ({ soon }) => {
+            const next = (k) => {
+                if (k === soon) return;
+                instance.exports.ensure(0, k);
+                scope.setTimeout(() => next(k + 1), NEXT_MS);
+            };
+            scope.setTimeout(() => next(0), SOON_MS);
+        });
+    };
+    return parts;
+};
+
 const installLazyWasm = (scope) => {
     const wasm = scope.WebAssembly;
     const chrome = chromeVersion(scope.navigator && scope.navigator.userAgent);
     if (chrome === null || chrome >= 69 || !wasm || typeof wasm.Module !== 'function') return false;
     const instantiate = wasm.instantiate.bind(wasm);
-    // The webOS 4 package exposes V8's collector: the TV closes the app when
-    // memory runs out, and the compiled module, which nothing uses again, goes
-    // as soon as the core runs.
-    const free = typeof scope.gc === 'function' ? scope.gc : null;
+    // On webOS 4 the compiled module holds 60 MB and the TV closes the app when
+    // memory runs out: nothing keeps it, so V8 frees it once the core runs.
+    const small = chrome < 68;
     const isBytes = (source) => source instanceof ArrayBuffer || ArrayBuffer.isView(source);
     const fromBytes = (bytes, imports) => new Promise((resolve) => {
         let module = new wasm.Module(bytes);
-        if (!free) {
+        if (!small) {
             resolve(instantiate(module, imports).then((instance) => ({ module, instance })));
             return;
         }
-        const started = instantiate(module, imports).then((instance) => ({ module: null, instance }));
+        const parts = loadParts(scope, imports);
+        const started = instantiate(module, imports).then((instance) => {
+            parts.start(instance);
+            return { module: null, instance };
+        });
         module = null;
-        setTimeout(free, 0);
-        setTimeout(free, 5000);
         resolve(started);
     });
     wasm.instantiate = (source, imports) => (isBytes(source) ? fromBytes(source, imports) : instantiate(source, imports));
