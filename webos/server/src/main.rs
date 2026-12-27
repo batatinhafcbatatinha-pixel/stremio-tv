@@ -11,6 +11,8 @@
 //! Usage: `stremio-tv-server [cache dir]`; `TV_SERVER_LISTEN` (default
 //! `127.0.0.1:11470`) and `TV_SERVER_IDLE_SECS` (default 180) override the rest.
 
+mod seeders;
+
 use axum::{
     body::{Body, Bytes},
     extract::{Path, RawQuery, State},
@@ -527,6 +529,13 @@ async fn stats(State(app): State<Shared>, Path((hash, file)): Path<(String, i64)
     Json(stats_of(&app, &hash, file))
 }
 
+/// `["hash", ...]` -> `{ "hash": seeders now }`.
+async fn count_seeders(body: Bytes) -> Json<Value> {
+    let mut hashes: Vec<String> = serde_json::from_slice(&body).unwrap_or_default();
+    hashes.truncate(300);
+    Json(json!(seeders::count(&hashes, &TRACKERS).await))
+}
+
 async fn torrent_stats(State(app): State<Shared>, Path(hash): Path<String>) -> Json<Value> {
     Json(stats_of(&app, &hash.to_ascii_lowercase(), None))
 }
@@ -764,6 +773,7 @@ async fn main() -> anyhow::Result<()> {
         .route("/device-info", get(|| async { Json(json!({ "availableHardwareAccelerations": [] })) }))
         .route("/casting", get(|| async { Json(json!([])) }))
         .route("/heartbeat", get(ok))
+        .route("/seeders", post(count_seeders))
         .route("/introdb/{imdb}/{season}/{episode}", get(introdb))
         .route("/{hash}/create", post(create))
         .route("/{hash}/stats.json", get(torrent_stats))
