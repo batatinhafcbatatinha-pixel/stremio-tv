@@ -36,6 +36,12 @@ try {
         // memory cannot grow safely: 20 MB (320 pages) are set aside at once.
         const core = path.join(APP, 'binaries', 'stremio_core_web_bg.wasm');
         execSync(`node "${path.join(__dirname, 'split-wasm.js')}" "${core}" "${core}" 330 320`, { stdio: 'inherit' });
+        // Compiled at the start: only what the home calls (24 s and 60 MB the whole).
+        try {
+            execSync(`node "${path.join(__dirname, 'part-wasm.js')}" "${core}" "${path.join(ROOT, 'webos', 'core-profile.json')}"`, { stdio: 'inherit' });
+        } catch (error) {
+            console.log(`The core goes whole, slower to start: ${error.message}`);
+        }
         // The seek strip, X-Ray, subtitle timing and intros made by the TV need
         // WebCodecs (Chrome 94), which it does not have: 49 MB it never opens.
         ['binaries/sface.pack', 'binaries/yunet.onnx', 'binaries/ort-wasm-simd-threaded.wasm', 'binaries/ort-wasm-simd-threaded.bin', 'binaries/silero-v6.f16', 'scripts/faces.js', 'scripts/frames.js', 'scripts/voice.js', 'scripts/intro.js', 'scripts/libheif.js']

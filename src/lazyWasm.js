@@ -13,6 +13,43 @@ const chromeVersion = (userAgent) => {
     return match ? Number(match[1]) : null;
 };
 
+// The core in parts (scripts/part-wasm.js): load(k) is called by the core when
+// it needs a function of part k, and waits for it. Those the first screens use
+// come one at a time once the home is up, so that a click finds them there.
+const SOON_MS = 4000;
+const NEXT_MS = 300;
+
+const loadParts = (scope, imports) => {
+    const parts = { instance: null };
+    const read = (file, type, done) => {
+        const request = new scope.XMLHttpRequest();
+        request.open('GET', `../binaries/${file}`, done !== undefined);
+        request.responseType = type;
+        if (done) request.onload = () => done(request.response);
+        request.send();
+        return request.response;
+    };
+    imports.parts = {
+        load: (k) => {
+            const { memory, table } = parts.instance.exports;
+            new scope.WebAssembly.Instance(new scope.WebAssembly.Module(read(`core-${k}.wasm`, 'arraybuffer')), { core: { memory, table } });
+        },
+    };
+    parts.start = (instance) => {
+        parts.instance = instance;
+        if (!instance.exports.ensure) return;
+        read('core-parts.json', 'json', ({ soon }) => {
+            const next = (k) => {
+                if (k === soon) return;
+                instance.exports.ensure(0, k);
+                scope.setTimeout(() => next(k + 1), NEXT_MS);
+            };
+            scope.setTimeout(() => next(0), SOON_MS);
+        });
+    };
+    return parts;
+};
+
 const installLazyWasm = (scope) => {
     const wasm = scope.WebAssembly;
     const chrome = chromeVersion(scope.navigator && scope.navigator.userAgent);
@@ -28,7 +65,11 @@ const installLazyWasm = (scope) => {
             resolve(instantiate(module, imports).then((instance) => ({ module, instance })));
             return;
         }
-        const started = instantiate(module, imports).then((instance) => ({ module: null, instance }));
+        const parts = loadParts(scope, imports);
+        const started = instantiate(module, imports).then((instance) => {
+            parts.start(instance);
+            return { module: null, instance };
+        });
         module = null;
         resolve(started);
     });
