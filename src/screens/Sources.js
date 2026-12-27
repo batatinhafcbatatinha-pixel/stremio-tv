@@ -1,7 +1,7 @@
 // The sources of a movie or an episode: chips per addon, a sort, one row of
 // sources with what each one is (4K, HDR, codec, size...). Enter plays; the
 // ones after it in the list wait as fallbacks if it fails.
-import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Chips from '../components/Chips';
 import Card from '../components/Card';
 import Button from '../components/Button';
@@ -13,13 +13,16 @@ import { t } from '../common/i18n';
 import { remainingOf } from '../common/endTime';
 import { detectCapabilities, sourcesFor, analyzeAll, sortAnalyzed, chipsFor, runtimeMs, profileOfModel } from '../common/sourceIntelligence';
 import useModelState from '../core/useModelState';
+import { isTvServer } from '../common/serverAddress';
+import { playableOnly } from '../common/sourceIntelligence/playable';
+import { countSeeders, withLiveSeeders } from '../common/sourceIntelligence/liveSeeders';
 import { saveSourceQueue } from '../common/sourceIntelligence/sourceQueue';
 import navigation from '../nav/navigation';
 import styles from './Sources.less';
 
 const ALL = 'all';
 const SORT_KEY = 'tv.sourcesSort';
-const SORTS = ['recommended', 'best', 'addon', 'quality', 'compatibility', 'size', 'audio'];
+const SORTS = ['recommended', 'best', 'addon', 'quality', 'seeders', 'size', 'audio'];
 // A popular movie has hundreds of sources (791 for one on Torrentio): only
 // the cards up to a little past the focused one are in the page, so the
 // screen opens and moves at once on the TV.
@@ -63,17 +66,35 @@ const Sources = ({ meta, videoId, groups, libraryItem }) => {
     const movesAtOpen = useMemo(() => navigation.moves(), [videoId]);
     const [count, setCount] = useState(INITIAL);
     const rowRef = useRef(null);
-    const streams = useMemo(() => {
+    const [liveSeeders, setLiveSeeders] = useState({});
+    const serverUrl = streamingServer && streamingServer.selected ? streamingServer.selected.transportUrl : null;
+    useEffect(() => {
+        const hashes = ready.flatMap((group) => group.content.content.map((stream) => stream.infoHash).filter(Boolean));
+        // Not after the last addon: one took 14 s, with the dead sources listed.
+        if (hashes.length === 0 || !isTvServer(serverUrl)) return undefined;
+        let cancelled = false;
+        countSeeders(serverUrl, hashes).then((counted) => !cancelled && setLiveSeeders(counted));
+        return () => {
+            cancelled = true;
+        };
+    }, [ready, serverUrl]);
+    const listed = useMemo(() => {
         const entries = ready
-            .filter((group) => addon === ALL || group.addon.transportUrl === addon)
-            .flatMap((group) => group.content.content.map((stream) => ({ stream, addonName: group.addon.manifest.name })));
+            .flatMap((group) => group.content.content.map((stream) => ({ stream, addonName: group.addon.manifest.name, addonUrl: group.addon.transportUrl })));
         // The runtime gives each file's bitrate (best combination).
-        const analyzed = analyzeAll(entries.map((entry) => entry.stream), detectCapabilities(), preferredLanguages(), { runtimeMs: runtimeMs(meta && meta.runtime), server });
-        return sortAnalyzed(analyzed, sort).map((item) => ({
-            ...entries[item.index],
+        const runtime = runtimeMs(meta && meta.runtime);
+        const analyzed = analyzeAll(entries.map((entry) => entry.stream), detectCapabilities(), preferredLanguages(), { runtimeMs: runtime, server });
+        return playableOnly(withLiveSeeders(analyzed, liveSeeders), { server, counted: liveSeeders, runtimeMs: runtime })
+            .map((item) => ({ ...entries[item.index], item }));
+    }, [ready, meta, server.kind, server.transcodes, liveSeeders]);
+    const streams = useMemo(() => {
+        const entries = listed.filter((entry) => addon === ALL || entry.addonUrl === addon);
+        const byIndex = new Map(entries.map((entry) => [entry.item.index, entry]));
+        return sortAnalyzed(entries.map((entry) => entry.item), sort).map((item) => ({
+            ...byIndex.get(item.index),
             tags: chipsFor(item).map((chip) => (chip.translate ? { ...chip, label: t(chip.label) } : chip)),
         }));
-    }, [ready, addon, sort, meta, server.kind, server.transcodes]);
+    }, [listed, addon, sort]);
     const streamsRef = useRef(streams);
     streamsRef.current = streams;
 
@@ -101,10 +122,14 @@ const Sources = ({ meta, videoId, groups, libraryItem }) => {
         :
         null;
     const heroItem = { ...meta, description: video?.overview || meta.description };
-    const chips = [{ value: ALL, label: t('ALL') }].concat(ready.map((group) => ({ value: group.addon.transportUrl, label: `${group.addon.manifest.name}  ${group.content.content.length}` })));
+    const chips = [{ value: ALL, label: t('ALL') }].concat(ready
+        .map((group) => ({ value: group.addon.transportUrl, name: group.addon.manifest.name, count: listed.filter((entry) => entry.addonUrl === group.addon.transportUrl).length }))
+        .filter((group) => group.count > 0 || group.value === addon)
+        .map((group) => ({ value: group.value, label: `${group.name}  ${group.count}` })));
     const lastUsed = streams.findIndex((entry) => entry.stream.lastUsed === true);
     const shown = Math.max(count, lastUsed + AHEAD);
     const hasStreams = streams.length > 0;
+    const sortable = listed.length > 1;
     useLayoutEffect(() => {
         const element = rowRef.current;
         if (!element) return undefined;
@@ -125,7 +150,9 @@ const Sources = ({ meta, videoId, groups, libraryItem }) => {
             </div>
             <div className={styles.tools}>
                 {ready.length > 1 ? <div className={styles.chips}><Chips id={'addons'} options={chips} selected={addon} onSelect={setAddon} delay={300} /></div> : <div className={styles.chips} />}
-                {streams.length > 1 ?
+                {/* Of all the addons: on the chip of one with a single source the
+                    button went away, and → could not get to it. */}
+                {sortable ?
                     <div className={styles.sort} data-nav={'sources-sort'}>
                         <FilterButton navKey={'sort'} className={styles.sortButton} label={t('SOURCES_SORT')} value={sortLabel(sort)} onClick={() => setPicking(true)} />
                     </div>

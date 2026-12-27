@@ -1,0 +1,121 @@
+//! How many seeders torrents have right now, asked of the trackers (BEP 15,
+//! "scrape"): the number an addon lists can be weeks old. One small UDP packet
+//! per tracker for up to 74 torrents, and nothing is downloaded or announced.
+use std::{collections::HashMap, time::Duration};
+use tokio::net::UdpSocket;
+
+const PER_PACKET: usize = 74;
+const TIMEOUT: Duration = Duration::from_millis(1800);
+
+fn parse_hash(hash: &str) -> Option<[u8; 20]> {
+    if hash.len() != 40 || !hash.is_ascii() {
+        return None;
+    }
+    let mut bytes = [0; 20];
+    for (i, byte) in bytes.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&hash[i * 2..i * 2 + 2], 16).ok()?;
+    }
+    Some(bytes)
+}
+
+fn connect_request(id: u32) -> Vec<u8> {
+    let mut packet = 0x0417_2710_1980u64.to_be_bytes().to_vec();
+    packet.extend(0u32.to_be_bytes());
+    packet.extend(id.to_be_bytes());
+    packet
+}
+
+fn scrape_request(connection: [u8; 8], id: u32, hashes: &[[u8; 20]]) -> Vec<u8> {
+    let mut packet = connection.to_vec();
+    packet.extend(2u32.to_be_bytes());
+    packet.extend(id.to_be_bytes());
+    hashes.iter().for_each(|hash| packet.extend(hash));
+    packet
+}
+
+/// The answer to `action` with our `id`: what follows its header.
+fn answer(packet: &[u8], action: u32, id: u32) -> Option<&[u8]> {
+    let number = |at: usize| Some(u32::from_be_bytes(packet.get(at..at + 4)?.try_into().ok()?));
+    (number(0)? == action && number(4)? == id).then(|| &packet[8..])
+}
+
+/// Seeders, downloads and leechers of each torrent, in the order asked.
+fn seeders_in(body: &[u8]) -> Vec<u32> {
+    body.chunks_exact(12).map(|entry| u32::from_be_bytes([entry[0], entry[1], entry[2], entry[3]])).collect()
+}
+
+async fn ask(tracker: &str, hashes: &[[u8; 20]]) -> Option<Vec<u32>> {
+    let host = tracker.strip_prefix("udp://")?.split('/').next()?;
+    let address = tokio::net::lookup_host(host).await.ok()?.find(|address| address.is_ipv4())?;
+    let socket = UdpSocket::bind("0.0.0.0:0").await.ok()?;
+    socket.connect(address).await.ok()?;
+    let id = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).ok()?.subsec_nanos();
+    let mut buffer = [0u8; 2048];
+    socket.send(&connect_request(id)).await.ok()?;
+    let read = socket.recv(&mut buffer).await.ok()?;
+    let connection: [u8; 8] = answer(&buffer[..read], 0, id)?.get(..8)?.try_into().ok()?;
+    socket.send(&scrape_request(connection, id, hashes)).await.ok()?;
+    let read = socket.recv(&mut buffer).await.ok()?;
+    Some(seeders_in(answer(&buffer[..read], 2, id)?))
+}
+
+/// The most seeders any tracker counts for each torrent. One no tracker
+/// answered about is left out: nothing is known of it.
+pub async fn count(hashes: &[String], trackers: &[&str]) -> HashMap<String, u32> {
+    let known: Vec<(String, [u8; 20])> = hashes.iter().filter_map(|hash| Some((hash.to_ascii_lowercase(), parse_hash(hash)?))).collect();
+    let packets: Vec<Vec<[u8; 20]>> = known.chunks(PER_PACKET).map(|part| part.iter().map(|(_, bytes)| *bytes).collect()).collect();
+    let asked = packets.iter().enumerate().flat_map(|(part, hashes)| {
+        trackers.iter().map(move |tracker| async move { (part, tokio::time::timeout(TIMEOUT, ask(tracker, hashes)).await.ok().flatten()) })
+    });
+    let mut most = HashMap::new();
+    for (part, seeders) in futures::future::join_all(asked).await {
+        for (i, seeders) in seeders.unwrap_or_default().into_iter().enumerate() {
+            let Some((hash, _)) = known.get(part * PER_PACKET + i) else { break };
+            let entry = most.entry(hash.clone()).or_insert(0);
+            *entry = seeders.max(*entry);
+        }
+    }
+    most
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn hashes() {
+        assert_eq!(parse_hash("0102030405060708090a0b0c0d0e0f1011121314").unwrap()[19], 0x14);
+        assert_eq!(parse_hash("zz02030405060708090a0b0c0d0e0f1011121314"), None);
+        assert_eq!(parse_hash("0102"), None);
+    }
+
+    #[tokio::test]
+    async fn the_best_tracker_counts() {
+        // Two trackers: 3 and 9 seeders for the second torrent, 0 for the first.
+        let mut trackers = Vec::new();
+        for seeders in [3u32, 9] {
+            let socket = UdpSocket::bind("127.0.0.1:0").await.unwrap();
+            trackers.push(format!("udp://{}/announce", socket.local_addr().unwrap()));
+            tokio::spawn(async move {
+                let mut buffer = [0u8; 2048];
+                let (_, from) = socket.recv_from(&mut buffer).await.unwrap();
+                let mut reply = vec![0, 0, 0, 0];
+                reply.extend(&buffer[12..16]);
+                reply.extend([7; 8]);
+                socket.send_to(&reply, from).await.unwrap();
+                let (read, from) = socket.recv_from(&mut buffer).await.unwrap();
+                assert_eq!((read, &buffer[..8]), (16 + 40, &[7u8; 8][..]));
+                let mut reply = vec![0, 0, 0, 2];
+                reply.extend(&buffer[12..16]);
+                for count in [0, 0, 0, seeders, 0, 0] {
+                    reply.extend(count.to_be_bytes());
+                }
+                socket.send_to(&reply, from).await.unwrap();
+            });
+        }
+        let trackers: Vec<&str> = trackers.iter().map(String::as_str).collect();
+        let (first, second) = ("A".repeat(40), "b".repeat(40));
+        let counted = count(&[first.clone(), second.clone()], &trackers).await;
+        assert_eq!(counted, HashMap::from([(first.to_lowercase(), 0), (second, 9)]));
+    }
+}
