@@ -17,11 +17,11 @@ import { readColorKeys } from '../common/colorKeys';
 import { PLAYBACK_SPEEDS, AB_OFF, markAB, abLoopTarget, abLabel, frameStepTarget } from './playbackControls';
 import TechPanel from './TechPanel';
 import useSkipSegments from './useSkipSegments';
-import { takeNextSource, readAutoFallback } from '../common/sourceIntelligence/sourceQueue';
-import { createProgressSaver } from './saveProgress';
+import { takeNextSource, loadSourceQueue, readAutoFallback } from '../common/sourceIntelligence/sourceQueue';
 import { titlePrefs, saveTitlePref, bestTrack } from '../common/trackPrefs';
 import { cachedSubtitle, saveSubtitle, subtitleCacheKey } from '../common/subtitleCache';
 import { resumePoint } from '../common/endTime';
+import { createProgressSaver } from './saveProgress';
 import EndTime from '../components/EndTime';
 import useSeekFrames from './useSeekFrames';
 import useSpriteFrames from './useSpriteFrames';
@@ -975,7 +975,11 @@ const Player = ({ params }) => {
         addExtraSubtitlesTracks: video.addExtraSubtitlesTracks,
     });
     const extensionButtons = useExtensionButtons();
-    const error = video.error ?? (stream === false ? { message: 'stream' } : null);
+    // Nothing came from the torrent (deadSource.js): what the player says of it
+    // ("not supported") is not why, and with another source it need not wait.
+    const [dead, setDead] = useState(null);
+    const onDead = useCallback(() => setDead({ message: t('SOURCE_NO_DATA'), next: readAutoFallback() && loadSourceQueue(params.videoId).length > 0 }), [params.videoId]);
+    const error = dead !== null && state.duration === null && (video.error || dead.next) ? dead : video.error ?? (stream === false ? { message: 'stream' } : null);
 
     // A source that fails hands over to the next one of the list it was
     // picked from (the core resumes at the same point: same video id),
@@ -989,6 +993,11 @@ const Player = ({ params }) => {
         const timer = setTimeout(() => window.location.replace(next.href), 2500);
         return () => clearTimeout(timer);
     }, [error !== null]);
+    const canTryNext = error !== null && fallback === null && loadSourceQueue(params.videoId).length > 0;
+    const tryNext = useCallback(() => {
+        const next = takeNextSource(params.videoId);
+        if (next !== null) window.location.replace(next.href);
+    }, [params.videoId]);
 
     return (
         <div className={classNames(styles.player, { [styles.theater]: theaterActive, [styles.raised]: visible && !theaterActive })}>
@@ -1012,8 +1021,8 @@ const Player = ({ params }) => {
                     null
             }
             {state.buffering || state.stream === null ? <div className={styles.buffering} /> : null}
-            {(state.buffering || state.stream === null) && !video.error && !preparation ?
-                <BufferingStatus stream={player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null} serverUrl={server && server.selected ? server.selected.transportUrl : null} />
+            {(state.buffering || state.stream === null) && !error && !preparation ?
+                <BufferingStatus stream={player && player.stream && player.stream.type === 'Ready' ? player.stream.content : null} serverUrl={server && server.selected ? server.selected.transportUrl : null} starting={state.duration === null} onDead={onDead} />
                 :
                 null}
             <PreparationNotice status={preparation} t={t} />
@@ -1023,7 +1032,8 @@ const Player = ({ params }) => {
                         <div className={styles.error_title}>{t('PLAYER_ERROR')}</div>
                         <div className={styles.error_message}>{fallback ? t('SOURCE_FALLBACK').replace('{name}', fallback.name || '') : error.message ?? ''}</div>
                         <div data-nav={'player-error'} data-nav-autofocus={''}>
-                            <Button label={t('BACK')} isDefault={true} onClick={() => window.history.back()} />
+                            {canTryNext ? <Button label={t('SOURCE_TRY_NEXT')} isDefault={true} onClick={tryNext} /> : null}
+                            <Button label={t('BACK')} isDefault={!canTryNext} onClick={() => window.history.back()} />
                         </div>
                     </div>
                     :
