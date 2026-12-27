@@ -18,6 +18,7 @@ import { PLAYBACK_SPEEDS, AB_OFF, markAB, abLoopTarget, abLabel, frameStepTarget
 import TechPanel from './TechPanel';
 import useSkipSegments from './useSkipSegments';
 import { takeNextSource, readAutoFallback } from '../common/sourceIntelligence/sourceQueue';
+import { createProgressSaver } from './saveProgress';
 import { titlePrefs, saveTitlePref, bestTrack } from '../common/trackPrefs';
 import { cachedSubtitle, saveSubtitle, subtitleCacheKey } from '../common/subtitleCache';
 import { resumePoint } from '../common/endTime';
@@ -349,10 +350,12 @@ const Player = ({ params }) => {
 
     // Progress to the core (library, continue watching).
     const lastSync = useRef(0);
+    const progressSaver = useMemo(() => createProgressSaver(), [params.stream, params.videoId]);
     useEffect(() => {
         if (typeof state.time !== 'number' || Date.now() - lastSync.current < SYNC_EVERY) return;
         lastSync.current = Date.now();
         core.dispatch({ action: 'Player', args: { action: 'TimeChanged', args: { time: Math.round(state.time), duration: Math.round(state.duration ?? 0), device: platformName() } } }, 'player');
+        if (progressSaver(state.paused)) core.dispatch({ action: 'Player', args: { action: 'PausedChanged', args: { paused: false } } }, 'player');
     }, [state.time]);
     useEffect(() => {
         if (typeof state.paused !== 'boolean') return;
