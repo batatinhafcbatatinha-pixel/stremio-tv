@@ -76,7 +76,8 @@ The web fork's themes: Stremio's six, Cinema, AMOLED, Shinobi, Código and Vila 
 - A player for the remote: number keys jump to 0-90%, CH+/CH- and the track keys change episode or channel, and the colored keys open subtitles (red), audio (green) and details (blue). You can give the colored keys other functions in Settings › Remote.
 - Skip intro, recap and credits, from TheIntroDB and IntroDB, by the audio (on the TV itself or in the local service) or marked by hand.
 - In Settings, choose a subtitle language and an optional second language for this TV. Only the first available language in that order is checked for timing. If neither is available, analysis waits for you to choose a language in the subtitle menu. Opening another language there reuses the speech sample when possible. The subtitles show at once as they are, and the ones in sync replace them when ready.
-- Sources with labels (quality, dubbed, size), Best match sorting (quality, seeders and whether the file keeps up with your connection) and a switch to the next source when one fails.
+- Sources with labels (quality, size, seeders), Best match sorting (quality, seeders and whether the file keeps up with your connection) and a switch to the next source when one fails.
+- Flags on each source for its audio languages, read from what the addon wrote. When it says nothing, the title's original language is used (Wikidata). Settings › Playback can put those dubbed in Portuguese first, or list only the ones with Portuguese audio or subtitles.
 - Sources that would only end in an error are left out: a picture the TV can't decode with no server to convert it, 4K on a Full HD LG and, with the LG's own server, torrents whose seeders right now can't keep up with the film. There is also a sort by most seeders.
 - The time the film ends, before it starts and in the player.
 - Optional: download a buffer before playing, and cap the resolution so the PC server converts for TVs that can't keep up.

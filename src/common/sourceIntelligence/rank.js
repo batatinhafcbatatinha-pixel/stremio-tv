@@ -174,7 +174,6 @@ const chipsFor = ({ facts, issues, unplayable }) => {
     if (facts.size !== null) chips.push({ label: formatSize(facts.size), kind: 'size' });
     if (facts.seeders !== null && facts.torrent) chips.push({ label: `👤 ${facts.seeders}`, kind: facts.seeders === 0 ? 'warning' : 'seeders' });
     if (facts.cached) chips.push({ label: '⚡', kind: 'cached' });
-    facts.languages.filter((language) => language === 'pt-BR' || language === 'dual').forEach((language) => chips.push({ label: language === 'dual' ? 'Dual' : 'PT-BR', kind: 'language' }));
     if (unplayable) {
         chips.push({ label: 'SOURCE_ISSUE_UNPLAYABLE', translate: true, kind: 'warning', issues });
     } else if (issues.length > 0) {

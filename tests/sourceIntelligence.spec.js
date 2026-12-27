@@ -66,7 +66,7 @@ describe('source intelligence', () => {
         expect(analyzed[1].issues).toEqual(['audio:dts']);
         expect(analyzed[2].issues).toEqual([]);
         const chips = chipsFor(analyzed[0]).map((chip) => chip.label);
-        expect(chips).toEqual(expect.arrayContaining(['4K', 'Dolby Vision', 'HEVC', 'WEB-DL', 'Atmos 5.1', '6.7 GB', '👤 52', 'PT-BR', 'SOURCE_ISSUE_TRANSCODE']));
+        expect(chips).toEqual(expect.arrayContaining(['4K', 'Dolby Vision', 'HEVC', 'WEB-DL', 'Atmos 5.1', '6.7 GB', '👤 52', 'SOURCE_ISSUE_TRANSCODE']));
     });
 
     it('ranks the best combination for the connection', () => {

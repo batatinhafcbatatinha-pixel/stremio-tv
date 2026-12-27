@@ -11,6 +11,7 @@ import { TV_CACHE_CHOICES, DEFAULT_TV_CACHE, readTvCache, saveTvCache } from '..
 import { LG_CACHE_MB, readLgCache, saveLgCache } from '../common/webosCache';
 import Picker from '../components/Picker';
 import SubtitlePreview from '../components/SubtitlePreview';
+import { readChoice, saveChoice, DUBBED_FIRST, PORTUGUESE_ONLY } from '../common/sourceIntelligence/audioLanguages';
 import { detectCapabilities } from '../common/sourceIntelligence';
 import Icon from '../components/Icon';
 import { go } from '../router';
@@ -132,6 +133,7 @@ const Settings = ({ active, ctx }) => {
     const [prepare, setPrepare] = useState(readPreparation);
     const [tvMedia, setTvMedia] = useState(() => ({ frames: readTvMedia('frames'), xray: readTvMedia('xray'), subtitles: readTvMedia('subtitles'), intro: readTvMedia('intro') }));
     const [autoFallback, setAutoFallback] = useState(readAutoFallback);
+    const [sourceChoices, setSourceChoices] = useState(() => [DUBBED_FIRST, PORTUGUESE_ONLY].map(readChoice));
     const [lgCache, setLgCache] = useState(readLgCache);
     const [cacheMiB, setCacheMiB] = useState(readTvCache);
     const [secondary, setSecondary] = useState(readSecondary);
@@ -302,6 +304,12 @@ const Settings = ({ active, ctx }) => {
                         ))}
                         <Row navKey={'videoWidth'} label={t('MAX_VIDEO_WIDTH')} value={labelOf(widths, width)} onClick={() => setPicker({ key: 'videoWidth', title: t('MAX_VIDEO_WIDTH'), options: widths, selected: width })} />
                         <Row navKey={'autoFallback'} label={t('SOURCE_AUTO_FALLBACK')} toggle={autoFallback} onClick={() => { saveAutoFallback(!autoFallback); setAutoFallback(readAutoFallback()); }} />
+                        {[DUBBED_FIRST, PORTUGUESE_ONLY].map((key, i) => (
+                            <Row key={key} navKey={key} label={t(key === DUBBED_FIRST ? 'DUBBED_FIRST' : 'PORTUGUESE_ONLY')} toggle={sourceChoices[i]} onClick={() => {
+                                saveChoice(key, !sourceChoices[i]);
+                                setSourceChoices([DUBBED_FIRST, PORTUGUESE_ONLY].map(readChoice));
+                            }} />
+                        ))}
                         <Row navKey={'binge'} label={t('AUTOPLAY_NEXT')} toggle={settings.bingeWatching} onClick={() => update({ bingeWatching: !settings.bingeWatching })} />
                         <Row navKey={'seek-step'} label={t('SEEK_STEP')} value={labelOf(SEEK_STEPS, settings.seekTimeDuration)} onClick={choose('seekTimeDuration', t('SEEK_STEP'), SEEK_STEPS)} />
                         <Row navKey={'audio'} label={t('AUDIO_LANGUAGE')} value={labelOf(MEDIA_LANGUAGES, settings.audioLanguage)} onClick={choose('audioLanguage', t('AUDIO_LANGUAGE'), MEDIA_LANGUAGES)} />
