@@ -4,10 +4,12 @@
 import React, { useEffect, useState } from 'react';
 import Hero from './Hero';
 import { useStore } from '../common/store';
+import useRested from '../common/useRested';
 import { loadMetaPreview } from '../common/metaPreview';
 
 const FocusedHero = ({ store }) => {
-    const item = useStore(store);
+    // Its logo is a picture too.
+    const item = useRested(useStore(store));
     // { id, meta }: kept with the title it belongs to, so the render right
     // after focus moves does not lend the last title's artwork to the new one.
     const [loaded, setLoaded] = useState(null);

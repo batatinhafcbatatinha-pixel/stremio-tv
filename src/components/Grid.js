@@ -3,6 +3,9 @@
 import React, { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Poster from './Poster';
 import { itemKeys } from '../common/itemKeys';
+import { gridWindow, measureGrid, slotOf } from '../common/gridWindow';
+import { SMALL_TV } from '../common/smallTv';
+import useRested from '../common/useRested';
 import styles from './Grid.less';
 
 const INITIAL = 28;
@@ -13,21 +16,11 @@ const ROWS_BEHIND = 1;
 const ROWS_AHEAD = 2;
 const GUESSED_COLUMNS = 8;
 
-// Posters per row, from where they wrap.
-const columnsOf = (grid) => {
-    const children = grid.children;
-    if (children.length < 2) return GUESSED_COLUMNS;
-    const top = children[0].offsetTop;
-    let count = 1;
-    while (count < children.length && children[count].offsetTop === top) count++;
-    return count;
-};
-
 const Grid = ({ id, items, onOpen, onFocusItem, onEnd, autofocus = true }) => {
     const ref = useRef(null);
     const [count, setCount] = useState(INITIAL);
     const [focus, setFocus] = useState(0);
-    const [columns, setColumns] = useState(GUESSED_COLUMNS);
+    const [{ columns, rowHeight }, setSize] = useState({ columns: GUESSED_COLUMNS, rowHeight: 0 });
     const measured = useRef(false);
     const itemsRef = useRef(items);
     itemsRef.current = items;
@@ -43,10 +36,13 @@ const Grid = ({ id, items, onOpen, onFocusItem, onEnd, autofocus = true }) => {
             if (Number.isNaN(index)) return;
             setCount((current) => Math.max(current, index + AHEAD));
             setFocus(index);
-            // Measured once: it reads the layout.
+            // Measured once (again while there is a single row): it reads the layout.
             if (!measured.current) {
-                measured.current = true;
-                setColumns(columnsOf(element));
+                const size = measureGrid(Array.prototype.map.call(element.children, (child) => child.offsetTop));
+                if (size) {
+                    measured.current = size.rowHeight > 0;
+                    setSize(size);
+                }
             }
             if (onFocusRef.current) onFocusRef.current(itemsRef.current[index], index);
             if (onEndRef.current && index >= itemsRef.current.length - AHEAD / 2) onEndRef.current();
@@ -61,14 +57,18 @@ const Grid = ({ id, items, onOpen, onFocusItem, onEnd, autofocus = true }) => {
     }, [onOpen]);
 
     const keys = useMemo(() => itemKeys(items), [items]);
-    const row = Math.floor(focus / columns);
+    const row = Math.floor(useRested(focus) / columns);
     const firstImage = (row - ROWS_BEHIND) * columns;
     const lastImage = (row + ROWS_AHEAD + 1) * columns - 1;
+    const windowed = SMALL_TV && rowHeight > 0;
+    const kept = gridWindow({ focus, count: Math.min(count, items.length), columns, rowHeight: windowed ? rowHeight : 0 });
     return (
         <div ref={ref} className={styles.grid} data-nav={id} data-nav-throttle={'150'} data-nav-autofocus={autofocus ? '' : undefined}>
-            {items.slice(0, count).map((item, index) => (
-                <Poster key={keys[index]} index={index} item={item} shape={'poster'} showImage={index >= firstImage && index <= lastImage} onClick={onClick} />
-            ))}
+            {kept.above > 0 ? <div style={{ flex: 'none', width: '100%', height: kept.above, margin: 0 }} /> : null}
+            {items.slice(kept.first, kept.end).map((item, offset) => {
+                const index = kept.first + offset;
+                return <Poster key={SMALL_TV ? (windowed ? slotOf(index, columns) : index) : keys[index]} index={index} item={item} shape={'poster'} showImage={index >= firstImage && index <= lastImage} onClick={onClick} />;
+            })}
         </div>
     );
 };

@@ -7,6 +7,7 @@ import { core } from '../core/core';
 import Grid from '../components/Grid';
 import FocusedHero from '../components/FocusedHero';
 import { createStore } from '../common/store';
+import { createStableItems } from '../common/stableLists';
 import FilterButton from '../components/FilterButton';
 import Picker from '../components/Picker';
 import ItemMenu from '../components/ItemMenu';
@@ -22,6 +23,7 @@ import styles from './Discover.less';
 const focused = createStore(null);
 
 const fromLibrary = (item) => ({ ...item, id: item.id ?? item._id, poster: poster(item.poster), isLibraryItem: true });
+const sameInLibrary = (shown, item) => shown.id === (item.id ?? item._id) && shown.name === item.name && shown.watched === item.watched && shown.progress === item.progress && shown.poster === poster(item.poster) && shown.deepLinks?.player === item.deepLinks?.player;
 
 const Library = ({ active, params, query, user }) => {
     const action = useMemo(() => ({
@@ -35,7 +37,8 @@ const Library = ({ active, params, query, user }) => {
 
     const selectable = library?.selectable ?? { types: [], sorts: [], nextPage: false };
     const catalog = library?.catalog ?? null;
-    const items = useMemo(() => (Array.isArray(catalog) ? catalog.map(fromLibrary) : []), [catalog]);
+    const stable = useMemo(() => createStableItems(fromLibrary, sameInLibrary), []);
+    const items = useMemo(() => (Array.isArray(catalog) ? stable(catalog) : []), [catalog]);
 
     const selectedType = selectable.types.find((option) => option.selected);
     const selectedSort = selectable.sorts.find((option) => option.selected);
@@ -78,7 +81,7 @@ const Library = ({ active, params, query, user }) => {
                 <FocusedHero store={focused} />
             </div>
             <div className={page.below}>
-                <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-top={''} data-nav-scroll-margin={shown ? '1' : '40'}>
+                <div className={page.scroll} data-nav-scroll={'y'} data-nav-stay={'down'} data-nav-scroll-top={''} data-nav-scroll-margin={shown ? '1' : '40'}>
                     {!user && shown ? <div className={styles.guest}>{t('LIBRARY_GUEST_LOCAL')}</div> : null}
                     <div className={styles.filters} data-nav={'library-filters'} hidden={!shown}>
                         {filters.map((filter) => (

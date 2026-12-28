@@ -2,6 +2,8 @@
 import React, { useState } from 'react';
 import classNames from 'classnames';
 import Icon from './Icon';
+import DrawnImage from './DrawnImage';
+import { SMALL_TV } from '../common/smallTv';
 import { canUseWorkerImages, useWorkerImage } from '../common/decoded';
 import styles from './Poster.less';
 
@@ -12,6 +14,9 @@ const Artwork = ({ url, name, rememberAt }) => {
     if (failed) return <PlainImage url={url} name={name} />;
     return <canvas ref={canvas} className={classNames(styles.image, { [styles.loading]: !shown })} width={1} height={1} />;
 };
+
+// The same without the worker, which the 2018 LG cannot use.
+const Drawn = ({ url, name }) => <DrawnImage url={url} className={styles.image} waiting={styles.loading} fallback={<div className={styles.placeholder}>{name}</div>} />;
 
 // An <img>; the title's name instead when the address is dead.
 const PlainImage = ({ url, name }) => {
@@ -36,7 +41,10 @@ const Poster = ({ index, item, shape, showImage, isEntry, warm, onClick }) => (
                 canUseWorkerImages ?
                     <Artwork url={item.poster} name={item.name} rememberAt={warm ? index : null} />
                     :
-                    <PlainImage url={item.poster} name={item.name} />
+                    SMALL_TV ?
+                        <Drawn key={item.poster} url={item.poster} name={item.name} />
+                        :
+                        <PlainImage key={item.poster} url={item.poster} name={item.name} />
                 :
                 <div className={styles.placeholder}>{item.name}</div>
         }

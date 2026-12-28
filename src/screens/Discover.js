@@ -7,6 +7,7 @@ import { core } from '../core/core';
 import Grid from '../components/Grid';
 import FocusedHero from '../components/FocusedHero';
 import { createStore } from '../common/store';
+import { createStableItems } from '../common/stableLists';
 import FilterButton from '../components/FilterButton';
 import Picker from '../components/Picker';
 import ItemMenu from '../components/ItemMenu';
@@ -24,6 +25,7 @@ const focused = createStore(null);
 const HIDDEN_EXTRA = ['search', 'skip'];
 
 const fromCatalog = (item) => ({ ...item, poster: poster(item.poster) });
+const sameInCatalog = (shown, item) => shown.id === item.id && shown.type === item.type && shown.name === item.name && shown.watched === item.watched && shown.inLibrary === item.inLibrary && shown.poster === poster(item.poster);
 
 const extraName = (name) => (name === 'genre' ? t('GENRE_ANY') : name.charAt(0).toUpperCase() + name.slice(1));
 
@@ -57,7 +59,8 @@ const Discover = ({ active, params, query }) => {
     // catalog (addons do not offer them), as in the web.
     const [localFilters, setLocalFilters] = useState(loadFilters);
     const filtering = isActive(localFilters);
-    const items = useMemo(() => applyFilters(allItems, localFilters).map(({ item }) => fromCatalog(item)), [allItems, localFilters]);
+    const stable = useMemo(() => createStableItems(fromCatalog, sameInCatalog), []);
+    const items = useMemo(() => stable(applyFilters(allItems, localFilters).map(({ item }) => item)), [allItems, localFilters]);
 
     const selectedType = selectable.types.find((option) => option.selected);
     const selectedCatalog = selectable.catalogs.find((option) => option.selected);
@@ -141,7 +144,7 @@ const Discover = ({ active, params, query }) => {
                 <FocusedHero store={focused} />
             </div>
             <div className={page.below}>
-                <div className={page.scroll} data-nav-scroll={'y'} data-nav-scroll-top={''} data-nav-scroll-margin={'1'}>
+                <div className={page.scroll} data-nav-scroll={'y'} data-nav-stay={'down'} data-nav-scroll-top={''} data-nav-scroll-margin={'1'}>
                     <div className={styles.filters} data-nav={'discover-filters'}>
                         {filters.map((filter) => (
                             <FilterButton key={filter.key} navKey={filter.key} value={filter.value} active={filter.active} onClick={openPicker(filter)} />

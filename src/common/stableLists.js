@@ -1,3 +1,14 @@
+// The same for one list that grows a page at a time (Discover, Library): the
+// titles that did not change keep their mapped item, so only new posters
+// render.
+export const createStableItems = (map, same) => {
+    let kept = [];
+    return (list) => {
+        kept = list.map((item, index) => (kept[index] !== undefined && same(kept[index], item) ? kept[index] : map(item)));
+        return kept;
+    };
+};
+
 // The core sends every board state as new arrays (copied from its worker),
 // so a row's items were mapped again and every loaded row and poster
 // re-rendered each time a catalog answered: with all 26 rows working (no
