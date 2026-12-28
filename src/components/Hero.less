@@ -29,6 +29,13 @@
         mask-image: linear-gradient(0deg, transparent 0%, #000 45%);
     }
 
+    // A seasonal theme's lights show at the top corner (Hero.js does it in the canvas).
+    :global(html[data-seasonal]) & .layer:not(.baked) {
+        @seasonal: linear-gradient(0deg, transparent 0%, #000 45%, #000 72%, rgba(0, 0, 0, 0.3) 90%, rgba(0, 0, 0, 0.1) 100%);
+        -webkit-mask-image: @seasonal;
+        mask-image: @seasonal;
+    }
+
     // A canvas has its fades drawn in (Hero.js) and shows without a fade-in.
     .baked {
         animation: none;

@@ -1,12 +1,14 @@
 // The side bar of the main screens, as in Stremio's own TV app: icons only,
 // the current screen filled. OK opens a screen and moves focus into it; a
 // label slides out next to the focused icon.
-import React, { useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
 import classNames from 'classnames';
 import Icon from './Icon';
 import navigation from '../nav/navigation';
 import { go } from '../router';
 import { t } from '../common/i18n';
+import { currentTheme, onThemeChange } from '../common/themes';
+import seasonalArt from '../themes/seasonalArt';
 import logo from '../../assets/icon.png';
 import styles from './Sidebar.less';
 
@@ -32,6 +34,8 @@ const enterContent = () => {
 };
 
 const Sidebar = ({ route, user }) => {
+    const [theme, setTheme] = useState(currentTheme);
+    useEffect(() => onThemeChange(setTheme), []);
     // Entering the bar lands on the current screen.
     useEffect(() => navigation.forget('sidebar'), [route]);
 
@@ -42,7 +46,7 @@ const Sidebar = ({ route, user }) => {
     const avatar = user && typeof user.avatar === 'string' && user.avatar.length > 0 ? user.avatar : null;
     return (
         <nav className={styles.sidebar}>
-            <img className={styles.logo} src={logo} alt={''} />
+            <img className={styles.logo} src={theme.seasonal ? seasonalArt(theme.id).logo : logo} alt={''} />
             <div className={styles.items} data-nav={'sidebar'}>
                 {ITEMS.map((item) => {
                     const active = item.route === route;

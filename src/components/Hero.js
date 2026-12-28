@@ -7,6 +7,7 @@ import { imdbRating, genres as genresOf, logo as logoOf, background as backgroun
 import { canUseWorkerImages, useWorkerImage } from '../common/decoded';
 import { SMALL_TV } from '../common/smallTv';
 import EndTime from './EndTime';
+import { currentTheme } from '../common/themes';
 import styles from './Hero.less';
 
 // Long enough for a ↑↓ to the next row to pass without fetching, decoding
@@ -30,6 +31,12 @@ const fadeEdges = (context, width, height) => {
     const up = context.createLinearGradient(0, height, 0, 0);
     up.addColorStop(0, 'rgba(0, 0, 0, 0)');
     up.addColorStop(0.45, '#000');
+    // A seasonal theme's lights show at the top corner, as in the web app.
+    if (currentTheme().seasonal) {
+        up.addColorStop(0.72, '#000');
+        up.addColorStop(0.9, 'rgba(0, 0, 0, 0.3)');
+        up.addColorStop(1, 'rgba(0, 0, 0, 0.1)');
+    }
     context.fillStyle = up;
     context.fillRect(0, 0, width, height);
     const right = context.createLinearGradient(0, 0, width, 0);

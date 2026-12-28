@@ -8,6 +8,8 @@
 // file turns them into the TV app's variables (--bg, --text, --focus-fill...).
 import stremioThemes from '../themes/stremioThemes';
 import forkThemeFiles from '../themes/forkThemes';
+import seasonalThemes from '../themes/seasonalThemes';
+import { seasonalId } from '../themes/season';
 import { parseTheme, isUrlTheme, urlOfTheme, urlThemeId, SCENE_ATTRIBUTE } from '../themes/themeSpec';
 
 const KEY = 'tv.theme';
@@ -53,6 +55,18 @@ const fromSpec = (spec) => ({
 export const THEMES = [TV_DEFAULT]
     .concat(stremioThemes.map((theme) => ({ ...theme, font: null, background: null, scene: null })))
     .concat(forkThemeFiles.map((json) => fromSpec(parseTheme(json))));
+
+// Stremio's seasonal themes, with lights and drawings (themes/SeasonalScene.js).
+const SEASONAL = seasonalThemes.map((theme) => ({ ...theme, font: null, background: null, scene: null, seasonal: true }));
+const ALL_THEMES = THEMES.concat(SEASONAL);
+
+// The themes to choose from: a seasonal one only in its season, or while chosen.
+export const themeChoices = (selected, date = new Date()) => SEASONAL
+    .filter((theme) => theme.id === selected.id || theme.id === seasonalId(date))
+    .concat(THEMES, isUrlTheme(selected.id) ? [selected] : []);
+
+// With no theme chosen: the one in season, or this app's own look.
+const automaticTheme = (date = new Date()) => SEASONAL.find((theme) => theme.id === seasonalId(date)) || TV_DEFAULT;
 
 // ---- colours -------------------------------------------------------------
 
@@ -195,7 +209,7 @@ export const loadLinkTheme = (link) => {
 
 export const themeById = (id) => {
     if (isUrlTheme(id)) return cachedLinkTheme(id) || THEMES[0];
-    return THEMES.find((theme) => theme.id === id) || THEMES[0];
+    return ALL_THEMES.find((theme) => theme.id === id) || THEMES[0];
 };
 
 const listeners = [];
@@ -203,12 +217,17 @@ let current = THEMES[0];
 
 export const currentTheme = () => current;
 
-export const savedTheme = () => {
+const savedId = () => {
     try {
-        return themeById(window.localStorage.getItem(KEY));
+        return window.localStorage.getItem(KEY);
     } catch (error) {
-        return THEMES[0];
+        return null;
     }
+};
+
+export const savedTheme = () => {
+    const id = savedId();
+    return id ? themeById(id) : automaticTheme();
 };
 
 // Moving theme scenes (Vila da Folha): off by default, they cost frames on a TV.
@@ -236,6 +255,8 @@ export const applyTheme = (theme) => {
     Object.keys(variables).forEach((name) => root.style.setProperty(name, variables[name]));
     if (theme.scene) root.setAttribute(SCENE_ATTRIBUTE, theme.scene);
     else root.removeAttribute(SCENE_ATTRIBUTE);
+    if (theme.seasonal) root.setAttribute('data-seasonal', '');
+    else root.removeAttribute('data-seasonal');
     root.setAttribute('data-theme-scheme', theme.scheme);
 };
 
@@ -257,9 +278,9 @@ export const setTheme = (id, { toAccount = true } = {}) => {
         if (toAccount && window.core) {
             window.core.getState('ctx').then((ctx) => {
                 const settings = ctx && ctx.profile ? ctx.profile.settings : null;
-                const value = theme.id === TV_DEFAULT.id ? null : theme.id;
-                if (!settings || settings.interfaceTheme === value) return;
-                window.core.dispatch({ action: 'Ctx', args: { action: 'UpdateSettings', args: { ...settings, interfaceTheme: value } } });
+                // This app's own look goes by its name too: with no theme, the season's comes back.
+                if (!settings || settings.interfaceTheme === theme.id) return;
+                window.core.dispatch({ action: 'Ctx', args: { action: 'UpdateSettings', args: { ...settings, interfaceTheme: theme.id } } });
             }).catch(() => null);
         }
         return theme;
@@ -270,18 +291,32 @@ export const setTheme = (id, { toAccount = true } = {}) => {
 
 // The account's theme (chosen on another device): applied when it differs.
 export const followAccountTheme = (interfaceTheme) => {
-    // An account without a theme yet takes the one this TV already had.
-    if (!interfaceTheme && current.id !== TV_DEFAULT.id) {
-        setTheme(current.id);
+    if (!interfaceTheme) {
+        // An account without a theme yet takes the one this TV already had.
+        const saved = savedId();
+        if (saved && saved !== TV_DEFAULT.id) {
+            setTheme(saved);
+            return;
+        }
+        // None was chosen: the season's, not remembered, so it leaves with the season.
+        try {
+            window.localStorage.removeItem(KEY);
+        } catch (error) {
+            // storage unavailable
+        }
+        const theme = automaticTheme();
+        if (theme.id === current.id) return;
+        applyTheme(theme);
+        listeners.forEach((listener) => listener(theme));
         return;
     }
-    const id = interfaceTheme || TV_DEFAULT.id;
+    const id = interfaceTheme;
     if (id === current.id) return;
     if (isUrlTheme(id)) {
         loadLinkTheme(id).then((theme) => setTheme(theme.id, { toAccount: false })).catch(() => null);
         return;
     }
-    if (THEMES.some((theme) => theme.id === id)) setTheme(id, { toAccount: false });
+    if (ALL_THEMES.some((theme) => theme.id === id)) setTheme(id, { toAccount: false });
 };
 
 export const onThemeChange = (listener) => {

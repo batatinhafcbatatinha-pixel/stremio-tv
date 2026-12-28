@@ -1,0 +1,39 @@
+.seasonal {
+    pointer-events: none;
+    overflow: hidden;
+}
+
+.texture {
+    position: absolute;
+    top: 0;
+    left: 0;
+    right: 0;
+    bottom: 0;
+    background-repeat: repeat;
+    background-position: center top;
+    background-size: 48rem auto;
+}
+
+// The drawing is 480 × 116.
+.lights {
+    position: absolute;
+    top: 0;
+    left: var(--content-left, 0);
+    width: 23rem;
+    height: 5.56rem;
+
+    &.right {
+        left: auto;
+        right: 0;
+        transform: scaleX(-1);
+    }
+}
+
+// The drawing is 680 × 420.
+.scene {
+    position: absolute;
+    right: 0;
+    bottom: 0;
+    width: 34rem;
+    height: 21rem;
+}

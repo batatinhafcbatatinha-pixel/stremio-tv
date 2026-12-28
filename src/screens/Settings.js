@@ -17,7 +17,7 @@ import Icon from '../components/Icon';
 import { go } from '../router';
 import { t } from '../common/i18n';
 import { readItems, computeStats, formatHours } from '../common/watchStats';
-import { THEMES, currentTheme, setTheme, themeMotion, setThemeMotion, onThemeChange } from '../common/themes';
+import { themeChoices, currentTheme, setTheme, themeMotion, setThemeMotion, onThemeChange } from '../common/themes';
 import { isUrlTheme } from '../themes/themeSpec';
 import TextPrompt from '../components/TextPrompt';
 import Dialog from '../components/Dialog';
@@ -287,7 +287,7 @@ const Settings = ({ active, ctx }) => {
                     </Section>
                     {/* The focus starts here, not on the account row: OK there signs out. */}
                     <Section id={'settings-interface'} title={t('INTERFACE')} autofocus={true}>
-                        <Row navKey={'theme'} label={t('THEME')} value={theme.name} onClick={() => setPicker({ key: 'theme', title: t('THEME'), options: (isUrlTheme(theme.id) ? THEMES.concat([theme]) : THEMES).map((item) => ({ value: item.id, label: item.name })), selected: theme.id })} />
+                        <Row navKey={'theme'} label={t('THEME')} value={theme.name} onClick={() => setPicker({ key: 'theme', title: t('THEME'), options: themeChoices(theme).map((item) => ({ value: item.id, label: item.name })), selected: theme.id })} />
                         <Row navKey={'theme-motion'} label={t('THEME_MOTION')} toggle={motion} onClick={() => setThemeMotion(!motion)} />
                         {/* Typing a link on a remote is no way to pick a theme: it is
                             chosen on a phone or PC and the TV follows the account. */}

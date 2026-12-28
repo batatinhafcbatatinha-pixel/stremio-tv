@@ -149,7 +149,7 @@ const App = () => {
     return (
         <div className={classNames(styles.app, { [styles.withSidebar]: isMain })}>
             <React.Fragment key={languageKey}>
-                <ThemeScene hidden={route.name === 'player'} className={styles.scene} />
+                <ThemeScene hidden={route.name === 'player'} route={route.name} className={styles.scene} />
                 {/* Home stays mounted, hidden under the others: the screens are
                     see-through, so the theme's background and scene show. */}
                 <div className={styles.home} hidden={route.name !== 'home'}>
